@@ -74,7 +74,9 @@ class AnnotationDispositionRegistryTest {
     /**
      * The attribute states that require an {@code INERT_ATTRIBUTES} entry. {@code SDK_REMOVED} is not
      * among them: javac reports a use of an attribute the SDK marks for removal, so an entry for it is
-     * allowed and not required.
+     * allowed and not required. An attribute the catalogue marks {@code required} needs none either,
+     * since it has no default and an entry would report every use of the annotation. An
+     * {@code OUTSIDE_FREEZE} row that names {@code emittedBy} needs none: its value reaches output.
      */
     private static final Set<String> ENTRY_REQUIRED_STATES = Set.of("OPEN", "EXCEPTION", "OUTSIDE_FREEZE");
 
@@ -91,13 +93,6 @@ class AnnotationDispositionRegistryTest {
      * fails on a disagreement that is not listed and on an entry that no longer disagrees.
      */
     private static final String KNOWN_DISAGREEMENTS_TEXT = """
-            attribute-unregistered ActionParam#label
-            attribute-unregistered ExerisDomain#module
-            attribute-unregistered GraphEdge#bidirectional
-            attribute-unregistered GraphEdge#direction
-            attribute-unregistered GraphEdge#staticWeight
-            attribute-unregistered GraphEdge#weightField
-            attribute-unregistered SagaStep#order
             """;
 
     private static final Set<String> KNOWN_DISAGREEMENTS = new TreeSet<>(Arrays.stream(
@@ -250,6 +245,9 @@ class AnnotationDispositionRegistryTest {
             }
             String required = STATE_KEY.get(state);
             Set<String> allowed = new HashSet<>(List.of("annotation", "attribute", "on", "state", "note"));
+            if ("OUTSIDE_FREEZE".equals(state)) {
+                allowed.add("emittedBy");
+            }
             if (required != null) {
                 allowed.add(required);
                 if (!row.hasNonNull(required)) {
@@ -264,7 +262,7 @@ class AnnotationDispositionRegistryTest {
             if (row.has("note") && (!row.get("note").isTextual() || row.get("note").asText().contains("\n"))) {
                 failures.add(where + ": note must be one line of text");
             }
-            if ("EMITTED".equals(state) && row.hasNonNull("emittedBy")) {
+            if (("EMITTED".equals(state) || "OUTSIDE_FREEZE".equals(state)) && row.hasNonNull("emittedBy")) {
                 JsonNode emittedBy = row.get("emittedBy");
                 List<String> values = new ArrayList<>();
                 emittedBy.forEach(v -> values.add(v.asText()));
@@ -666,11 +664,14 @@ class AnnotationDispositionRegistryTest {
                         continue;
                     }
                     boolean registered = inertAttributes.getOrDefault(simple, Set.of()).contains(name);
-                    boolean emitted = "EMITTED".equals(attributeRow.path("state").asText());
+                    String attributeState = attributeRow.path("state").asText();
+                    boolean emitted = "EMITTED".equals(attributeState)
+                            || ("OUTSIDE_FREEZE".equals(attributeState) && attributeRow.hasNonNull("emittedBy"));
+                    boolean exempt = attribute.path("required").asBoolean(false);
                     if (emitted && registered) {
                         disagreements.add(RULE_STALE_ENTRY + " " + display(q) + "#" + name);
-                    } else if (!emitted && !registered
-                            && ENTRY_REQUIRED_STATES.contains(attributeRow.path("state").asText())) {
+                    } else if (!emitted && !registered && !exempt
+                            && ENTRY_REQUIRED_STATES.contains(attributeState)) {
                         disagreements.add(RULE_UNREGISTERED + " " + display(q) + "#" + name);
                     }
                 }
