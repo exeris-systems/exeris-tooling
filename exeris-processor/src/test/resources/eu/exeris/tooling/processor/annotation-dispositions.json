@@ -296,7 +296,7 @@
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "inDetail", "state": "OPEN", "planRow": "0.13.0/SA1"},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "inList", "state": "OPEN", "planRow": "0.13.0/SA1"},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "inUpdate", "state": "EMITTED", "emittedBy": ["java:handler", "java:openapi", "ts:angular/form-gen.ts"]},
-    {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "indexed", "state": "OPEN", "planRow": "0.12.0/J2"},
+    {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "indexed", "state": "EMITTED", "emittedBy": ["java:create-table-migration"]},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "label", "state": "EMITTED", "emittedBy": ["ts:angular/detail-gen.ts", "ts:angular/form-gen.ts", "ts:angular/list-gen.ts"]},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "labelKey", "state": "OPEN", "planRow": "0.13.0/SA1"},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "maskPattern", "state": "OPEN", "planRow": "0.13.0/SA1"},

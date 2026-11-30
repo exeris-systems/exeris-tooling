@@ -387,6 +387,44 @@ class KernelFlywayGeneratorTest {
     }
 
     @Test
+    @DisplayName("an indexed field is indexed once, also when it is searchable, unique or filterable")
+    void indexedFieldIsIndexedOnce() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "eu.exeris.app.domain")
+                .fields(List.of(
+                        FieldMetadata.builder("sku", "String").indexed(true).build(),
+                        FieldMetadata.builder("code", "String").indexed(true).unique(true).searchable(true)
+                                .filterable(true).build(),
+                        FieldMetadata.builder("note", "String").build()))
+                .build();
+
+        String sql = generator.generate(metadata).content();
+        assertThat(sql)
+                .contains("CREATE INDEX IF NOT EXISTS idx_orders_sku ON orders(sku);")
+                .containsOnlyOnce("CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(code);")
+                .doesNotContain("idx_orders_note");
+        assertThat(sql.indexOf("idx_orders_sku")).isLessThan(sql.indexOf("idx_orders_code"));
+    }
+
+    @Test
+    @DisplayName("a List column gets no index, whatever flags the field sets; its UNIQUE constraint stays")
+    void listColumnIsNeverIndexed() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "eu.exeris.app.domain")
+                .fields(List.of(
+                        FieldMetadata.builder("tags", "List<String>").searchable(true).filterable(true).build(),
+                        FieldMetadata.builder("relatedIds", "List<UUID>").indexed(true).build(),
+                        FieldMetadata.builder("keys", "List<String>").unique(true).build()))
+                .build();
+
+        String sql = generator.generate(metadata).content();
+        assertThat(sql)
+                .contains("related_ids TEXT")
+                .contains("keys TEXT UNIQUE")
+                .doesNotContain("CREATE INDEX IF NOT EXISTS idx_orders_tags")
+                .doesNotContain("idx_orders_related_ids")
+                .doesNotContain("CREATE INDEX IF NOT EXISTS idx_orders_keys");
+    }
+
+    @Test
     @DisplayName("T8: MANY_TO_ONE relationships get a plain UUID FK column + index (no REFERENCES — that is T9)")
     void manyToOneRelationshipsGetFkColumnAndIndex() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "eu.exeris.app.domain")

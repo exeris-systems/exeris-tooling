@@ -6858,8 +6858,7 @@ class ExerisDomainProcessorTest {
                 Arguments.of("encrypted", "encrypted = true"),
                 Arguments.of("maskPattern", "maskPattern = \"***\""),
                 Arguments.of("writeOnly", "writeOnly = true"),
-                Arguments.of("compositeUnique", "compositeUnique = \"g\""),
-                Arguments.of("indexed", "indexed = true"));
+                Arguments.of("compositeUnique", "compositeUnique = \"g\""));
     }
 
     @Nested

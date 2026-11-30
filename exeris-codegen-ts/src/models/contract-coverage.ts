@@ -117,11 +117,7 @@ export const FIELD_CONTRACT_COVERAGE = {
   description: { state: 'READ', written: true },
   required: { state: 'READ', written: true },
   unique: { state: 'JAVA_ONLY', written: true, reason: 'Indexes the column in the Flyway migration.' },
-  indexed: {
-    state: 'RESERVED',
-    written: true,
-    reason: 'No emitter reads it: the migration indexes searchable, unique and filterable fields, not indexed ones.',
-  },
+  indexed: { state: 'JAVA_ONLY', written: true, reason: 'Indexes the column in the Flyway migration, except a List column.' },
   searchable: { state: 'READ', written: true },
   sortable: { state: 'READ', written: true },
   filterable: { state: 'READ', written: true },
