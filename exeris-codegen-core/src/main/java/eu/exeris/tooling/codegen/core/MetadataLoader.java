@@ -108,11 +108,11 @@ public final class MetadataLoader {
     }
 
     /**
-     * Reads one metadata file. A field that carries no {@code inCreate} or {@code inUpdate} key is
-     * left out of that form and body: the SDK's wire form omits a {@code false} flag, and the record
-     * components are primitive, so an absent key reads as {@code false}. A hand-written file names
-     * {@code true} for a field the create and update bodies offer. {@code CodegenPipeline} reads a
-     * domain file by the same rule, and reads an absent {@code restApi} as {@code true}.
+     * Reads one metadata file. A field that carries no {@code inCreate} or {@code inUpdate} key reads
+     * as {@link DomainMetadataDefaults#ABSENT_LIFECYCLE_FLAG} and is left out of that form and body,
+     * whichever SDK wrote the file. A hand-written file names both keys for a field the create and
+     * update bodies offer. {@code CodegenPipeline} reads a domain file through the same
+     * {@link DomainMetadataDefaults}, which also read an absent {@code restApi} as {@code true}.
      */
     private <T> T read(Path file, Class<T> metadataClass) throws IOException {
         if (DomainMetadata.class.equals(metadataClass)) {

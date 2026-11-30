@@ -420,8 +420,9 @@ public final class CodegenPipeline {
      * <p>A domain with no {@code restApi} key reads as {@code restApi = true}, the annotation's
      * default, whatever the record's primitive component would bind an absent key to.
      *
-     * <p>A field with no {@code inCreate} or {@code inUpdate} key is left out of that body, as
-     * {@link eu.exeris.tooling.codegen.core.MetadataLoader} reads it: the wire form omits a {@code false}.
+     * <p>A field with no {@code inCreate} or {@code inUpdate} key reads as
+     * {@link DomainMetadataDefaults#ABSENT_LIFECYCLE_FLAG} and is left out of that body, as
+     * {@link eu.exeris.tooling.codegen.core.MetadataLoader} reads it.
      *
      * <p>The domains are returned in {@link #DOMAIN_ORDER}, whatever order the directory lists
      * the files in.

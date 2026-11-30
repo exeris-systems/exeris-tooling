@@ -1,0 +1,14 @@
+{
+  "AbsentBoth": {
+    "create": [],
+    "update": []
+  },
+  "BothTrue": {
+    "create": ["id", "title"],
+    "update": ["id", "title"]
+  },
+  "EachFalse": {
+    "create": ["id", "updateOff"],
+    "update": ["createOff", "id"]
+  }
+}

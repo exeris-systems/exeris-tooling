@@ -60,6 +60,7 @@ Unit tests of each module stay in that module. These modules test the seams betw
 | `route-policy.example.json` | `RoutePolicyContractE2ETest` (shape only) | `auth-interceptor-gen.spec.ts`, `route-requirements.spec.ts` | Representative rows, never held against emitted code |
 | `update-parity/` | `UpdateSchemaParityE2ETest` | `server-owned-fields.spec.ts` | The create and update body properties per entity: which fields are server-owned |
 | `lifecycle-flags/` | `LifecycleFlagsContractE2ETest` | `lifecycle-flags.spec.ts` | Processor-written metadata of an entity with `inCreate = false` and `inUpdate = false` fields, and the property names of its create and update bodies |
+| `absent-flags/` | `AbsentLifecycleFlagsContractE2ETest` | `absent-lifecycle-flags.spec.ts` | The fields the create and update bodies offer for a metadata file that omits `inCreate` and `inUpdate`, one that names both `true` and one that names each `false` |
 
 ### Test groups
 
