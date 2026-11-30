@@ -351,6 +351,31 @@ describe('loadConfig — a config file survives untyped flags', () => {
       .toEqual([{ name: 'billing', path: '../billing/contract' }]);
   });
 
+  it('reads a peer declared by coordinate, and the Maven repository keys', () => {
+    writeConfig({
+      peers: [{ name: 'billing', coordinate: 'eu.acme:billing:1.2.0' }],
+      mavenLocalRepository: '/srv/m2',
+      mavenRepositories: ['https://repo.example.com/maven2'],
+    });
+    const config = loadConfig(cliOverrides({ peer: [] }, nothingPassed));
+    expect(config.peers).toEqual([{ name: 'billing', coordinate: 'eu.acme:billing:1.2.0' }]);
+    expect(config.mavenLocalRepository).toBe('/srv/m2');
+    expect(config.mavenRepositories).toEqual(['https://repo.example.com/maven2']);
+  });
+
+  it('maps --peer name=mvn:... to a coordinate', () => {
+    expect(cliOverrides({ peer: ['billing=mvn:eu.acme:billing:1.2.0'] }, passed('peer')).peers)
+      .toEqual([{ name: 'billing', coordinate: 'eu.acme:billing:1.2.0' }]);
+  });
+
+  it.each([
+    ['both a path and a coordinate', { name: 'billing', path: './b', coordinate: 'a:b:1' }],
+    ['neither', { name: 'billing' }],
+  ])('refuses a configured peer that declares %s', (_label, peer) => {
+    writeConfig({ peers: [peer] });
+    expect(() => loadConfig(cliOverrides({ peer: [] }, nothingPassed))).toThrow();
+  });
+
   it("keeps the file's generateZod:false when --no-zod was not typed", () => {
     writeConfig({ generateZod: false });
     expect(loadConfig(cliOverrides({ zod: true }, nothingPassed)).generateZod).toBe(false);

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 2,
+  "compositionVersion": "1.2.0",
+  "entities": ["Order", "Zeta"],
+  "enums": ["Kind", "Status"]
+}

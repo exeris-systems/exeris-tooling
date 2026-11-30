@@ -106,14 +106,31 @@ export const GeneratorConfigSchema = z.object({
 
   /** Peer contracts this app imports types from (T42, ADR-048).
    *
-   *  Each entry names a peer and points at its contract artifact — the peer's
-   *  `cap-manifest.json` plus the metadata of the entities it provides. The NAME is
-   *  declared here, by the consumer, not read from the artifact: nothing in the emitted
-   *  artefacts carries an application identity, and the name lands in this app's own import
-   *  paths, where it has to stay stable across whatever the producer later renames itself
+   *  Each entry names a peer and gives exactly one of `path` (a contract directory, a directory
+   *  holding `META-INF/exeris/contract/`, or a `.jar`) or `coordinate` (`groupId:artifactId:version`
+   *  of the peer's main jar) — the peer's `cap-manifest.json` plus the metadata of the entities it
+   *  provides. The NAME is declared here, by the consumer, not read from the artifact: nothing in the
+   *  emitted artefacts carries an application identity, and the name lands in this app's own
+   *  import paths, where it has to stay stable across whatever the producer later renames itself
    *  to. Peers in one build supply the same directory shape from a local path — the
    *  degenerate same-build case, not a second input model. */
-  peers: z.array(z.object({ name: z.string(), path: z.string() })).default([]),
+  peers: z
+    .array(
+      z
+        .object({ name: z.string(), path: z.string().optional(), coordinate: z.string().optional() })
+        .refine((peer) => (peer.path === undefined) !== (peer.coordinate === undefined), {
+          message: 'declare exactly one of path or coordinate',
+        }),
+    )
+    .default([]),
+
+  /** The local Maven repository a peer's coordinate is looked up in first. Defaults to
+   *  `~/.m2/repository`. */
+  mavenLocalRepository: z.string().optional(),
+
+  /** The remote repositories a peer's coordinate is downloaded from when the local repository
+   *  lacks it, tried in order. HTTPS URLs only; defaults to Maven Central. No credentials are read. */
+  mavenRepositories: z.array(z.string()).optional(),
 
   /** The components that render `@View` CUSTOM blocks, keyed by `customType` as the IR writes it.
    *

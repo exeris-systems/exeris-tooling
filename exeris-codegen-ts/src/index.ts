@@ -18,7 +18,7 @@ import { basename, join, resolve } from 'node:path';
 import { planOrphans, planWrites, writeGeneratedFiles, type WriteAction } from './output/writer.js';
 import { loadConfig, cliOverrides, initConfig, type GeneratorConfig } from './config.js';
 import { findMetadataFiles, loadMetadataFamilies } from './models/metadata-files.js';
-import { loadPeerContracts, type PeerContract } from './peers/peer-contract.js';
+import { resolvePeerContracts, type PeerContract } from './peers/peer-contract.js';
 import { buildGeneratedFiles, SEED_PATHS } from './orchestrator.js';
 
 import { getStrategy } from './core/backend-strategy.js';
@@ -84,9 +84,9 @@ program
   .option('--no-sagas', 'Skip Saga UI generation')
   .option('--no-events', 'Skip Event handler generation')
   .option(
-    '--peer <name=path>',
+    '--peer <name=path|mvn:coordinate>',
     'Import a peer\'s DTOs: <name> is the name YOU give the peer (it becomes the import path), '
-      + '<path> its contract artifact directory. Repeatable.',
+      + 'the value its contract directory, its .jar, or mvn:<groupId>:<artifactId>:<version>. Repeatable.',
     (value: string, previous: string[] = []) => [...previous, value],
     [] as string[],
   )
@@ -246,7 +246,10 @@ async function runGenerate(config: GeneratorConfig): Promise<void> {
   // shape. Loading fails the run on a missing manifest or a below-floor schemaVersion — a
   // peer contract that cannot be verified is not a weaker contract, and emitting types from
   // it would say otherwise.
-  const peers: PeerContract[] = loadPeerContracts(config.peers);
+  const peers: PeerContract[] = await resolvePeerContracts(config.peers, {
+    localRepository: config.mavenLocalRepository,
+    repositories: config.mavenRepositories,
+  });
   if (peers.length > 0) {
     console.log(pc.green('Peers:'), peers.map((p) => `${p.name} (${p.domains.length} entity/ies)`).join(', '));
   }

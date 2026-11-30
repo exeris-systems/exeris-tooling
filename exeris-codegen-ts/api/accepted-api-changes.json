@@ -376,5 +376,11 @@
     "since": "0.12",
     "adr": "ADR-111",
     "justification": "A route, a sidebar link or a prerendered path derived from the metadata sat in a file written once, so a view added later had none of them unless the app was regenerated with --overwrite. They move to files the generator writes on every run, and the seeds only import and compose them. An app generated earlier keeps the seeds it has: its views and entities stay routed as before, a view added after the move is not routed until the seeds import the owned files, and the CLI says so. A fresh app has the same pages, routes, sidebar and prerendered paths as before, except that the sidebar and the main element now sit in AppShellComponent, a parent of the entity and view routes. docs/migration/0.12.0/ts-07-view-routes-and-navigation-owned.md carries the step."
+  },
+  {
+    "signature": "GeneratorConfig: peers[]: path (string, optional), + coordinate (string, optional), exactly one of the two; + mavenLocalRepository (string, optional), + mavenRepositories (string[], optional); --peer <name>=mvn:<groupId>:<artifactId>:<version>; loadPeerContract reads a .jar path; + resolvePeerContract, + resolvePeerContracts (peers/peer-contract.ts), peers/maven-coordinate.ts, peers/zip-reader.ts",
+    "since": "0.12",
+    "adr": "ADR-092",
+    "justification": "Additive: a peer that gives a path, a directory as before, is read as before, and the three new keys are optional with no default written by init, so a configuration that sets none of them regenerates byte-identical output. A peer path that names a .jar is read from META-INF/exeris/contract/ in memory, and a coordinate is resolved from the local Maven repository, then over HTTPS with its .sha1 checked (ADR-048 Amendment 3). A peer that declares both a path and a coordinate, or neither, fails when the configuration is read. docs/migration/0.12.0/ts-08-peer-contract-from-a-jar-or-a-coordinate.md carries the step."
   }
 ]

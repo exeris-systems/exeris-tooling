@@ -1,0 +1,1 @@
+{"schemaVersion":"1","entityName":"Hidden","packageName":"eu.acme.billing.domain","fields":[{"name":"id","type":"java.util.UUID"}]}
