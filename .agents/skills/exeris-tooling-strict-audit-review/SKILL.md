@@ -14,8 +14,8 @@ pipeline is the only possible consumer; an unconsumed attribute has zero effect)
 
 The audit is backed by two **hand-maintained** registries in
 `ExerisDomainProcessor.java`:
-- `INERT_ATTRIBUTES` — per-attribute (`@Field.dataType`, `@ActionParam.description`,
-  `@ActionParam.required` at time of writing).
+- `INERT_ATTRIBUTES` — per-attribute (`@Action.httpMethod`, `@ActionParam.helpText`,
+  `@SagaStep.service` at time of writing).
 - `INERT_ANNOTATIONS` — whole-annotation (`@EventSourced` and `@InternalApi`, until a generator reads them).
 
 The load-bearing rule (CLAUDE.md): **when a generator starts consuming one of these,

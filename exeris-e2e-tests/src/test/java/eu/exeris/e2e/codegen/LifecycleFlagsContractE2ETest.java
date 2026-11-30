@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +52,8 @@ class LifecycleFlagsContractE2ETest {
                 "eu/exeris/e2e/lifecycle/domain/Ticket.java", """
                         package eu.exeris.e2e.lifecycle.domain;
 
+                        import eu.exeris.sdk.annotation.Action;
+                        import eu.exeris.sdk.annotation.ActionParam;
                         import eu.exeris.sdk.annotation.ExerisDomain;
                         import eu.exeris.sdk.annotation.Field;
 
@@ -82,6 +85,14 @@ class LifecycleFlagsContractE2ETest {
                             private String fixed;
                             public String getFixed() { return fixed; }
                             public void setFixed(String fixed) { this.fixed = fixed; }
+
+                            @Action(name = "escalate", label = "Escalate")
+                            public void escalate(
+                                    @ActionParam(label = "Reason", description = "Why the ticket is escalated") String reason,
+                                    @ActionParam(label = "Level", required = false) String level,
+                                    @ActionParam(label = "Approver", required = true) String approver,
+                                    @ActionParam(label = "Note", description = "Free text", required = false) String note) {
+                            }
                         }
                         """));
         Path metadata = classes.resolve("exeris-metadata");
@@ -93,6 +104,32 @@ class LifecycleFlagsContractE2ETest {
     @DisplayName("the processor writes the fields of the contract file, both flags written for every field")
     void processorWritesTheContractFields() throws IOException {
         assertThat(written.get("fields")).isEqualTo(resource("exeris-metadata/Ticket.json").get("fields"));
+    }
+
+    @Test
+    @DisplayName("the processor writes the actions of the contract file, required and description as set")
+    void processorWritesTheContractActions() throws IOException {
+        assertThat(written.get("actions")).isEqualTo(resource("exeris-metadata/Ticket.json").get("actions"));
+    }
+
+    @Test
+    @DisplayName("the escalate request schema requires the required parameters and describes the described ones")
+    void escalateRequestSchemaCarriesRequiredAndDescription() throws IOException {
+        JsonNode contract = resource("java-bodies.json").get("Ticket").get("actions").get("escalate");
+        Schema<?> request = OpenApiComponentsBuilder.buildComponents(ticket).getSchemas()
+                .get("TicketEscalateRequest");
+
+        assertThat(new TreeSet<>(request.getProperties().keySet())).isEqualTo(strings(contract.get("properties")));
+        assertThat(new TreeSet<>(request.getRequired())).isEqualTo(strings(contract.get("required")));
+        TreeMap<String, String> described = new TreeMap<>();
+        request.getProperties().forEach((name, schema) -> {
+            if (schema.getDescription() != null) {
+                described.put(name, schema.getDescription());
+            }
+        });
+        TreeMap<String, String> expected = new TreeMap<>();
+        contract.get("described").properties().forEach(e -> expected.put(e.getKey(), e.getValue().asString()));
+        assertThat(described).isEqualTo(expected);
     }
 
     @Test

@@ -1179,6 +1179,36 @@ class KernelHandlerGeneratorTest {
     }
 
     @Test
+    @DisplayName("a required body parameter the request omits is answered through the body decode 400 path")
+    void missingRequiredBodyParamIsRefusedAsTheCallersFault() {
+        DomainMetadata metadata = DomainMetadata.builder("Invoice", "com.example.domain")
+                .path("/invoices")
+                .actions(List.of(ActionMetadata.builder("issue").methodName("issue")
+                        .params(List.of(
+                                ActionParamMetadata.builder("note", "java.lang.String").required(true).build(),
+                                ActionParamMetadata.builder("memo", "java.lang.String").required(false).build(),
+                                ActionParamMetadata.builder("terms", "java.lang.String").required(true)
+                                        .defaultValue("net").build(),
+                                ActionParamMetadata.builder("copies", "int").required(true).build()))
+                        .build()))
+                .build();
+
+        String handler = new KernelHandlerGenerator().generate(metadata).content();
+
+        assertThat(handler)
+                .contains("request = parseBody(exchange, IssueRequest.class);")
+                .contains("if (request.note() == null) {")
+                .contains("throw new IllegalArgumentException(\"missing required body parameter: note\");")
+                .doesNotContain("request.memo() == null")
+                .doesNotContain("request.terms() == null")
+                .doesNotContain("request.copies() == null");
+        int body = handler.indexOf("request = parseBody(exchange, IssueRequest.class);");
+        assertThat(handler.indexOf("request.note() == null"))
+                .isGreaterThan(body)
+                .isLessThan(handler.indexOf("catch (IllegalArgumentException e)", body));
+    }
+
+    @Test
     @DisplayName("a body default that is not a boolean or a single character is refused when the record is built")
     void unconvertibleBodyDefaultIsRefusedByTheRecord() {
         DomainMetadata metadata = DomainMetadata.builder("Invoice", "com.example.domain")

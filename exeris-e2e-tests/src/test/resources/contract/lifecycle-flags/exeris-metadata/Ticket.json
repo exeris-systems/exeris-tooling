@@ -41,5 +41,42 @@
       "inCreate": false,
       "inUpdate": false
     }
+  ],
+  "actions": [
+    {
+      "name": "escalate",
+      "displayName": "Escalate",
+      "httpMethod": "POST",
+      "resultType": "void",
+      "params": [
+        {
+          "name": "reason",
+          "type": "java.lang.String",
+          "displayName": "Reason",
+          "description": "Why the ticket is escalated",
+          "required": true
+        },
+        {
+          "name": "level",
+          "type": "java.lang.String",
+          "displayName": "Level",
+          "required": false
+        },
+        {
+          "name": "approver",
+          "type": "java.lang.String",
+          "displayName": "Approver",
+          "required": true
+        },
+        {
+          "name": "note",
+          "type": "java.lang.String",
+          "displayName": "Note",
+          "description": "Free text",
+          "required": false
+        }
+      ],
+      "methodName": "escalate"
+    }
   ]
 }

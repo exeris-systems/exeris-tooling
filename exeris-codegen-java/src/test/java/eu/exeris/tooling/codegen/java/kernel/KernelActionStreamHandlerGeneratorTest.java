@@ -111,6 +111,18 @@ class KernelActionStreamHandlerGeneratorTest {
     }
 
     @Test
+    @DisplayName("a required body parameter the request omits is refused with the body decode 400 answer")
+    void missingRequiredBodyParamIsRefused() {
+        String content = gen.generate(trackedOrder()).content();
+
+        int body = content.indexOf("request = parseBody(exchange, TrackShipmentRequest.class)");
+        assertThat(content.indexOf("if (request.note() == null) {"))
+                .isGreaterThan(body)
+                .isLessThan(content.indexOf("catch (IllegalArgumentException e)", body));
+        assertThat(content).contains("throw new IllegalArgumentException(\"missing required body parameter: note\");");
+    }
+
+    @Test
     @DisplayName("runs in the amended order: guard, id, body, row under RLS, subscribe, action, events")
     void stepsRunInOrder() {
         String content = gen.generate(trackedOrder()).content();

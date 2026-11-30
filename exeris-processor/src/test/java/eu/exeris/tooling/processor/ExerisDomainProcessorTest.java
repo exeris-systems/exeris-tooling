@@ -4490,7 +4490,7 @@ class ExerisDomainProcessorTest {
         }
 
         @Test
-        @DisplayName("-Aexeris.strict warns on @ActionParam.description and .required")
+        @DisplayName("-Aexeris.strict warns on @ActionParam.helpText and not on description or required")
         void strictWarnsOnInertActionParamAttributes() {
             Compilation compilation = javac()
                     .withOptions("-Aexeris.strict=true", METADATA_ONLY)
@@ -4498,11 +4498,12 @@ class ExerisDomainProcessorTest {
                     .compile(actionParamWithInertAttributes());
 
             assertThat(compilation).succeeded();
-            assertThat(hasInertWarningFor(compilation, "@ActionParam.description")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@ActionParam.required")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@ActionParam.helpText")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@ActionParam.description")).isFalse();
+            assertThat(hasInertWarningFor(compilation, "@ActionParam.required")).isFalse();
             assertThat(inertWarnings(compilation))
-                    .as("exactly two inert warnings (description + required)")
-                    .isEqualTo(2);
+                    .as("exactly one inert warning (helpText)")
+                    .isEqualTo(1);
         }
 
         @Test
@@ -4575,8 +4576,8 @@ class ExerisDomainProcessorTest {
         }
 
         @Test
-        @DisplayName("-Aexeris.strict warns on @ActionParam.required even when set to false")
-        void strictWarnsOnActionParamRequiredFalse() {
+        @DisplayName("-Aexeris.strict is quiet on @ActionParam.required set to false")
+        void strictIsQuietOnActionParamRequiredFalse() {
             JavaFileObject source = JavaFileObjects.forSourceString(
                     "com.example.Order",
                     """
@@ -4602,12 +4603,12 @@ class ExerisDomainProcessorTest {
                     .compile(source);
 
             assertThat(compilation).succeeded();
-            // A deliberate opt-out (required = false) is still inert — the explicit
-            // write is what matters, not the value. Only `required` is set here.
-            assertThat(hasInertWarningFor(compilation, "@ActionParam.required")).isTrue();
+            // required = false is an optional parameter, which the OpenAPI schema and the
+            // TypeScript signature both carry.
+            assertThat(hasInertWarningFor(compilation, "@ActionParam.required")).isFalse();
             assertThat(inertWarnings(compilation))
-                    .as("exactly one inert warning (only required is set)")
-                    .isEqualTo(1);
+                    .as("no inert warning (only required is set)")
+                    .isZero();
         }
 
         @Test
@@ -4727,7 +4728,7 @@ class ExerisDomainProcessorTest {
             // The registry is a list; the warnings come from warnInertAttributes call
             // sites. An entry whose annotation has no call site is unreachable and reads
             // as coverage while producing nothing — which is what @Action.path and
-            // @ExerisDomain.apiVersion did. This fixture sets nine registered attributes
+            // @ExerisDomain.apiVersion did. This fixture sets eight registered attributes
             // at once — the saga ones on an @ExerisDomain entity carrying @Saga — so a
             // future entry added without its call site fails here rather than going quiet.
             Compilation compilation = javac()
@@ -4739,15 +4740,14 @@ class ExerisDomainProcessorTest {
             assertThat(hasInertWarningFor(compilation, "@Action.path")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@Action.httpMethod")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@ExerisDomain.apiVersion")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@ActionParam.description")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@ActionParam.required")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@ActionParam.helpText")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@Saga.description")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@SagaStep.description")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@SagaStep.service")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@SagaStep.command")).isTrue();
             assertThat(inertWarnings(compilation))
                     .as("one warning per registered inert attribute, no more")
-                    .isEqualTo(9);
+                    .isEqualTo(8);
         }
 
         @Test
@@ -5178,6 +5178,7 @@ class ExerisDomainProcessorTest {
                         public void approve(
                                 @ActionParam(label = "Reason",
                                         description = "Why this order is approved",
+                                        helpText = "Say why",
                                         required = true) String reason) {
                         }
 
@@ -5253,6 +5254,7 @@ class ExerisDomainProcessorTest {
                         public void approve(
                                 @ActionParam(label = "Reason",
                                         description = "Why this order is approved",
+                                        helpText = "Say why",
                                         required = true) String reason) {
                         }
                     }

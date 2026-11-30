@@ -479,12 +479,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                             + "model at the edge. Roles resolve at the method level through the "
                             + "kernel's own @RequiresRole (kernel ADR-014). The SDK removes this "
                             + "attribute at 1.0, so use permissions, or @RequiresRole on the method"),
-            new InertAttribute("ActionParam", "description",
-                    "the value reaches ActionParamMetadata in the JSON, but no emitter renders "
-                            + "it — action-parameter generation reads only the parameter name and type"),
-            new InertAttribute("ActionParam", "required",
-                    "the value reaches ActionParamMetadata in the JSON, but no emitter renders "
-                            + "it — action-parameter generation reads only the parameter name and type"),
             new InertAttribute("QueryParam", "transform", QUERY_PARAM_NOT_EXTRACTED),
             new InertAttribute("QueryParam", VALIDATION_ATTRIBUTE, QUERY_PARAM_NOT_EXTRACTED),
             new InertAttribute("QueryParam", "validationMessage", QUERY_PARAM_NOT_EXTRACTED),

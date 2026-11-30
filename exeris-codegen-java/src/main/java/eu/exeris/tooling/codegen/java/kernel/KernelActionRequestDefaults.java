@@ -5,6 +5,7 @@ import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.TypeName;
 import eu.exeris.sdk.sourcemodel.ast.ActionParamMetadata;
+import eu.exeris.tooling.codegen.java.support.ActionBodyParams;
 import eu.exeris.tooling.codegen.java.support.DomainTypeKind;
 
 import javax.lang.model.element.Modifier;
@@ -50,6 +51,26 @@ final class KernelActionRequestDefaults {
      */
     static boolean defaulted(ActionParamMetadata p) {
         return p.defaultValue() != null && !p.defaultValue().isBlank();
+    }
+
+    /**
+     * Emits, inside the {@code try} that decodes the request, one refusal per required body
+     * parameter the decoded request lacks. The refusal is the {@link IllegalArgumentException} the
+     * body decode catch answers as the caller's fault, so a missing required parameter and a
+     * malformed body leave through the same path.
+     *
+     * @param method     the handler method under construction
+     * @param bodyParams the body-bound parameters
+     */
+    static void appendRequiredChecks(MethodSpec.Builder method, List<ActionParamMetadata> bodyParams) {
+        for (ActionParamMetadata p : bodyParams) {
+            if (ActionBodyParams.refusedWhenMissing(p)) {
+                method.beginControlFlow("if (request.$L() == null)", p.name())
+                        .addStatement("throw new $T($S)", ILLEGAL_ARGUMENT_EXCEPTION,
+                                "missing required body parameter: " + p.name())
+                        .endControlFlow();
+            }
+        }
     }
 
     /**
