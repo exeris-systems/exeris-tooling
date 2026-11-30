@@ -7,8 +7,8 @@
  * no `@UI` gets every view. So a switch is off only when it is explicitly `false`, and absent
  * metadata emits exactly the output of an entity that never mentioned `@UI`.
  *
- * The switches are presentation only. The kernel application serves every CRUD route whatever they
- * say: an entity without a detail page can still be fetched by id, and one without a create form
+ * The switches are presentation only. For an entity that serves HTTP the kernel application serves every
+ * CRUD route whatever they say: an entity without a detail page can still be fetched by id, and one without a create form
  * can still be created through its service.
  *
  * `exportable` is not resolved: nothing exports on either side. Nor is `searchable`: the list reads it
@@ -32,8 +32,25 @@ export interface EntityViews {
   readonly filter: boolean;
 }
 
-/** Reads all five switches unconditionally, so every emitter sees the same answer. */
+/** Every switch off: the views of an entity that has no HTTP surface. */
+const NO_VIEWS: EntityViews = { list: false, detail: false, create: false, edit: false, filter: false };
+
+/**
+ * Whether the kernel application serves the entity over HTTP. `@ExerisDomain(restApi = false)`
+ * emits it as a persistence-and-service entity reached in process (ADR-112): there is no route for
+ * a service to call, so the front has no service, store, page, link, picker or stream client for it.
+ * An absent value reads as `true`, the annotation's default.
+ */
+export function servesHttp(domain: Pick<DomainMetadata, 'restApi'>): boolean {
+  return domain.restApi !== false;
+}
+
+/**
+ * Reads all five switches unconditionally, so every emitter sees the same answer. An entity with no
+ * HTTP surface has none of them: `restApi = false` outranks `@UI`.
+ */
 export function entityViews(domain: DomainMetadata): EntityViews {
+  if (!servesHttp(domain)) return NO_VIEWS;
   const ui = domain.uiMetadata;
   return {
     list: ui?.listView !== false,

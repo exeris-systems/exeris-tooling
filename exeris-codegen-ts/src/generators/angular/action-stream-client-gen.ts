@@ -39,6 +39,7 @@ import { outPath } from '../../core/paths.js';
 import type { ActionMetadata, DomainMetadata } from '../../models/index.js';
 import { DslMapper } from '../../models/index.js';
 import { isTenantPartitioned } from '../../models/domain-model.js';
+import { servesHttp } from './entity-views.js';
 import { tsSingleQuoted } from './ts-literal.js';
 import type { GeneratorConfig } from '../../config.js';
 import type { CodeGenerator, GeneratedFile, GeneratorContext } from '../../core/generator-registry.js';
@@ -58,7 +59,7 @@ export { GeneratedFile };
  * is a different driver and stays GLOBAL-only (`hasLiveViewClient`).
  */
 export function hasActionStreamClients(domain: DomainMetadata): boolean {
-  return (domain.actions ?? []).some(a => a.streaming);
+  return servesHttp(domain) && (domain.actions ?? []).some(a => a.streaming);
 }
 
 export class ActionStreamClientGenerator implements CodeGenerator {

@@ -329,6 +329,9 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     /** One {@code @Action} method, with the metadata extracted from it, for a check that needs the events too. */
     private record ActionSite(ActionMetadata action, ExecutableElement method, AnnotationMirror annotation) {}
 
+    /** A {@code @DomainEvent} declaration with the element and annotation it is anchored on. */
+    private record EventSite(DomainEventMetadata event, Element anchor, AnnotationMirror annotation) {}
+
     /** One {@code @SagaStep} site, with its metadata, element and mirror, for contract validation. */
     private record SagaStepSite(SagaStepMetadata metadata, ExecutableElement method, AnnotationMirror mirror) {}
 
@@ -888,8 +891,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             new InertAttribute("ExerisDomain", CACHEABLE_ATTRIBUTE, NOT_EMITTED),
             new InertAttribute("ExerisDomain", FULL_TEXT_SEARCH_ATTRIBUTE, NOT_EMITTED),
             new InertAttribute("ExerisDomain", GRAPHQL_API_ATTRIBUTE, NOT_EMITTED),
-            new InertAttribute("ExerisDomain", INTERNAL_CLIENT_ATTRIBUTE, NOT_EMITTED),
-            new InertAttribute("ExerisDomain", REST_API_ATTRIBUTE, NOT_EMITTED),
             new InertAttribute("ExerisDomain", SEARCH_CONFIG_ATTRIBUTE, NOT_EMITTED),
             new InertAttribute("ExerisDomain", "sensitive", NOT_EMITTED),
             new InertAttribute("ExerisDomain", "tags", NOT_EMITTED),
@@ -2285,7 +2286,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         builder.actions(actions);
 
         // Extract events with @DomainEvent annotations
-        List<DomainEventMetadata> events = extractEventsMetadata(element);
+        List<EventSite> eventSites = new ArrayList<>();
+        List<DomainEventMetadata> events = extractEventsMetadata(element, eventSites);
         builder.events(events);
         refuseCollidingResultFrames(actionSites, events);
 
@@ -2344,6 +2346,10 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         refuseInvalidBlobDeclarations(element, metadata, scopeContradicted);
         if (domainAnnotation != null) {
             refuseDomainDeclarations(element, domainAnnotation, metadata, scopeContradicted);
+            if (!metadata.restApi()) {
+                refuseRestSurfaceWithoutRestApi(element, domainAnnotation, metadata, actionSites, eventSites);
+                warnRouteDeclarationsWithoutRestApi(element, domainAnnotation);
+            }
         }
         return metadata;
     }
@@ -2367,6 +2373,98 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         if (!scopeContradicted) {
             refuseMissingAccessors(element, domainAnnotation, metadata);
         }
+    }
+
+    /**
+     * Refuses, on an entity that declares {@code restApi = false}, each declaration only the
+     * generated HTTP surface honours (EXT-PROC-1035): an {@code @Action}, {@code realTimeApi}, an
+     * {@code internalClient}, and a {@code @DomainEvent} whose trigger the generated handler
+     * publishes. The {@code @Blob} case is reported with the other field checks.
+     *
+     * <p>Each declaration is reported once, on its own element and annotation, independently of
+     * every other refusal.
+     */
+    private void refuseRestSurfaceWithoutRestApi(TypeElement element, AnnotationMirror domainAnnotation,
+                                                 DomainMetadata metadata, List<ActionSite> actionSites,
+                                                 List<EventSite> eventSites) {
+        String entityName = element.getSimpleName().toString();
+        String declares = entityName + ", which declares @ExerisDomain(restApi = false)";
+
+        for (ActionSite site : actionSites) {
+            String name = site.action().name();
+            error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                    "@Action '" + name + "' on " + declares + ": an action runs only in the generated "
+                            + "handler, at POST " + metadata.path() + "/{id}/actions/" + kebabCase(name)
+                            + ", and " + entityName + " has no handler. Set restApi = true, or remove "
+                            + "@Action and call the entity method from your own code.",
+                    site.method(), site.annotation());
+        }
+
+        if (metadata.realTimeApi()) {
+            error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                    "@ExerisDomain(realTimeApi = true) on " + entityName + ", which declares restApi = "
+                            + "false: the live view is served at GET " + metadata.path() + "/stream, and "
+                            + entityName + " has no routes. Drop one of the two.",
+                    element, domainAnnotation);
+        }
+
+        if (metadata.internalClient()) {
+            error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                    "@ExerisDomain(internalClient = true) on " + declares + ": " + entityName
+                            + "Client calls " + entityName + "'s routes, and there are none. Drop one of "
+                            + "the two.",
+                    element, domainAnnotation);
+        }
+
+        for (EventSite site : eventSites) {
+            DomainEventMetadata.Trigger trigger = site.event().trigger();
+            if (trigger != DomainEventMetadata.Trigger.CREATE
+                    && trigger != DomainEventMetadata.Trigger.UPDATE
+                    && trigger != DomainEventMetadata.Trigger.DELETE
+                    && trigger != DomainEventMetadata.Trigger.ACTION) {
+                continue;
+            }
+            error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                    "@DomainEvent '" + site.event().name() + "' (trigger = " + trigger + ") on " + declares
+                            + ": the generated handler publishes " + trigger + " events (ADR-075), and "
+                            + entityName + " has no handler, so the event would never be published. "
+                            + "Declare trigger = MANUAL and publish through " + entityName
+                            + "EventPublisher, or set restApi = true.",
+                    site.anchor(), site.annotation());
+        }
+    }
+
+    /**
+     * Warns, on an entity that declares {@code restApi = false}, about each declaration that only
+     * shapes routes or navigation (EXT-PROC-1110): {@code @RouteAccess}, a non-empty
+     * {@code @ExerisDomain.permissions} and {@code @NavMenu}. Reported once per annotation.
+     */
+    private void warnRouteDeclarationsWithoutRestApi(TypeElement element, AnnotationMirror domainAnnotation) {
+        String entityName = element.getSimpleName().toString();
+        AnnotationMirror routeAccess = findAnnotation(element, ROUTE_ACCESS_FQN);
+        if (routeAccess != null) {
+            warnNoEffectWithoutRestApi("RouteAccess", entityName, element, routeAccess);
+        }
+        if (declaresPermissions(extractAnnotationValues(domainAnnotation))) {
+            warnNoEffectWithoutRestApi("ExerisDomain.permissions", entityName, element, domainAnnotation);
+        }
+        AnnotationMirror navMenu = findAnnotation(element, NAV_MENU_FQN);
+        if (navMenu != null) {
+            warnNoEffectWithoutRestApi(NAV_MENU, entityName, element, navMenu);
+        }
+    }
+
+    private void warnNoEffectWithoutRestApi(String annotation, String entityName, Element element,
+                                            AnnotationMirror mirror) {
+        warning(DiagnosticId.ROUTE_DECLARATION_WITHOUT_REST_API,
+                "@" + annotation + " on " + entityName + " has no effect: " + entityName
+                        + " declares @ExerisDomain(restApi = false), so it has no route to guard and no "
+                        + "page to list in navigation.",
+                element, mirror);
+    }
+
+    private static String kebabCase(String name) {
+        return name.replaceAll("([a-z])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -2397,6 +2495,16 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                                 + "empty, and the kernel blob store terminally denies blob operations without an "
                                 + "isolation key. Declare dataScope = TENANT or UNIVERSE on '" + entityName
                                 + "', or remove @Blob from '" + fieldName + "'.",
+                        field, blobAnnotation);
+            }
+
+            if (!metadata.restApi()) {
+                error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                        "@Blob field '" + fieldName + "' on " + entityName + ", which declares "
+                                + "@ExerisDomain(restApi = false): a blob is stored and read only through "
+                                + "PUT/GET/DELETE " + metadata.path() + "/{id}/blobs/" + fieldName
+                                + " (ADR-108), and " + entityName + " has no routes. Set restApi = true, "
+                                + "or remove @Blob.",
                         field, blobAnnotation);
             }
 
@@ -3739,7 +3847,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         return builder.build();
     }
 
-    private List<DomainEventMetadata> extractEventsMetadata(TypeElement element) {
+    private List<DomainEventMetadata> extractEventsMetadata(TypeElement element, List<EventSite> sites) {
         List<DomainEventMetadata> events = new ArrayList<>();
 
         // Check all annotations on the element
@@ -3756,6 +3864,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                             DomainEventMetadata event = extractSingleEventMetadata(eventAm, element);
                             if (event != null) {
                                 events.add(event);
+                                sites.add(new EventSite(event, element, eventAm));
                             }
                         }
                     }
@@ -3767,6 +3876,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                 DomainEventMetadata event = extractSingleEventMetadata(am, element);
                 if (event != null) {
                     events.add(event);
+                    sites.add(new EventSite(event, element, am));
                 }
             }
         }
@@ -3794,7 +3904,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                 // because the event is declared as a nested class.
                 List<String> payloadFields = resolvePayloadFields(values, element);
                 List<String> sensitiveFields = getStringArray(values, "sensitiveFields");
-                events.add(DomainEventMetadata.builder(eventName)
+                DomainEventMetadata nestedEvent = DomainEventMetadata.builder(eventName)
                         .topic(topic)
                         .description(description)
                         .aggregateType(element.getSimpleName().toString())
@@ -3803,7 +3913,9 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                         .trigger(eventTrigger(values))
                         .actionName(nonBlank(values, "action"))
                         .fieldName(nonBlank(values, EVENT_FIELD_ATTRIBUTE))
-                        .build());
+                        .build();
+                events.add(nestedEvent);
+                sites.add(new EventSite(nestedEvent, nestedClass, eventAnnotation));
             }
         }
 

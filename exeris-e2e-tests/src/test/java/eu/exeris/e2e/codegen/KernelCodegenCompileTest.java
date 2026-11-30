@@ -88,6 +88,7 @@ class KernelCodegenCompileTest {
                 .path("/orders")
                 .module("sales")
                 .description("Compile-test order entity")
+                .internalClient(true)
                 .tenantScoped(true)
                 .audited(true)
                 .softDelete(true)

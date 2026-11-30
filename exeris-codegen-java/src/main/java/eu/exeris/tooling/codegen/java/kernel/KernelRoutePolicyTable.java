@@ -148,6 +148,9 @@ final class KernelRoutePolicyTable {
     private static List<Route> routes(List<DomainMetadata> domains, Map<Requirement, String> constants) {
         List<Route> routes = new ArrayList<>();
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             Requirement entity = RouteRequirements.forEntity(domain);
             String base = domain.effectivePath();
             String entityConstant = constant(constants, entity, domain, null);
@@ -169,6 +172,9 @@ final class KernelRoutePolicyTable {
             }
         }
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             Requirement entity = RouteRequirements.forEntity(domain);
             String base = domain.effectivePath();
             String entityConstant = constant(constants, entity, domain, null);

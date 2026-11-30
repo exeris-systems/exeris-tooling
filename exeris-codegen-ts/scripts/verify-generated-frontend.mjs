@@ -629,5 +629,34 @@ check(
   true,
 );
 
+// (12) An entity with `restApi = false` keeps its types and schema, and another entity's foreign key
+// to it stays a plain `string` of the entity type.
+check(
+  'rest-api-false',
+  [
+    parseOffered({
+      packageName: 'com.x',
+      entityName: 'Journal',
+      restApi: false,
+      fields: [{ name: 'id', type: 'java.util.UUID' }, { name: 'name', type: 'String', required: true }],
+    }),
+    parseOffered({
+      packageName: 'com.x',
+      entityName: 'Entry',
+      fields: [{ name: 'id', type: 'java.util.UUID' }, { name: 'journalId', type: 'java.util.UUID' }],
+      relationships: [{ name: 'journalId', targetEntity: 'Journal', type: 'MANY_TO_ONE' }],
+    }),
+  ],
+  [],
+  [],
+  [
+    "import type { Journal } from './types/journal.types';",
+    "import type { Entry } from './types/entry.types';",
+    'export const name = (j: Journal): string => j.name;',
+    'export const journalKey = (e: Entry): string | undefined => e.journalId;',
+    '',
+  ].join('\n'),
+);
+
 rmSync(join(pkgRoot, '.verify-tmp'), { recursive: true, force: true });
-console.log('✓ Generated frontend data layer type-checks (with-enums + zero-enums + two-peers-same-entity + versioned-update + full-replacement-update + inherited-key + server-owned-update + undeclared-version + spectate-stream + tenant-action-stream + cross-entity-fields).');
+console.log('✓ Generated frontend data layer type-checks (with-enums + zero-enums + two-peers-same-entity + versioned-update + full-replacement-update + inherited-key + server-owned-update + undeclared-version + spectate-stream + tenant-action-stream + cross-entity-fields + rest-api-false).');

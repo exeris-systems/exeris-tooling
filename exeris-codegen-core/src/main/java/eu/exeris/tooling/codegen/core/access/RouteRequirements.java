@@ -114,12 +114,16 @@ public final class RouteRequirements {
      * Reports whether some route of some entity demands a verified identity, which is what makes
      * the application need the {@code security} subsystem.
      *
-     * @param domains every entity this build emits code for
+     * @param domains every entity this build emits code for; an entity with {@code restApi = false}
+     *        has no route and contributes nothing
      * @return {@code true} when a route resolves to {@link Kind#AUTHENTICATED} or
      *         {@link Kind#ANY_SCOPE}
      */
     public static boolean demandIdentity(List<DomainMetadata> domains) {
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             if (demands(forEntity(domain))) {
                 return true;
             }
@@ -135,11 +139,15 @@ public final class RouteRequirements {
     /**
      * Reports whether some route of some entity carries a requirement at all.
      *
-     * @param domains every entity this build emits code for
+     * @param domains every entity this build emits code for; an entity with {@code restApi = false}
+     *        has no route and contributes nothing
      * @return {@code true} when an entity or an action declares access
      */
     public static boolean anyDeclared(List<DomainMetadata> domains) {
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             if (forEntity(domain) != null) {
                 return true;
             }

@@ -128,7 +128,9 @@ export function deriveRouteRequirements(domains: readonly DomainMetadata[]): Rou
     push(domain.entityName, 'POST', ACTION_PATH, own ?? ownRequirement(domain), own ? 'action' : 'entity', action.name);
   };
 
-  for (const domain of domains) {
+  // An entity with restApi = false has no route and no row (ADR-112).
+  const served = domains.filter((domain) => domain.restApi !== false);
+  for (const domain of served) {
     const entity = ownRequirement(domain);
     for (const [method, path] of CRUD_ROUTES) push(domain.entityName, method, path, entity, 'entity');
     for (const f of domain.fields ?? []) {
@@ -137,7 +139,7 @@ export function deriveRouteRequirements(domains: readonly DomainMetadata[]): Rou
     }
     for (const action of domain.actions) if (!action.streaming) actionRow(domain, action);
   }
-  for (const domain of domains) {
+  for (const domain of served) {
     const entity = ownRequirement(domain);
     for (const action of domain.actions) if (action.streaming) actionRow(domain, action);
     if (domain.realTimeApi) {

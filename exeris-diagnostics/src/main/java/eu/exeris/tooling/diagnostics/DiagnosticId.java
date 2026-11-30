@@ -264,6 +264,14 @@ public enum DiagnosticId {
     ENTITY_ACCESSOR_MISSING("EXT-PROC-1034",
             "An @ExerisDomain entity lacks a public accessor the generated application calls."),
 
+    /**
+     * A declaration that only the generated HTTP surface honours (an {@code @Action}, a live view,
+     * a {@code @Blob} field, an internal client, or a handler-published {@code @DomainEvent}) sits
+     * on an entity that declares {@code restApi = false}.
+     */
+    REST_SURFACE_WITHOUT_REST_API("EXT-PROC-1035",
+            "A declaration only the HTTP surface honours is on an entity with restApi = false."),
+
     // -----------------------------------------------------------------------
     // EXT-PROC-11xx — warnings on an ordinary build (javac WARNING)
     // -----------------------------------------------------------------------
@@ -301,6 +309,13 @@ public enum DiagnosticId {
      */
     SAGA_TRIGGER_CONSTANT_DEPRECATED("EXT-PROC-1109",
             "A deprecated @Saga.SagaTrigger.TriggerType constant is set; it is read as its replacement."),
+
+    /**
+     * {@code @RouteAccess}, a non-empty {@code @ExerisDomain.permissions} or {@code @NavMenu} is on
+     * an entity that declares {@code restApi = false}, so it has no route or page to shape.
+     */
+    ROUTE_DECLARATION_WITHOUT_REST_API("EXT-PROC-1110",
+            "A route or navigation declaration is on an entity with restApi = false and has no effect."),
 
     // -----------------------------------------------------------------------
     // EXT-PROC-12xx — the -Aexeris.strict audit (javac WARNING, opt-in)

@@ -392,6 +392,28 @@ const domains = [
     // GLOBAL entity; the live view is not emitted for it.
     actions: [{ name: 'auditTrail', methodName: 'auditTrail', streaming: true }],
   }),
+  // Journal has no HTTP surface (`restApi = false`): the app emits its types, schema, event handler
+  // and saga machine and nothing that calls an API for it. Entry references it through a
+  // MANY_TO_ONE, which the list, detail and form render as plain text with no picker.
+  d({
+    entityName: 'Journal',
+    restApi: false,
+    fields: [
+      { name: 'id', type: 'java.util.UUID' },
+      { name: 'name', type: 'String', required: true },
+    ],
+    events: [{ name: 'JournalReconciled', trigger: 'MANUAL', payloadFields: ['id', 'name'] }],
+    sagaMetadata: { name: 'JournalClosing', steps: [{ name: 'freeze', order: 1 }] },
+  }),
+  d({
+    entityName: 'Entry',
+    fields: [
+      { name: 'id', type: 'java.util.UUID' },
+      { name: 'memo', type: 'String', required: true },
+      { name: 'journalId', type: 'java.util.UUID', inCreate: true, inUpdate: true },
+    ],
+    relationships: [{ name: 'journalId', targetEntity: 'Journal', type: 'MANY_TO_ONE', displayField: 'name' }],
+  }),
 ];
 const enums = [{
   name: 'OrderStatus',

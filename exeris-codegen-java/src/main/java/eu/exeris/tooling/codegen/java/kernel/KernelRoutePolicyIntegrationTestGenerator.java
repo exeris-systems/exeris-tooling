@@ -100,11 +100,13 @@ public final class KernelRoutePolicyIntegrationTestGenerator {
     /**
      * Emits the route-policy integration test, or nothing when no route demands an identity.
      *
-     * @param domains     every entity of the build, in build order
+     * @param allDomains  every entity of the build, in build order
      * @param basePackage the build's base package, where the test goes
      * @return the test, or {@code null} when no route demands an identity
      */
-    public GeneratedFile generate(List<DomainMetadata> domains, String basePackage) {
+    public GeneratedFile generate(List<DomainMetadata> allDomains, String basePackage) {
+        // An entity with restApi = false has no route, so it takes no case (ADR-112).
+        List<DomainMetadata> domains = allDomains.stream().filter(DomainMetadata::restApi).toList();
         if (!RouteRequirements.demandIdentity(domains)) {
             return null;
         }

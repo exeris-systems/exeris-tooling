@@ -1,9 +1,11 @@
 package eu.exeris.tooling.codegen.core;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -110,9 +112,14 @@ public final class MetadataLoader {
      * left out of that form and body: the SDK's wire form omits a {@code false} flag, and the record
      * components are primitive, so an absent key reads as {@code false}. A hand-written file names
      * {@code true} for a field the create and update bodies offer. {@code CodegenPipeline} reads a
-     * domain file by the same rule.
+     * domain file by the same rule, and reads an absent {@code restApi} as {@code true}.
      */
     private <T> T read(Path file, Class<T> metadataClass) throws IOException {
+        if (DomainMetadata.class.equals(metadataClass)) {
+            JsonNode tree = objectMapper.readTree(file.toFile());
+            DomainMetadataDefaults.applyAbsentKeyDefaults(tree);
+            return objectMapper.treeToValue(tree, metadataClass);
+        }
         return objectMapper.readValue(file.toFile(), metadataClass);
     }
 

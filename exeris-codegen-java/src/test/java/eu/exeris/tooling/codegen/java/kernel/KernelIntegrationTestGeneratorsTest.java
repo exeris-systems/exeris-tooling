@@ -237,6 +237,26 @@ class KernelIntegrationTestGeneratorsTest {
         }
 
         @Test
+        @DisplayName("a relationship into a restApi = false entity names no route of it: no creator, no bearer, no 409 case")
+        void aTargetWithoutRoutesIsNeverCalled() {
+            DomainMetadata ledger = DomainMetadata.builder("Ledger", DOMAIN).path("/ledgers").restApi(false)
+                    .fields(List.of(FieldMetadata.builder("name", "String").build())).build();
+            DomainMetadata account = DomainMetadata.builder("Account", DOMAIN).path("/accounts")
+                    .fields(List.of(FieldMetadata.builder("name", "String").build(),
+                            FieldMetadata.builder("ledgerId", "UUID").required(true).build(),
+                            FieldMetadata.builder("parentLedgerId", "UUID").build()))
+                    .relationships(List.of(
+                            manyToOne("ledgerId", "Ledger", RelationshipMetadata.CascadeType.NONE),
+                            manyToOne("parentLedgerId", "Ledger", RelationshipMetadata.CascadeType.NONE)))
+                    .build();
+
+            String test = crud(account, List.of(ledger, account));
+
+            assertThat(test).doesNotContain("/ledgers", "createLedger", "bearerForLedger",
+                    "TargetStillReferencedCannotBeDeleted");
+        }
+
+        @Test
         @DisplayName("a required self reference makes the entity uncreatable")
         void requiredSelfReferenceIsUncreatable() {
             DomainMetadata node = DomainMetadata.builder("Node", DOMAIN).path("/nodes")

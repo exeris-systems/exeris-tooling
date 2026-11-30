@@ -37,7 +37,7 @@ import { sagaMachineName } from './saga-gen.js';
 import { hasLiveViewClient } from './stream-client-gen.js';
 import { hasActionStreamClients } from './action-stream-client-gen.js';
 import { BACKEND_SCAFFOLD_NEEDS, usesMaterialSymbols, type ScaffoldNeeds } from '../../core/scaffold-needs.js';
-import { entityViews, hasFormPage } from './entity-views.js';
+import { entityViews, hasFormPage, servesHttp } from './entity-views.js';
 import { serviceApiPath } from './service-gen.js';
 import { AUTH_INTERCEPTOR_NAME, AUTH_INTERCEPTOR_PATH } from './auth-interceptor-gen.js';
 import { REQUIRE_ANY_PERMISSION, REQUIRE_AUTHENTICATED, ROUTE_GUARDS_PATH } from './guard-gen.js';
@@ -1013,12 +1013,13 @@ function generateBarrelExport(
     }
   }
 
-  if (config.generateServices) {
+  const served = domains.filter(servesHttp);
+  if (config.generateServices && served.length > 0) {
     exports.push("", "// Services (export service classes and pagination types)");
 
     // Export Page and PageRequest only once from first service
     let pageTypesExported = false;
-    for (const domain of domains) {
+    for (const domain of served) {
       const kebab = DslMapper.toKebabCase(domain.entityName);
       const model = modelTypeName(domain.entityName);
       if (!pageTypesExported) {
@@ -1054,9 +1055,9 @@ function generateBarrelExport(
   // declares its own `<Model>Filter`, which the services section already exports, and starring
   // both would make that name ambiguous — an ambiguous star export is dropped silently rather
   // than reported. The filter type therefore keeps coming from the service alone.
-  if (config.generateStores) {
+  if (config.generateStores && served.length > 0) {
     exports.push("", "// Stores (signal state over the services)");
-    for (const domain of domains) {
+    for (const domain of served) {
       const kebab = DslMapper.toKebabCase(domain.entityName);
       exports.push(`export { ${domain.entityName}Store } from './stores/${kebab}.store';`);
       exports.push(`export type { ${domain.entityName}StoreState } from './stores/${kebab}.store';`);
@@ -1447,12 +1448,13 @@ ${icons}${plugins}
 /**
  * The path prefixes the emitted clients request, one per entity: `apiBasePath` followed by the
  * entity's served path, the base `service-gen`, `stream-client-gen` and `action-stream-client-gen`
- * build every URL on. Every entity counts, whether or not its client is emitted, because the kernel
- * application serves it either way (core/scaffold-needs). Deduplicated and sorted, so the proxy
+ * build every URL on. Every entity that serves HTTP counts, whether or not its client is emitted,
+ * because the kernel application serves it either way (core/scaffold-needs); an entity with
+ * `restApi = false` has no route and no prefix. Deduplicated and sorted, so the proxy
  * depends on the set of paths and not on the order the metadata was loaded in.
  */
 export function proxyPrefixes(domains: readonly DomainMetadata[], config: GeneratorConfig): string[] {
-  const prefixes = new Set(domains.map((d) => `${config.apiBasePath}${serviceApiPath(d)}`));
+  const prefixes = new Set(domains.filter(servesHttp).map((d) => `${config.apiBasePath}${serviceApiPath(d)}`));
   return [...prefixes].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 

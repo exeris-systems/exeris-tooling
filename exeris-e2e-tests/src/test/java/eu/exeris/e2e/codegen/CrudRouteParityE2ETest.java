@@ -94,6 +94,7 @@ class CrudRouteParityE2ETest {
         }
         metadata = DomainMetadata.builder(ENTITY, DOMAIN_PACKAGE)
                 .path(BASE)
+                .internalClient(true)
                 .softDelete(true)
                 .actions(List.of(
                         ActionMetadata.builder("cancel").methodName("cancel").build(),

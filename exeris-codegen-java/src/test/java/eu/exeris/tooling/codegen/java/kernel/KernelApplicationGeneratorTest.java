@@ -4,6 +4,7 @@ import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator.ArtifactType;
 import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
+import eu.exeris.sdk.sourcemodel.ast.RouteAccess;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.GraphEdgeMetadata;
 import eu.exeris.sdk.sourcemodel.ast.GraphMetadata;
@@ -1173,6 +1174,26 @@ class KernelApplicationGeneratorTest {
         assertThat(method(application, "private static String pathWithoutQuery(String path)"))
                 .contains("int query = path.indexOf('?');")
                 .contains("return query < 0 ? path : path.substring(0, query);");
+    }
+
+    @Test
+    @DisplayName("ADR-112: an entity with restApi = false keeps its repository and service components and has "
+            + "no handler, local, route or route-policy row")
+    void restApiFalseEntityHasNoHttpSurface() {
+        DomainMetadata ledger = DomainMetadata.builder("Ledger", "com.example.domain").path("/ledgers")
+                .restApi(false).routeAccess(RouteAccess.AUTHENTICATED).build();
+        DomainMetadata order = DomainMetadata.builder("Order", "com.example.domain").path("/orders").build();
+
+        List<GeneratedFile> files = new KernelApplicationGenerator()
+                .generateAll(List.of(ledger, order), "com.example");
+
+        assertThat(components(files))
+                .contains("ledgerRepository()", "ledgerService()", "orderHandler()")
+                .doesNotContain("LedgerHandler", "ledgerHandler");
+        String lifecycle = files.stream().filter(f -> "RuntimeLifecycle".equals(f.className()))
+                .findFirst().orElseThrow().content();
+        assertThat(lifecycle).doesNotContain("/ledgers", "ledgerHandler").contains("/orders");
+        assertThat(routePolicy(files)).doesNotContain("/ledgers");
     }
 
     @Test

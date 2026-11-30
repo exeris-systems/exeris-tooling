@@ -81,5 +81,29 @@
     "since": "0.12",
     "adr": "ADR-042",
     "justification": "The metadata is the previous compile's, so after an entity changes the generated tree was written in its old shape and javac failed inside it, or, where the old tree still compiled, the build passed on output a build behind. The goal recomputes SourceDigest over the entity's source file, the input the processor stamped, and refuses with the two passes named. Metadata without a digest, of another schemaVersion, or whose source is not found in exactly one root is not refused. docs/migration/0.12.0/java-05-generate-refuses-metadata-older-than-the-sources.md carries the step."
+  },
+  {
+    "signature": "<Entity>Client (exeris-codegen-java): written only for @ExerisDomain(internalClient = true) on an entity with restApi = true; an entity that writes neither attribute has no client",
+    "since": "0.12",
+    "adr": "ADR-112",
+    "justification": "The client was written for every entity whatever internalClient said, and no generated code imports it. It is now written for the entities that ask for it, so an application whose hand-written code imports <Entity>Client fails javac until the entity declares internalClient = true; a detached application keeps the clients it committed. docs/migration/0.12.0/java-05-client-follows-internal-client.md carries the steps."
+  },
+  {
+    "signature": "<E>Handler, <E>HandlerTest, <E>CrudIT, openapi/{kebab(E)}-api.yaml, routerBuilder.route and stream routes of Application, GeneratedRoutePolicy rows, the entity's cases of ApplicationRoutePolicyTest and GeneratedRoutePolicyIT, its demand for the security subsystem (exeris-codegen-java, exeris-codegen-core): none is written for an entity with @ExerisDomain(restApi = false); its repository, service, events, graph sync, saga flow and migrations are unchanged; an absent restApi key in metadata JSON reads as true",
+    "since": "0.12",
+    "adr": "ADR-112",
+    "justification": "restApi = false was extracted and read by no generator, so an entity that wrote it still had the whole HTTP surface. It now has none, and it is reached in process through RuntimeComponents.<e>Service() and <e>Repository(). Metadata JSON that omitted the restApi key read as false on the Java side only, so every such file now gets the surface its annotation default asks for. docs/migration/0.12.0/java-06-rest-api-false-has-no-http-surface.md carries the steps."
+  },
+  {
+    "signature": "EXT-PROC-1035 (processor): an error for @Action, realTimeApi = true, a @Blob field, internalClient = true or a CREATE, UPDATE, DELETE or ACTION @DomainEvent on an entity with restApi = false",
+    "since": "0.12",
+    "adr": "ADR-112",
+    "justification": "Each of these is honoured only by the generated handler or its routes, which an entity with restApi = false does not have, so the declaration would have been dropped silently. It is refused at its own element instead. docs/migration/0.12.0/java-06-rest-api-false-has-no-http-surface.md carries the steps."
+  },
+  {
+    "signature": "EXT-PROC-1110 (processor): a warning for @RouteAccess, a non-empty @ExerisDomain.permissions or @NavMenu on an entity with restApi = false",
+    "since": "0.12",
+    "adr": "ADR-112",
+    "justification": "The entity has no route to guard and no page to list in navigation, so the declaration has no effect; the warning says so on an ordinary build. A build that treats warnings as errors fails until the annotation is removed. docs/migration/0.12.0/java-06-rest-api-false-has-no-http-surface.md carries the steps."
   }
 ]

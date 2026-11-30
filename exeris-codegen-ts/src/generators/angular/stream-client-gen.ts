@@ -50,6 +50,7 @@ import { outPath } from '../../core/paths.js';
 import type { DomainMetadata } from '../../models/index.js';
 import { DslMapper } from '../../models/index.js';
 import { isTenantPartitioned } from '../../models/domain-model.js';
+import { servesHttp } from './entity-views.js';
 import { tsSingleQuoted } from './ts-literal.js';
 import { publishedPayloadFields } from './event-payload.js';
 import type { GeneratorConfig } from '../../config.js';
@@ -71,7 +72,7 @@ export { GeneratedFile };
  * the client is emitted once the event carries the key.
  */
 export function hasLiveViewClient(domain: DomainMetadata): boolean {
-  return domain.realTimeApi && !isTenantPartitioned(domain);
+  return servesHttp(domain) && domain.realTimeApi && !isTenantPartitioned(domain);
 }
 
 export class StreamClientGenerator implements CodeGenerator {

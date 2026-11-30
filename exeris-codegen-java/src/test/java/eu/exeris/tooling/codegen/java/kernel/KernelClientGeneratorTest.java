@@ -53,10 +53,21 @@ class KernelClientGeneratorTest {
     }
 
     @Test
+    @DisplayName("an entity is supported only with internalClient = true and restApi = true")
+    void supportsFollowsInternalClientAndRestApi() {
+        DomainMetadata.Builder base = DomainMetadata.builder("Order", "com.example.domain").path("/orders");
+
+        assertThat(generator.supports(base.build())).isFalse();
+        assertThat(generator.supports(base.internalClient(true).build())).isTrue();
+        assertThat(generator.supports(base.restApi(false).build())).isFalse();
+    }
+
+    @Test
     @DisplayName("generate emits an OrderClient class in the .client package against the explicit path")
     void generateWithExplicitPath() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -87,6 +98,7 @@ class KernelClientGeneratorTest {
     void emittedJavadocExampleIsASnippet() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         assertThat(generator.generate(metadata).content())
@@ -103,6 +115,7 @@ class KernelClientGeneratorTest {
         // a "PaymentOrder" entity resolves to /payment-orders — consistent with
         // the OpenAPI / Application generators, which all use effectivePath().
         DomainMetadata metadata = DomainMetadata.builder("PaymentOrder", "com.example.domain")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -117,6 +130,7 @@ class KernelClientGeneratorTest {
     void generateIgnoresApiVersion() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .apiVersion("v2")
+                .internalClient(true)
                 .path("/orders")
                 .build();
 
@@ -135,6 +149,7 @@ class KernelClientGeneratorTest {
     void generateEmitsTypedVerbSurface() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -151,6 +166,7 @@ class KernelClientGeneratorTest {
     void updateSendsPut() {
         DomainMetadata metadata = DomainMetadata.builder("PurchaseOrder", "com.example.domain")
                 .path("/purchase-orders")
+                .internalClient(true)
                 .build();
 
         String content = generator.generate(metadata).content();
@@ -166,6 +182,7 @@ class KernelClientGeneratorTest {
     void generateEmitsRetryCompositionRootExample() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -192,6 +209,7 @@ class KernelClientGeneratorTest {
     void generateEmitsPeerAddressingGuidance() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -222,6 +240,7 @@ class KernelClientGeneratorTest {
     void generateMapsNotFoundToEmpty() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
                 .path("/orders")
+                .internalClient(true)
                 .build();
 
         GeneratedFile file = generator.generate(metadata);
@@ -239,7 +258,8 @@ class KernelClientGeneratorTest {
     @DisplayName("findAll returns the page envelope: by page and size, or by a full list query whose own "
             + "query string it sends")
     void findAllReturnsThePage() {
-        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain").path("/orders").build();
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain").path("/orders")
+                .internalClient(true).build();
         String client = new KernelClientGenerator().generate(metadata).content();
 
         assertThat(client)

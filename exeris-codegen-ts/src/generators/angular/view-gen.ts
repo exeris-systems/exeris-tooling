@@ -74,6 +74,7 @@ import type { GeneratorConfig } from '../../config.js';
 import type { OutputFile } from '../../orchestrator.js';
 import { fileHeaderLines } from '../file-header.js';
 import { BlockPropsError, isTypedBlock, renderTypedBlock, type TypedContent } from './view-blocks.js';
+import { servesHttp } from './entity-views.js';
 
 /** The effective block type — the declared one, or the SDK's CONTAINER default. */
 function effectiveType(node: ComponentNodeMetadata): BlockType {
@@ -462,6 +463,7 @@ function renderNode(
   let entityRead: string | null = null;
   let iteration: { open: string; close: string; item: string } | null = null;
   if (source === 'ENTITY' && binding?.ref) {
+    refuseEntityWithoutStore(binding.ref, type, where, ctx);
     const field = storeFieldName(binding.ref);
     if (isCollection) {
       const item = itemVarName(binding.ref);
@@ -536,6 +538,21 @@ function renderNode(
   }
   lines.push(`${pad}</${tag}>`);
   return lines;
+}
+
+/**
+ * An ENTITY binding reads the entity's generated store, which an entity with `restApi = false` does
+ * not have (ADR-112). Throws a {@link ViewGenerationError} naming the view, the block and the entity.
+ */
+function refuseEntityWithoutStore(ref: string, type: string, where: string, ctx: RenderContext): void {
+  const entity = simpleRef(ref);
+  if (ctx.domains.some((d) => d.entityName === entity && !servesHttp(d))) {
+    throw new ViewGenerationError(
+      `view '${ctx.viewName}': the ${type} block at ${where} binds ENTITY '${entity}', which declares `
+        + `@ExerisDomain(restApi = false) and has no generated store. Remove the binding, or set `
+        + `restApi = true on ${entity}.`,
+    );
+  }
 }
 
 /**

@@ -406,5 +406,11 @@
     "since": "0.12",
     "adr": "ADR-111",
     "justification": "No generator read @View.layout, a SECTION view was routed and prerendered as a page of its own, and the shell's main element wrapped the page's own, so the document had two. A layout is now a component the generator writes on every run, filling its slots from the SECTION views that declare it; only a PAGE view is routed; the main element is always in the component that holds the router outlet. An app that keeps its seeds: a seed that imports the route const of a non-PAGE view stops building once the run deletes the route file; a selector for main.exeris-page selects .exeris-page; a PAGE view with a layout leaves the sidebar and renders in its layout; the prerendered paths and the sitemap lose the SECTION views. docs/migration/0.12.0/ts-09-site-shell-from-view-layout.md carries the step."
+  },
+  {
+    "signature": "services/<kebab>.service.ts, stores/<kebab>.store.ts, components/<kebab>-{list,form,detail}.component.ts, their routes in app.routes.generated.ts, the sidebar entry, services/<kebab>.stream.ts, services/<kebab>.action-streams.ts, the service, store and form specs, the proxy rule and the entity's rows in deriveRouteRequirements (exeris-codegen-ts): none is written for an entity with restApi = false, and a MANY_TO_ONE into it renders as text with no picker; + a @View node bound as ENTITY to such an entity throws ViewGenerationError",
+    "since": "0.12",
+    "adr": "ADR-112",
+    "justification": "restApi = false was read by no emitter, so the front emitted a service, a store and pages for an entity the kernel application no longer serves. Its types, schemas, event handler and saga machine are unchanged. A hand-written import of the removed service or store fails tsc, and a view that binds the entity fails generation; docs/migration/0.12.0/ts-10-rest-api-false-has-no-service-or-pages.md carries the steps."
   }
 ]

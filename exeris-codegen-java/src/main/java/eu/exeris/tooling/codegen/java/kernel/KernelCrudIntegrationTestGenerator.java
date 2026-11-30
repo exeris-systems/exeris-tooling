@@ -450,11 +450,12 @@ public final class KernelCrudIntegrationTestGenerator {
 
     /**
      * A valid create body for {@code entity} that names no row the test must create first, or
-     * nothing when the entity has a required relationship or no body can be synthesized.
+     * nothing when the entity has a required relationship, no body can be synthesized, or it has
+     * no HTTP routes to create the row through.
      */
     private static Optional<Body> standaloneBody(DomainMetadata entity, List<DomainMetadata> build,
                                                  ClassName http) {
-        if (!ServerOwnedFields.setByServerOnCreate(entity).isEmpty()) {
+        if (!entity.restApi() || !ServerOwnedFields.setByServerOnCreate(entity).isEmpty()) {
             return Optional.empty();
         }
         return members(entity, build, http, ServerOwnedFields.notInCreateBody(entity), false);
