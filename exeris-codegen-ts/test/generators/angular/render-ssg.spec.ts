@@ -21,6 +21,7 @@ import {
 
 const SERVER_FILES = ['src/main.server.ts', 'src/app/app.config.server.ts', 'src/app/app.routes.server.ts'];
 const SERVER_ROUTES_GENERATED = 'src/app/app.routes.server.generated.ts';
+const POSTBUILD = 'exeris-postbuild.mjs';
 const SSG_CHANGED = ['package.json', 'angular.json', 'tsconfig.app.json', 'src/app/app.config.ts'];
 
 const cfg = (overrides: Partial<GeneratorConfig> = {}): GeneratorConfig => ({ ...DEFAULT_CONFIG, ...overrides });
@@ -89,8 +90,8 @@ describe("render: 'ssg' — what changes", () => {
   const csr = byPath(buildGeneratedFiles(domains, [], cfg(), views));
   const ssg = byPath(buildGeneratedFiles(domains, [], cfg({ render: 'ssg' }), views));
 
-  it('adds the three server files and the owned server routes, and changes only the four seeds that carry the setup', () => {
-    expect([...ssg.keys()].filter((p) => !csr.has(p)).sort()).toEqual([...SERVER_FILES, SERVER_ROUTES_GENERATED].sort());
+  it('adds the three server files, the owned server routes and the post-build script, and changes only the four seeds that carry the setup', () => {
+    expect([...ssg.keys()].filter((p) => !csr.has(p)).sort()).toEqual([...SERVER_FILES, SERVER_ROUTES_GENERATED, POSTBUILD].sort());
     expect([...csr.keys()].filter((p) => !ssg.has(p))).toEqual([]);
     const changed = [...csr.keys()].filter((p) => csr.get(p)?.content !== ssg.get(p)?.content);
     expect(changed.sort()).toEqual([...SSG_CHANGED].sort());
@@ -189,6 +190,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'about-us', renderMode: RenderMode.Prerender },
   { path: 'footer', renderMode: RenderMode.Prerender },
   { path: 'home', renderMode: RenderMode.Prerender },
+  { path: '404', renderMode: RenderMode.Prerender },
 ];
 `);
   });
@@ -203,12 +205,12 @@ export const serverRoutes: ServerRoute[] = [
   it('prerenders the redirect to an entity list as a redirect page, the list itself left to the browser', () => {
     const domains = [domain({ entityName: 'Product' })];
     expect(seedOf(domains, [])).toContain("[\n  { path: '', renderMode: RenderMode.Prerender },\n  ...generatedServerRoutes,");
-    expect(generatedOf(domains, [])).toContain('generatedServerRoutes: ServerRoute[] = [];');
+    expect(generatedOf(domains, [])).toContain('generatedServerRoutes: ServerRoute[] = [\n  { path: \'404\', renderMode: RenderMode.Prerender },\n];');
   });
 
   it('names no redirect when the app has no destination to redirect to', () => {
     const footer = [view({ name: 'Footer', kind: 'SECTION', regions: authored('Links') })];
-    expect(generatedOf([], footer)).toContain("[\n  { path: 'footer', renderMode: RenderMode.Prerender },\n];");
+    expect(generatedOf([], footer)).toContain("[\n  { path: 'footer', renderMode: RenderMode.Prerender },\n  { path: '404', renderMode: RenderMode.Prerender },\n];");
     expect(seedOf([], footer)).not.toContain("path: ''");
   });
 
@@ -274,8 +276,9 @@ describe("render: 'ssg' — determinism and scope", () => {
     const domains = [domain({ entityName: 'Product' })];
     const scaffolded = buildGeneratedFiles(domains, [], cfg({ render: 'ssg' }), views);
     const pagesOnly = buildGeneratedFiles(domains, [], cfg({ scaffold: false, render: 'ssg' }), views);
-    expect(prerendered(content(pagesOnly, 'view.routes.server.ts')))
-      .toEqual(prerendered(content(scaffolded, SERVER_ROUTES_GENERATED)));
+    // The default not-found page is a component of the scaffold, not a view, so only the scaffold lists it.
+    expect(prerendered(content(scaffolded, SERVER_ROUTES_GENERATED)))
+      .toEqual([...prerendered(content(pagesOnly, 'view.routes.server.ts')), '404']);
   });
 
   it("is repeatable and independent of view arrival order under scaffold: false and render: 'ssg'", () => {

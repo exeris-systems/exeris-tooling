@@ -13,7 +13,7 @@ With `scaffold: true`, the entity routes, the view routes, the sidebar and the p
 
 | File | Class | Holds |
 |:--|:--|:--|
-| `src/app/app.routes.generated.ts` | owned | `generatedRoutes`: one empty-path route whose component is `AppShellComponent` and whose children are the entity routes (with their `canActivate`) and the view routes; `notFoundRoutes`, an empty array in this release |
+| `src/app/app.routes.generated.ts` | owned | `generatedRoutes`: one empty-path route whose component is `AppShellComponent` and whose children are the entity routes (with their `canActivate`) and the view routes; `notFoundRoutes`, the not-found routes (ts-08) |
 | `src/app/shell/app-shell.component.ts` | owned | `AppShellComponent`: the header, the sidebar, and the `<main>` that holds the router outlet |
 | `src/app/app.routes.server.generated.ts` | owned, `render: 'ssg'` only | `generatedServerRoutes`: the prerendered view paths |
 | `src/app/app.routes.ts` | seed | the landing redirect, `...generatedRoutes`, your own routes, `...notFoundRoutes` |
@@ -107,4 +107,4 @@ export const routes: Routes = [
 
 Regenerating into a fresh directory and comparing the three seeds is the quickest way to see the target. `--overwrite` also replaces them, with the loss of every edit made to them.
 
-This does not apply with `scaffold: false`: no seed is written, `view.routes.ts` and `view.routes.server.ts` keep their shape, and the app's own routes file imports them as before. It does not change which views are routed in this release: every view with a route is in `generatedRoutes`, as it was in the seed, and the not-found route, the layout shell and the single `<main>` per page are not part of it.
+This does not apply with `scaffold: false`: no seed is written, `view.routes.ts` and `view.routes.server.ts` keep their shape, and the app's own routes file imports them as before. It does not change which views are routed in this release: every view with a route is in `generatedRoutes`, as it was in the seed, and the layout shell and the single `<main>` per page are not part of it. The not-found route is ts-08.

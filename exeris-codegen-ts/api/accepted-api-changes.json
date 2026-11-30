@@ -382,5 +382,11 @@
     "since": "0.12",
     "adr": "ADR-092",
     "justification": "Additive: a peer that gives a path, a directory as before, is read as before, and the three new keys are optional with no default written by init, so a configuration that sets none of them regenerates byte-identical output. A peer path that names a .jar is read from META-INF/exeris/contract/ in memory, and a coordinate is resolved from the local Maven repository, then over HTTPS with its .sha1 checked (ADR-048 Amendment 3). A peer that declares both a path and a coordinate, or neither, fails when the configuration is read. docs/migration/0.12.0/ts-08-peer-contract-from-a-jar-or-a-coordinate.md carries the step."
+  },
+  {
+    "signature": "app.routes.generated.ts notFoundRoutes: [] -> the ** route to the not-found view, or to the default page (also at 404), inside AppShellComponent; + shell/not-found.component.ts (NotFoundComponent, owned, when no PAGE view is routed at 404); + exeris-postbuild.mjs (owned, render ssg); app.routes.server.generated.ts: + 404 entry; package.json (seed) under render ssg: build ng build -> ng build && node exeris-postbuild.mjs; view.routes.ts: + notFoundRoutes; the not-found view is left out of the sidebar and of the '' redirect; a view route const named generatedRoutes, notFoundRoutes or viewRoutes is exported as <name>PageRoutes; two PAGE views routed at 404 throw ViewGenerationError",
+    "since": "0.12",
+    "adr": "ADR-111",
+    "justification": "The emitted app had no ** route, so an unknown address matched nothing, and a static build wrote no 404.html. The PAGE view routed at 404 is the not-found page, and with none the scaffold writes a default page; both are routed as ** after the app's own routes, and under render ssg 404 is prerendered and exeris-postbuild.mjs copies it to 404.html. A fresh app gains these files and the routes; an app that keeps its seeds keeps its routes as they were, and a kept package.json writes no 404.html until its build script runs the post-build step. A view named NotFound no longer imports a const that the module exporting notFoundRoutes also declares. docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md carries the step."
   }
 ]

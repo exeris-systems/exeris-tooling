@@ -21,7 +21,7 @@ import type { OutputFile } from '../../orchestrator.js';
 import { fileHeaderLines } from '../file-header.js';
 import { prerenderedViewPaths, sortViews } from './app-structure-gen.js';
 import { tsSingleQuoted } from './ts-literal.js';
-import { viewRouteConstName, viewRouteImportPath } from './view-gen.js';
+import { notFoundView, notFoundViewRoute, viewRouteConstName, viewRouteImportPath } from './view-gen.js';
 
 /** Path of the aggregate, relative to the generated tree's root. */
 export const VIEW_ROUTES_PATH = 'view.routes.ts';
@@ -35,15 +35,22 @@ export const VIEW_SERVER_ROUTES_PATH = 'view.routes.server.ts';
 /** The exported name of the prerender aggregate array. */
 export const VIEW_SERVER_ROUTES_CONST = 'viewServerRoutes';
 
+/** The exported name of the not-found routes array. */
+export const NOT_FOUND_ROUTES_CONST = 'notFoundRoutes';
+
 /** The aggregate for `views`, or null when there is no view to route to. */
 export function generateViewRoutesAggregate(views: ViewMetadata[]): OutputFile | null {
   if (views.length === 0) return null;
   const sorted = sortViews(views);
+  const notFound = notFoundView(sorted);
 
   const lines: string[] = [
     ...fileHeaderLines({
       title: 'Routes of every generated @View page, as one array.',
-      notes: [`Spread into the application's routes: \`...${VIEW_ROUTES_CONST}\`.`],
+      notes: [
+        `Spread into the application's routes: \`...${VIEW_ROUTES_CONST}\`, then, after the application's own`,
+        `routes, \`...${NOT_FOUND_ROUTES_CONST}\`, which routes \`**\` to the not-found page.`,
+      ],
       doNotEdit: 'on-provenance',
     }),
     '',
@@ -56,6 +63,10 @@ export function generateViewRoutesAggregate(views: ViewMetadata[]): OutputFile |
   for (const view of sorted) {
     lines.push(`  ...${viewRouteConstName(view)},`);
   }
+  lines.push('];', '');
+  // The not-found view is the PAGE view routed at `404`; without one there is no route to name.
+  lines.push(`export const ${NOT_FOUND_ROUTES_CONST}: Routes = [`);
+  if (notFound !== undefined) lines.push(...notFoundViewRoute(notFound, '  '));
   lines.push('];', '');
 
   return { path: VIEW_ROUTES_PATH, content: lines.join('\n') };

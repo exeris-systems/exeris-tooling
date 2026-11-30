@@ -3,6 +3,7 @@
  * Generates complete Angular application structure including:
  * - app.routes.generated.ts and shell/app-shell.component.ts, owned: rewritten on every run, they
  *   hold every route, navigation entry and server route derived from the metadata
+ * - shell/not-found.component.ts, owned: the default not-found page, when no view claims route `404`
  * - app.routes.ts and app.component.ts, seeds that only compose them
  * - app.config.ts
  * - main.ts
@@ -10,8 +11,8 @@
  * - angular.json
  * - tsconfig.json
  * - .postcssrc.json and src/styles.css (Tailwind CSS v4, CSS-first: no tailwind.config.js)
- * - under `render: 'ssg'`: main.server.ts, app.config.server.ts, app.routes.server.generated.ts (owned)
- *   and app.routes.server.ts (a seed)
+ * - under `render: 'ssg'`: main.server.ts, app.config.server.ts, app.routes.server.generated.ts (owned),
+ *   app.routes.server.ts (a seed) and exeris-postbuild.mjs (owned), which writes `404.html`
  */
 
 import type { DomainMetadata, ViewMetadata } from '../../models/domain-model.js';
@@ -23,6 +24,10 @@ import {
   viewRouteConstName,
   viewRouteImportPath,
   isPageView,
+  isNotFoundView,
+  notFoundView,
+  notFoundViewRoute,
+  NOT_FOUND_ROUTE_PATH,
   viewReadsEntityData,
 } from './view-gen.js';
 import { testIdSegment, tsSingleQuoted, tsTemplateText } from './ts-literal.js';
@@ -153,6 +158,7 @@ export function generateAppStructure(
   // directory-scan order the CLI hands them in. The sort is on a copy — the caller's
   // array is left untouched.
   const sortedViews = sortViews(views);
+  const notFound = notFoundView(sortedViews);
   // The shell renders the sidebar's declared icons, which the composed tree does not contain, so
   // its own template counts towards the font the scaffold installs.
   const appShell = generateAppShellComponent(domains, appName, sortedViews);
@@ -196,14 +202,20 @@ export function generateAppStructure(
   });
   if (ssg) {
     files.push({ path: `${appRoot}/app.config.server.ts`, content: generateAppConfigServer(), overwritable: false });
-    files.push({ path: `${appRoot}/app.routes.server.generated.ts`, content: generateGeneratedServerRoutes(sortedViews), overwritable: true });
+    files.push({ path: `${appRoot}/app.routes.server.generated.ts`, content: generateGeneratedServerRoutes(sortedViews, notFound === undefined), overwritable: true });
     files.push({ path: `${appRoot}/app.routes.server.ts`, content: generateServerRoutes(domains, sortedViews), overwritable: false });
   }
   files.push({ path: `${appRoot}/shell/app-shell.component.ts`, content: appShell, overwritable: true });
+  if (notFound === undefined) {
+    files.push({ path: `${appRoot}/${NOT_FOUND_COMPONENT_PATH}`, content: generateNotFoundComponent(), overwritable: true });
+  }
+  if (ssg) {
+    files.push({ path: POSTBUILD_PATH, content: generatePostbuildScript(), overwritable: true });
+  }
   files.push({ path: `${appRoot}/app.component.ts`, content: generateAppComponent(appName), overwritable: false });
   files.push({
     path: `${appRoot}/app.routes.generated.ts`,
-    content: generateGeneratedRoutes(domains, appName, sortedViews, needs.routeRequirements ?? []),
+    content: generateGeneratedRoutes(domains, appName, sortedViews, needs.routeRequirements ?? [], notFound),
     overwritable: true,
   });
   files.push({ path: `${appRoot}/app.routes.ts`, content: generateAppRoutes(domains, sortedViews), overwritable: false });
@@ -346,10 +358,15 @@ export function prerenderedViewPaths(views: ViewMetadata[]): string[] {
  * parameterised page, whose parameter values the metadata does not list. The entity CRUD routes
  * read the API on every page and are left to the browser by the `**` entry of the seed, which also
  * covers every route the consumer adds; the browser routes are served from the build's
- * `index.csr.html`. Views arrive in the sorted order the app routes use.
+ * `index.csr.html`. Views arrive in the sorted order the app routes use. The `404` route is
+ * prerendered whether a view or the default not-found page serves it, because `exeris-postbuild.mjs`
+ * copies its HTML to `404.html`.
  */
-function generateGeneratedServerRoutes(views: ViewMetadata[]): string {
-  const prerendered = prerenderedViewPaths(views)
+function generateGeneratedServerRoutes(views: ViewMetadata[], defaultNotFound: boolean): string {
+  const paths = prerenderedViewPaths(views);
+  // The default not-found page is a component, not a view, so the view paths do not list it.
+  if (defaultNotFound && !paths.includes(NOT_FOUND_ROUTE_PATH)) paths.push(NOT_FOUND_ROUTE_PATH);
+  const prerendered = paths
     .map((path) => `\n  { path: '${tsSingleQuoted(path)}', renderMode: RenderMode.Prerender },`)
     .join('');
   return `${fileHeader({ title: 'Generated Server Routes (static prerender)', adr: 'ADR-111' })}
@@ -510,7 +527,7 @@ function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]):
     });
 
     for (const v of views) {
-      if (isPageView(v)) {
+      if (isPageView(v) && !isNotFoundView(v)) {
         navItems.push({ path: viewRoutePath(v), label: v.title ?? v.name, iconHtml: glyphSpan('🧩') });
       }
     }
@@ -557,7 +574,7 @@ function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]):
   }
 
   const ungrouped = sectionEntries(items.filter((i) => i.group === ''));
-  const pageViews = views.filter(isPageView).map((v) => ({
+  const pageViews = views.filter((v) => isPageView(v) && !isNotFoundView(v)).map((v) => ({
     path: viewRoutePath(v),
     label: v.title ?? v.name,
     iconHtml: glyphSpan('🧩'),
@@ -684,7 +701,7 @@ export class AppComponent {
  * when neither is present, which means no redirect. Views arrive sorted.
  */
 function defaultRedirectPath(domains: DomainMetadata[], views: ViewMetadata[]): string {
-  const firstPageView = views.find(isPageView);
+  const firstPageView = views.find((v) => isPageView(v) && !isNotFoundView(v));
   if (firstPageView) return viewRoutePath(firstPageView);
   const firstListed = domains.find((d) => entityViews(d).list);
   return firstListed ? routePlural(firstListed.entityName) : '';
@@ -731,6 +748,7 @@ function generateGeneratedRoutes(
   appName: string,
   views: ViewMetadata[] = [],
   rows: readonly RouteRequirementRow[] = [],
+  notFound: ViewMetadata | undefined = undefined,
 ): string {
   const routes: string[] = [];
   const guards = new Set<string>();
@@ -795,7 +813,99 @@ export const generatedRoutes: Routes = [
   },
 ];
 
-export const notFoundRoutes: Routes = [];
+export const notFoundRoutes: Routes = [
+  {
+    path: '',
+    component: AppShellComponent,
+    children: [
+${notFoundChildren(notFound)}
+    ],
+  },
+];
+`;
+}
+
+/** The path of the default not-found page, relative to `src/app/`. */
+const NOT_FOUND_COMPONENT_PATH = 'shell/not-found.component.ts';
+
+/** The title of the default not-found page, in the route and in the page. */
+const NOT_FOUND_TITLE = 'Page not found';
+
+/**
+ * The children of the `notFoundRoutes` shell parent. A not-found view is already routed at `404`
+ * with the other views, so only the `**` route is added; the default page is routed at `404` and
+ * as `**`.
+ */
+function notFoundChildren(view: ViewMetadata | undefined): string {
+  if (view !== undefined) return notFoundViewRoute(view, '      ').join('\n');
+  const route = (path: string): string =>
+    [
+      '      {',
+      `        path: '${path}',`,
+      "        loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),",
+      `        title: '${NOT_FOUND_TITLE}',`,
+      '      },',
+    ].join('\n');
+  return `${route(NOT_FOUND_ROUTE_PATH)}\n${route('**')}`;
+}
+
+/** The default not-found page: a heading and a link back to the site root. */
+function generateNotFoundComponent(): string {
+  return `${fileHeader({ title: 'Default Not-Found Page', adr: 'ADR-111' })}
+
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+@Component({
+  selector: 'app-not-found',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink],
+  template: \`
+    <section class="mx-auto max-w-xl py-16 text-center">
+      <h2 class="text-3xl font-bold text-gray-900 dark:text-white">${NOT_FOUND_TITLE}</h2>
+      <p class="mt-4 text-gray-600 dark:text-gray-300">The address you followed does not lead to a page of this site.</p>
+      <a routerLink="/" class="mt-6 inline-block text-indigo-600 hover:underline dark:text-indigo-400">Back to the start</a>
+    </section>
+  \`,
+})
+export class NotFoundComponent {}
+`;
+}
+
+/** The path of the post-build script, at the project root. */
+const POSTBUILD_PATH = 'exeris-postbuild.mjs';
+
+/**
+ * The post-build step of a static build: copies the prerendered `404` page to `404.html`, the file
+ * a static host serves for an address it has no page for. The output directory is read from
+ * `angular.json`, so it follows the project's `outputPath`.
+ */
+function generatePostbuildScript(): string {
+  return `${fileHeader({
+    title: 'Post-build step of the static build: writes 404.html from the prerendered 404 page.',
+    adr: 'ADR-111',
+  })}
+
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const angular = JSON.parse(readFileSync('angular.json', 'utf-8'));
+const [project] = Object.keys(angular.projects).sort();
+const outputPath = angular.projects[project].architect.build.options.outputPath;
+// \`outputPath\` is a directory, or an object naming the base directory and the browser
+// sub-directory of the output.
+const base = typeof outputPath === 'string' ? outputPath : outputPath.base;
+const browser = typeof outputPath === 'string' ? 'browser' : (outputPath.browser ?? 'browser');
+const root = join(base, browser);
+
+const page = join(root, '404', 'index.html');
+if (!existsSync(page)) {
+  console.error(\`exeris-postbuild: \${page} does not exist, so 404.html cannot be written.\`);
+  process.exit(1);
+}
+copyFileSync(page, join(root, '404.html'));
+console.log(\`exeris-postbuild: wrote \${join(root, '404.html')}\`);
 `;
 }
 
@@ -1047,6 +1157,7 @@ function generatePackageJson(appName: string, config: GeneratorConfig, needs: Sc
   const pkgName = frontendSlug(appName);
   // The dev-server proxy forwards API calls; without a backend there is no proxy config to pass.
   const start = needs.backend ? 'ng serve --proxy-config proxy.conf.js' : 'ng serve';
+  const ssg = config.render === 'ssg';
   return `{
   "name": ${jsonValue(pkgName)},
   "version": "0.1.0",
@@ -1058,7 +1169,7 @@ function generatePackageJson(appName: string, config: GeneratorConfig, needs: Sc
   "scripts": {
     "ng": "ng",
     "start": "${start}",
-    "build": "ng build",
+    "build": "${ssg ? 'ng build && node exeris-postbuild.mjs' : 'ng build'}",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint"

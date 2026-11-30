@@ -59,6 +59,7 @@ describe('backend-less emission — a view-only app', () => {
       'src/app/pages/home.component.ts',
       'src/app/pages/home.route.ts',
       'src/app/shell/app-shell.component.ts',
+      'src/app/shell/not-found.component.ts',
       'src/environments/environment.development.ts',
       'src/environments/environment.ts',
       'src/favicon.ico',

@@ -21,6 +21,8 @@ import { findMetadataFiles, loadMetadataFamilies } from './models/metadata-files
 import { resolvePeerContracts, type PeerContract } from './peers/peer-contract.js';
 import { buildGeneratedFiles, SEED_PATHS } from './orchestrator.js';
 
+import { notFoundView, viewReadsEntityData } from './generators/angular/view-gen.js';
+import type { ViewMetadata } from './models/domain-model.js';
 import { getStrategy } from './core/backend-strategy.js';
 
 // The package's own manifest is the single source of the CLI version. It sits one directory above
@@ -158,13 +160,19 @@ const DRY_RUN_LABEL: Record<WriteAction, string> = {
  * the four seeds the static setup changes. With `@angular/ssr` installed the build then succeeds and
  * prerenders nothing, so the run says so. The server routes, the server config and the server entry
  * are written regardless; `angular.json` stands for the four because it is the one that names the
- * server entry.
+ * server entry. Under any other render mode it names a kept `package.json` whose build script still
+ * runs the post-build step that mode does not generate.
  */
 function warnKeptCsrScaffold(
   config: GeneratorConfig,
+  outputPath: string,
   plan: ReadonlyArray<{ readonly path: string; readonly action: WriteAction }>,
 ): void {
-  if (config.render !== 'ssg' || !config.scaffold) return;
+  if (!config.scaffold) return;
+  if (config.render !== 'ssg') {
+    warnKeptPostbuildStep(outputPath, plan);
+    return;
+  }
   const angularJson = plan.find((entry) => entry.path === 'angular.json');
   if (angularJson?.action !== 'keep-seed' && angularJson?.action !== 'skip-unowned') return;
   console.log(
@@ -215,6 +223,65 @@ function warnKeptRoutesSeed(
     pc.yellow('src/app/app.routes.ts was kept and does not import app.routes.generated.'),
     'Routes derived from the metadata are written to app.routes.generated.ts on every run, and a view added later is not routed until app.routes.ts spreads generatedRoutes.',
     'See docs/migration/0.12.0/ts-07-view-routes-and-navigation-owned.md.',
+  );
+}
+
+const MIGRATION_NOT_FOUND = 'docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md';
+
+type WritePlan = ReadonlyArray<{ readonly path: string; readonly action: WriteAction }>;
+
+/** The kept `package.json` of the output tree, or undefined when the run wrote it or it cannot be read. */
+function readKeptPackageJson(outputPath: string, plan: WritePlan): string | undefined {
+  const entry = plan.find((e) => e.path === 'package.json');
+  if (entry?.action !== 'keep-seed' && entry?.action !== 'skip-unowned') return undefined;
+  try {
+    return readFileSync(join(outputPath, entry.path), 'utf-8');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Under `render: 'csr'` the owned `exeris-postbuild.mjs` is pruned. A kept `package.json` whose build
+ * script still runs it fails `npm run build`, so the run names the step to remove.
+ */
+function warnKeptPostbuildStep(outputPath: string, plan: WritePlan): void {
+  const kept = readKeptPackageJson(outputPath, plan);
+  if (kept === undefined || !kept.includes('exeris-postbuild.mjs')) return;
+  console.log(
+    pc.yellow('package.json was kept and its build script still runs exeris-postbuild.mjs, which is not generated under render "csr".'),
+    'npm run build fails until the script drops the step.',
+    `See ${MIGRATION_NOT_FOUND}.`,
+  );
+}
+
+/**
+ * Under `render: 'ssg'` a kept `package.json` whose build script does not run `exeris-postbuild.mjs`
+ * builds without writing `404.html`. The run does not fail; it names the entry that carries the edit.
+ */
+function warnKeptBuildScript(config: GeneratorConfig, outputPath: string, plan: WritePlan): void {
+  if (!config.scaffold || config.render !== 'ssg') return;
+  const kept = readKeptPackageJson(outputPath, plan);
+  if (kept === undefined || kept.includes('exeris-postbuild.mjs')) return;
+  console.log(
+    pc.yellow('package.json was kept and its build script does not run exeris-postbuild.mjs.'),
+    '404.html is not written until the script is "ng build && node exeris-postbuild.mjs".',
+    `See ${MIGRATION_NOT_FOUND}.`,
+  );
+}
+
+/**
+ * A not-found view that reads entity data is not prerendered, so `exeris-postbuild.mjs` has no
+ * `404/index.html` to copy and the build stops. The run names the view and still emits it.
+ */
+function warnNotFoundViewNotPrerendered(config: GeneratorConfig, views: ViewMetadata[]): void {
+  if (config.render !== 'ssg') return;
+  const view = notFoundView(views);
+  if (view === undefined || !viewReadsEntityData(view)) return;
+  console.log(
+    pc.yellow(`View ${view.name} is the not-found page and reads entity data, so it is not prerendered.`),
+    'The post-build step that writes 404.html fails the build until the view reads no entity data.',
+    `See ${MIGRATION_NOT_FOUND}.`,
   );
 }
 
@@ -290,6 +357,7 @@ async function runGenerate(config: GeneratorConfig): Promise<void> {
   // (one tree); generateAppStructure adds the scaffold only. The presentation-IR
   // views emit one page component + route each (RFC-2026-06-28).
   const generatedFiles = buildGeneratedFiles(domains, enums, config, views, peers);
+  warnNotFoundViewNotPrerendered(config, views);
 
   // Write files
   console.log(pc.dim('─'.repeat(50)));
@@ -300,9 +368,10 @@ async function runGenerate(config: GeneratorConfig): Promise<void> {
     for (const entry of dryPlan) {
       console.log(pc.dim(`  ${DRY_RUN_LABEL[entry.action]}`), entry.path);
     }
-    warnKeptCsrScaffold(config, dryPlan);
+    warnKeptCsrScaffold(config, outputPath, dryPlan);
     warnKeptProxyStart(dryPlan);
     warnKeptRoutesSeed(config, outputPath, dryPlan);
+    warnKeptBuildScript(config, outputPath, dryPlan);
     const orphans = planOrphans(outputPath, generatedFiles, SEED_PATHS);
     for (const path of orphans.prune) {
       console.log(pc.dim('  Would prune:'), path);
@@ -320,9 +389,10 @@ async function runGenerate(config: GeneratorConfig): Promise<void> {
       seedPaths: SEED_PATHS,
     });
     const count = (action: WriteAction): number => plan.filter((entry) => entry.action === action).length;
-    warnKeptCsrScaffold(config, plan);
+    warnKeptCsrScaffold(config, outputPath, plan);
     warnKeptProxyStart(plan);
     warnKeptRoutesSeed(config, outputPath, plan);
+    warnKeptBuildScript(config, outputPath, plan);
 
     for (const entry of plan) {
       if (entry.action === 'create' || entry.action === 'rewrite') {
