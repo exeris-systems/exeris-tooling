@@ -58,7 +58,7 @@
     {
       "id": "handler",
       "generator": "KernelHandlerGenerator",
-      "artefact": "The HTTP handler serving the entity's routes, the routes of its `@Blob` fields included (ADR-108).",
+      "artefact": "The HTTP handler serving the entity's routes, the routes of its `@Blob` fields included (ADR-108) and the start route of an `API`-triggered saga (ADR-113).",
       "outputRoot": "main",
       "pathPattern": "^(?:[^/]+/)*handler/[^/]+Handler\\.java$",
       "pathTemplate": "{base}/handler/{E}Handler.java",
@@ -262,7 +262,7 @@
     {
       "id": "saga-flow",
       "generator": "KernelSagaGenerator",
-      "artefact": "The saga's flow definition against the kernel flow SPI.",
+      "artefact": "The saga's flow definition against the kernel flow SPI; an `EVENT` trigger adds the subscription to its event, an `API` trigger the method that starts an instance (ADR-113).",
       "outputRoot": "main",
       "pathPattern": "^(?:[^/]+/)*saga/[^/]+Flow\\.java$",
       "pathTemplate": "{base}/saga/{Flow}.java",
@@ -318,7 +318,7 @@
     {
       "id": "openapi",
       "generator": "KernelOpenApiGenerator",
-      "artefact": "The OpenAPI 3.1 document of the entity's routes; a route whose route-policy requirement demands an identity declares the `bearerAuth` scheme, 401, and 403 where it demands scopes.",
+      "artefact": "The OpenAPI 3.1 document of the entity's routes, the start route of an `API`-triggered saga included; a route whose route-policy requirement demands an identity declares the `bearerAuth` scheme, 401, and 403 where it demands scopes.",
       "outputRoot": "main",
       "pathPattern": "^openapi/[^/]+-api\\.yaml$",
       "pathTemplate": "openapi/{kebab(E)}-api.yaml",
@@ -374,7 +374,7 @@
     {
       "id": "runtime-lifecycle",
       "generator": "KernelApplicationGenerator",
-      "artefact": "The lifecycle that registers the routes and subscriptions once the kernel is up.",
+      "artefact": "The lifecycle that registers the routes and subscriptions once the kernel is up, including the choreography subscription of an `EVENT`-triggered saga (ADR-113).",
       "outputRoot": "main",
       "pathPattern": "^(?:[^/]+/)*RuntimeLifecycle\\.java$",
       "pathTemplate": "{app}/RuntimeLifecycle.java",
@@ -388,7 +388,7 @@
     {
       "id": "generated-route-policy",
       "generator": "KernelApplicationGenerator",
-      "artefact": "The generated half of the route policy the application binds: a table mirroring the router's matching, answering each declared route's requirement (nearest declaration wins, any-of over permissions) and abstaining on every other route; with no declaration anywhere it holds no row (ADR-105).",
+      "artefact": "The generated half of the route policy the application binds: a table mirroring the router's matching, answering each declared route's requirement (nearest declaration wins, any-of over permissions; the start route of an `API`-triggered saga takes its entity's) and abstaining on every other route; with no declaration anywhere it holds no row (ADR-105).",
       "outputRoot": "main",
       "pathPattern": "^(?:[^/]+/)*GeneratedRoutePolicy\\.java$",
       "pathTemplate": "{app}/GeneratedRoutePolicy.java",

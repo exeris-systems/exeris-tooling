@@ -8,6 +8,7 @@ import com.palantir.javapoet.ParameterizedTypeName;
 import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.TypeVariableName;
+import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator.ArtifactType;
 import eu.exeris.tooling.codegen.java.support.KernelScaffold;
@@ -128,6 +129,7 @@ public final class KernelTestSupportGenerator {
     private static final ClassName PLAN_FACTORY = ClassName.get(SPI_FLOW, "FlowExecutionPlanFactory");
     private static final ClassName DEFINITION_BUILDER = ClassName.get(SPI_FLOW, "FlowDefinitionBuilder");
     private static final ClassName FLOW_SCHEDULER = ClassName.get(SPI_FLOW, "FlowScheduler");
+    private static final ClassName FLOW_CHOREOGRAPHY_MAPPER = ClassName.get(SPI_FLOW, "FlowChoreographyMapper");
     private static final ClassName FLOW_REGISTRY = ClassName.get(SPI_FLOW, "FlowRegistry");
     private static final ClassName FLOW_CAPABILITIES = ClassName.get(SPI_FLOW, "FlowEngineCapabilities");
     private static final ClassName FLOW_STATS = ClassName.get(SPI_FLOW, "FlowEngineStats");
@@ -193,8 +195,25 @@ public final class KernelTestSupportGenerator {
      * @return one file per double, in emission order
      */
     public List<GeneratedFile> generateAll(String basePackage) {
+        return generateAll(basePackage, List.of());
+    }
+
+    /**
+     * Every shared double, in emission order, for a build. A build with a saga that an event or a
+     * request starts gets a flow double that also records the context it schedules and the
+     * choreography mapper it registers (ADR-113); every other build gets a flow double that records only
+     * the plan handed to the scheduler.
+     *
+     * @param basePackage the project base package; the support types land in
+     *                    {@code <basePackage>.testsupport}
+     * @param domains     every entity of the build
+     * @return one file per double, in emission order
+     */
+    public List<GeneratedFile> generateAll(String basePackage, List<DomainMetadata> domains) {
+        boolean triggered = domains.stream()
+                .anyMatch(d -> SagaTriggers.isEvent(d) || SagaTriggers.isApi(d));
         return List.of(generate(basePackage), generatePersistence(basePackage),
-                generateFlow(basePackage), generateRequestBody(basePackage),
+                generateFlow(basePackage, triggered), generateRequestBody(basePackage),
                 generateEventEngine(basePackage), generateStreamExchange(basePackage));
     }
 
@@ -559,6 +578,19 @@ public final class KernelTestSupportGenerator {
      * @return the single emitted file; never {@code null}
      */
     public GeneratedFile generateFlow(String basePackage) {
+        return generateFlow(basePackage, false);
+    }
+
+    /**
+     * Emits {@code RecordingFlow}, with the members a saga trigger is asserted through when
+     * {@code triggered}: the context handed to the scheduler, and the arguments of
+     * {@code registerChoreographyMapper}, which the SPI's default would answer by throwing.
+     *
+     * @param basePackage the project base package
+     * @param triggered   whether some saga of the build is started by an event or a request
+     * @return the single emitted file; never {@code null}
+     */
+    public GeneratedFile generateFlow(String basePackage, boolean triggered) {
         String packageName = supportPackage(basePackage);
         TypeName stringList = ParameterizedTypeName.get(LIST, ClassName.get(String.class));
         TypeName actionList = ParameterizedTypeName.get(LIST, FLOW_STEP_ACTION);
@@ -609,6 +641,32 @@ public final class KernelTestSupportGenerator {
                 .addField(FieldSpec.builder(FLOW_PLAN, "scheduled", Modifier.PUBLIC)
                         .addJavadoc("The plan handed to the scheduler, or null if nothing was scheduled.\n")
                         .build());
+
+        if (triggered) {
+            type.addField(FieldSpec.builder(FLOW_CONTEXT, "scheduledContext", Modifier.PUBLIC)
+                            .addJavadoc("The context handed to the scheduler, or null if nothing was scheduled.\n")
+                            .build())
+                    .addField(FieldSpec.builder(FLOW_CHOREOGRAPHY_MAPPER, "choreographyMapper", Modifier.PUBLIC)
+                            .addJavadoc("The mapper registered for a trigger event, or null if none was.\n")
+                            .build())
+                    .addField(FieldSpec.builder(stringList, "choreographyEventTypes", Modifier.PUBLIC,
+                                    Modifier.FINAL)
+                            .initializer("new $T<>()", ARRAY_LIST)
+                            .addJavadoc("The event type names the mapper was registered for.\n")
+                            .build())
+                    .addField(FieldSpec.builder(EVENT_BUS, "choreographyBus", Modifier.PUBLIC)
+                            .addJavadoc("The bus the mapper was registered on.\n")
+                            .build());
+            type.addMethod(override("registerChoreographyMapper")
+                    .addParameter(FLOW_CHOREOGRAPHY_MAPPER, "mapper")
+                    .addParameter(ParameterizedTypeName.get(ClassName.get("java.util", "Collection"),
+                            ClassName.get(String.class)), "eventTypeNames")
+                    .addParameter(EVENT_BUS, "bus")
+                    .addStatement("this.choreographyMapper = mapper")
+                    .addStatement("this.choreographyEventTypes.addAll(eventTypeNames)")
+                    .addStatement("this.choreographyBus = bus")
+                    .build());
+        }
 
         // --- FlowEngine
         type.addMethod(returning("plans", PLAN_FACTORY, "this"));
@@ -679,11 +737,14 @@ public final class KernelTestSupportGenerator {
         type.addMethod(returning("build", FLOW_DEFINITION, "null"));
 
         // --- FlowScheduler
-        type.addMethod(override("schedule")
+        MethodSpec.Builder schedule = override("schedule")
                 .addParameter(FLOW_PLAN, "plan")
                 .addParameter(FLOW_CONTEXT, "context")
-                .addStatement("this.scheduled = plan")
-                .build());
+                .addStatement("this.scheduled = plan");
+        if (triggered) {
+            schedule.addStatement("this.scheduledContext = context");
+        }
+        type.addMethod(schedule.build());
         type.addMethod(override("park").addParameter(FLOW_CONTEXT, "context").build());
         type.addMethod(override("wake").addParameter(FLOW_CONTEXT, "context").build());
 

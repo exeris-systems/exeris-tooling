@@ -192,8 +192,11 @@ const domains = [
     // stream send the bearer token, while Order's, undeclared, send none.
     routeAccess: 'AUTHENTICATED',
     actions: [{ name: 'watchStock', methodName: 'watchStock', streaming: true }],
+    // Started from a request: the entity service gains startSaga(id) and the detail view a start
+    // control, which `ng build` compiles.
     sagaMetadata: {
       name: 'ProductRestock',
+      trigger: { type: 'API' },
       steps: [
         { name: 'requestQuote', order: 0 },
         { name: 'placePurchaseOrder', compensation: 'cancelPurchaseOrder', order: 1 },

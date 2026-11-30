@@ -1574,4 +1574,62 @@ class KernelApplicationGeneratorTest {
     private static long versionNumber(String className) {
         return Long.parseLong(className.substring(1, className.indexOf("__")));
     }
+
+    private static DomainMetadata orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType type,
+                                                String source) {
+        return DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .events(List.of(eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata.simple("OrderPlaced")))
+                .sagaMetadata(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.builder("OrderFulfilment")
+                        .trigger(new eu.exeris.sdk.sourcemodel.ast.SagaMetadata.SagaTrigger(
+                                type, source, null, null, null))
+                        .build())
+                .build();
+    }
+
+    private static String emitted(DomainMetadata domain, String className) {
+        return new KernelApplicationGenerator().generateAll(List.of(domain), "com.example").stream()
+                .filter(f -> className.equals(f.className())).findFirst().orElseThrow().content()
+                .replaceAll("\\s+", " ");
+    }
+
+    @Test
+    @DisplayName("an EVENT saga subscribes right after its plan is registered, and serves no start route")
+    void eventSagaRegistersItsTriggerAtBoot() {
+        DomainMetadata order = orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.EVENT,
+                "OrderPlaced");
+        String lifecycle = emitted(order, "RuntimeLifecycle");
+
+        assertThat(lifecycle)
+                .contains("components.orderFulfilmentFlow().initialize(); components.orderFulfilmentFlow()"
+                        + ".registerTrigger(KernelProviders.eventEngine().bus());")
+                .doesNotContain("handleStartSaga");
+        assertThat(lifecycle.indexOf("registerTrigger")).isLessThan(lifecycle.indexOf(".subscribe()"));
+        assertThat(emitted(order, "RuntimeComponents")).doesNotContain("orderFulfilmentFlow(), ");
+    }
+
+    @Test
+    @DisplayName("an API saga is routed at {base}/{id}/saga, and its handler is built over the flow")
+    void apiSagaIsRouted() {
+        DomainMetadata order = orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.API, null);
+
+        assertThat(emitted(order, "RuntimeLifecycle"))
+                .contains("routerBuilder.route(HttpMethod.POST, \"/orders/{id}/saga\", orderHandler::handleStartSaga);")
+                .doesNotContain("registerTrigger");
+        assertThat(emitted(order, "RuntimeComponents"))
+                .contains("new OrderHandler(orderService(), KernelProviders.MEMORY_ALLOCATOR.get(), "
+                        + "orderFulfilmentFlow())");
+    }
+
+    @Test
+    @DisplayName("a MANUAL saga adds no route, no subscription and no handler argument")
+    void manualSagaAddsNothing() {
+        DomainMetadata manual = orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.MANUAL, null);
+        DomainMetadata absent = orderWithSaga(null, null);
+
+        for (String className : List.of("RuntimeLifecycle", "RuntimeComponents")) {
+            assertThat(emitted(manual, className)).isEqualTo(emitted(absent, className))
+                    .doesNotContain("registerTrigger").doesNotContain("handleStartSaga");
+        }
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "description": "The start route of an entity whose @Saga trigger is API, and the entities whose saga serves none, for the Order (EVENT, by sourceName), Refund (EVENT, by topic alone), Shipment (API) and Receipt (MANUAL) that SagaTriggerE2ETest writes with the real processor (ADR-113). {base} is DomainMetadata.effectivePath(). operation is the OpenAPI operationId, start plus the saga's definition name; responses lists the statuses the operation declares, in order; required lists the members of the 202 body, the component ShipmentSagaStart. SagaTriggerE2ETest holds the emitted handler, router and OpenAPI document to this file, and saga-trigger.spec.ts (exeris-codegen-ts) holds the emitted service and detail view to it. Change this file only together with the emitters.",
+  "start": {
+    "entity": "Shipment",
+    "method": "POST",
+    "path": "{base}/{id}/saga",
+    "operation": "startShipmentDispatch",
+    "responses": {"202": "started", "400": "malformed id", "404": "absent row", "500": "failure", "503": "flow engine refused"},
+    "required": ["instanceId", "correlationId"]
+  },
+  "withoutStart": ["Order", "Receipt", "Refund"]
+}

@@ -34,6 +34,7 @@ import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRoutePolicyIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelSagaTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.SagaTriggers;
 import eu.exeris.tooling.codegen.java.kernel.KernelServiceTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts;
 import eu.exeris.tooling.codegen.java.kernel.KernelTestSupportGenerator;
@@ -302,6 +303,7 @@ public final class CodegenPipeline {
         // Refused before the first write, so a refused run leaves the generated tree as it was.
         KernelApplicationGenerator.requireDomainPackages(domains);
         KernelRepositoryGenerator.requirePersistableFields(domains);
+        SagaTriggers.require(domains);
 
         Files.createDirectories(outputDir);
         OutputWriter writer = new OutputWriter(outputDir);
@@ -614,6 +616,7 @@ public final class CodegenPipeline {
 
         // Refused before the first write, as run(...) refuses it.
         KernelApplicationGenerator.requireDomainPackages(domains);
+        SagaTriggers.require(domains);
 
         String basePackage = explicitBasePackage;
         if (basePackage == null) {
@@ -625,7 +628,7 @@ public final class CodegenPipeline {
         int filesGenerated = 0;
 
         // Project-wide first: the per-entity tests import their doubles from it.
-        for (GeneratedFile support : testSupportGenerator.generateAll(basePackage)) {
+        for (GeneratedFile support : testSupportGenerator.generateAll(basePackage, domains)) {
             writeFile(writer, support);
             filesGenerated++;
         }
@@ -642,7 +645,7 @@ public final class CodegenPipeline {
             writeFile(writer, repositoryTestGenerator.generate(domain, basePackage, domains));
             filesGenerated += 2;
             // Saga tests exist only where a saga does — same guard as the saga emitter itself.
-            GeneratedFile sagaTest = sagaTestGenerator.generate(domain, basePackage);
+            GeneratedFile sagaTest = sagaTestGenerator.generate(domain, basePackage, domains);
             if (sagaTest != null) {
                 writeFile(writer, sagaTest);
                 filesGenerated++;
@@ -695,6 +698,7 @@ public final class CodegenPipeline {
             return new IntegrationTestRun(0, null);
         }
         KernelApplicationGenerator.requireDomainPackages(domains);
+        SagaTriggers.require(domains);
 
         boolean composed = !loadCapabilities(metadataDir).isEmpty();
         Optional<String> withheld = KernelIntegrationScope.withheldReason(domains, composed);

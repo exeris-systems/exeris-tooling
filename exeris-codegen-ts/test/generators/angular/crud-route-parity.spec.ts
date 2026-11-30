@@ -38,7 +38,7 @@ const contract = JSON.parse(readFileSync(fileURLToPath(CONTRACT_URL), 'utf8')) a
 const endpointsFor = (operation: string): string[] =>
   contract.routes.filter(r => r.operation === operation).map(r => `${r.method} ${r.path}`);
 
-// softDelete + actions, so every call the service can emit is on the table.
+// softDelete, actions and an API-started saga, so every call the service can emit is on the table.
 const domain = DomainMetadataSchema.parse({
   packageName: 'com.shop',
   entityName: 'Order',
@@ -48,6 +48,7 @@ const domain = DomainMetadataSchema.parse({
     { name: 'cancel', params: [] },
     { name: 'markUrgent', params: [{ name: 'reason', type: 'String', required: true }] },
   ],
+  sagaMetadata: { name: 'OrderFulfilment', trigger: { type: 'API' } },
 });
 
 const SERVICE_OPERATION: Record<string, string> = {
@@ -60,6 +61,7 @@ const SERVICE_OPERATION: Record<string, string> = {
   softDelete: 'delete',
   cancel: 'action',
   markUrgent: 'action',
+  startSaga: 'startSaga',
 };
 
 /** `this.baseUrl` / `${this.baseUrl}/${id}` / `.../actions/<kebab>` → the contract's templates. */

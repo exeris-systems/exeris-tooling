@@ -111,6 +111,8 @@ public final class KernelHandlerTestGenerator {
     static final ClassName REQUEST_BODY_DECODE_EXCEPTION =
             ClassName.get("eu.exeris.kernel.spi.exceptions.http", "RequestBodyDecodeException");
 
+    private static final String NEW_HANDLER = "newHandler";
+    private static final String SERVICE = "service";
     private static final String TENANT_KEY = "00000000-0000-4000-8000-000000000002";
 
     private static final ClassName MAP = ClassName.get("java.util", "Map");
@@ -247,6 +249,14 @@ public final class KernelHandlerTestGenerator {
                 exchangeType, bodyType, stubType, basePath, tenantScoped, updateBaseline.orElse(null))) {
             type.addMethod(stateCase);
         }
+        if (SagaTriggers.isApi(metadata)) {
+            type.addMethods(KernelHandlerSagaStartTests.cases(new KernelHandlerSagaStartTests.StartCase(
+                    entityType, handlerType, exchangeType,
+                    ClassName.get(KernelTestSupportGenerator.supportPackage(basePackage),
+                            KernelTestSupportGenerator.RECORDING_FLOW),
+                    bodyType, stubType, KernelSagaGenerator.sagaFlowType(metadata),
+                    KernelHandlerSagaStartTests.startUrl(basePath), tenantScoped)));
+        }
         if (metadata.hasActions()) {
             for (MethodSpec actionCase : KernelHandlerActionTests.cases(metadata, entityType, handlerType,
                     exchangeType, bodyType, stubType, basePath, tenantScoped)) {
@@ -273,14 +283,14 @@ public final class KernelHandlerTestGenerator {
                             SCOPED_VALUE, KERNEL_PROVIDERS)
                     .build());
         }
-        type.addMethod(newHandlerFactory(metadata, handlerType, stubType, basePackage));
+        type.addMethods(newHandlerFactory(metadata, handlerType, stubType, basePackage));
         // The bodyless routes never reach parseBody, so the allocator they hold is never
         // touched — but the handler still requires one, so they get a fresh double rather
         // than every call site naming it.
-        type.addMethod(MethodSpec.methodBuilder("newHandler")
+        type.addMethod(MethodSpec.methodBuilder(NEW_HANDLER)
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(handlerType)
-                .addParameter(stubType, "service")
+                .addParameter(stubType, SERVICE)
                 .addJavadoc("The handler under test over a throwaway allocator, for the routes that\n")
                 .addJavadoc("never decode a body.\n")
                 .addStatement("return newHandler(service, new $T())", bodyType)
@@ -305,16 +315,16 @@ public final class KernelHandlerTestGenerator {
      * application never builds. ADR-058 fixes the emitted-test classpath at JUnit 5 + AssertJ, so
      * this is a double, not a mock.
      */
-    private MethodSpec newHandlerFactory(DomainMetadata metadata, ClassName handlerType,
-                                         ClassName stubType, String basePackage) {
+    private List<MethodSpec> newHandlerFactory(DomainMetadata metadata, ClassName handlerType,
+                                               ClassName stubType, String basePackage) {
         ClassName bodyType = ClassName.get(
                 KernelTestSupportGenerator.supportPackage(basePackage),
                 KernelTestSupportGenerator.RECORDING_REQUEST_BODY);
 
-        MethodSpec.Builder factory = MethodSpec.methodBuilder("newHandler")
+        MethodSpec.Builder factory = MethodSpec.methodBuilder(NEW_HANDLER)
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(handlerType)
-                .addParameter(stubType, "service")
+                .addParameter(stubType, SERVICE)
                 .addParameter(bodyType, "allocator")
                 .addJavadoc("The handler under test, over the supplied service double.\n")
                 .addJavadoc("<p>T43-follow-up: the handler takes its {@code MemoryAllocator} at\n")
@@ -323,10 +333,33 @@ public final class KernelHandlerTestGenerator {
                 .addJavadoc("decoding context requires an allocator to exist, never to allocate, so its\n")
                 .addJavadoc("allocate methods throw and are never reached.\n");
 
+        // ADR-113: a handler that starts a saga takes the flow last. The two-argument form builds
+        // one over a fresh RecordingFlow; a test that asserts on the flow, or makes it refuse,
+        // passes its own.
+        ClassName sagaFlowType = SagaTriggers.isApi(metadata) ? KernelSagaGenerator.sagaFlowType(metadata) : null;
         CodeBlock blobStore = BlobFields.any(metadata)
                 ? CodeBlock.of(", new $L()", EMPTY_BLOB_STORE) : CodeBlock.of("");
+        List<MethodSpec> factories = new ArrayList<>();
+        if (sagaFlowType != null) {
+            factory.addParameter(sagaFlowType, "sagaFlow");
+            blobStore = CodeBlock.of("$L, sagaFlow", blobStore);
+            factories.add(MethodSpec.methodBuilder(NEW_HANDLER)
+                    .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                    .returns(handlerType)
+                    .addParameter(stubType, SERVICE)
+                    .addParameter(bodyType, "allocator")
+                    .addJavadoc("The handler under test, over a saga flow built on a fresh {@link $T}.\n",
+                            ClassName.get(KernelTestSupportGenerator.supportPackage(basePackage),
+                                    KernelTestSupportGenerator.RECORDING_FLOW))
+                    .addStatement("return newHandler(service, allocator, new $T(new $T()))", sagaFlowType,
+                            ClassName.get(KernelTestSupportGenerator.supportPackage(basePackage),
+                                    KernelTestSupportGenerator.RECORDING_FLOW))
+                    .build());
+        }
         if (!KernelHandlerGenerator.publishesFromHandler(metadata)) {
-            return factory.addStatement("return new $T(service, allocator$L)", handlerType, blobStore).build();
+            factories.add(factory.addStatement("return new $T(service, allocator$L)", handlerType, blobStore)
+                    .build());
+            return List.copyOf(factories);
         }
 
         ClassName publisherType = ClassName.get(
@@ -335,13 +368,14 @@ public final class KernelHandlerTestGenerator {
         ClassName engineType = ClassName.get(
                 KernelTestSupportGenerator.supportPackage(basePackage),
                 KernelTestSupportGenerator.RECORDING_EVENT_ENGINE);
-        return factory
+        factories.add(factory
                 .addJavadoc("<p>The publisher is built over a fresh {@link $T}, so a\n", engineType)
                 .addJavadoc("test that wants to assert on published events can construct one\n")
                 .addJavadoc("itself and keep the reference.\n")
                 .addStatement("return new $T(service, allocator, new $T(new $T())$L)",
                         handlerType, publisherType, engineType, blobStore)
-                .build();
+                .build());
+        return List.copyOf(factories);
     }
 
     /**

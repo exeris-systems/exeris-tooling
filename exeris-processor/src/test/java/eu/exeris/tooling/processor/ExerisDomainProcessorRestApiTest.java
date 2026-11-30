@@ -93,6 +93,59 @@ class ExerisDomainProcessorRestApiTest {
     }
 
     @Test
+    @DisplayName("an API saga trigger on a restApi = false entity is refused with EXT-PROC-1035")
+    void apiSagaTriggerRefused() {
+        Compilation compilation = compile(JavaFileObjects.forSourceString("com.example.Ledger", """
+                package com.example;
+
+                import eu.exeris.sdk.annotation.ExerisDomain;
+                import eu.exeris.sdk.annotation.Saga;
+                import eu.exeris.sdk.annotation.SagaStep;
+
+                %s)
+                @Saga(name = "Closing",
+                        trigger = @Saga.SagaTrigger(type = Saga.SagaTrigger.TriggerType.API))
+                public class Ledger {
+                    private java.util.UUID id;
+
+                    @SagaStep(order = 1, name = "lock", service = "ledger", command = "Lock")
+                    public void lock() {}
+                }
+                """.formatted(DOMAIN)));
+        assertThat(compilation).failed();
+        assertThat(compilation).hadErrorCount(1);
+        assertThat(compilation).hadErrorContaining("[Exeris] EXT-PROC-1035: @Saga.SagaTrigger(type = API) on "
+                + "Ledger, which declares @ExerisDomain(restApi = false)");
+        assertThat(compilation).hadErrorContaining("POST /ledgers/{id}/saga");
+    }
+
+    @Test
+    @DisplayName("an EVENT saga trigger on a restApi = false entity is accepted")
+    void eventSagaTriggerAccepted() {
+        Compilation compilation = compile(JavaFileObjects.forSourceString("com.example.Ledger", """
+                package com.example;
+
+                import eu.exeris.sdk.annotation.DomainEvent;
+                import eu.exeris.sdk.annotation.ExerisDomain;
+                import eu.exeris.sdk.annotation.Saga;
+                import eu.exeris.sdk.annotation.SagaStep;
+
+                %s)
+                @DomainEvent(name = "LedgerOpened", trigger = DomainEvent.Trigger.MANUAL, topic = "ledgers.opened")
+                @Saga(name = "Opening",
+                        trigger = @Saga.SagaTrigger(type = Saga.SagaTrigger.TriggerType.EVENT,
+                                topic = "ledgers.opened"))
+                public class Ledger {
+                    private java.util.UUID id;
+
+                    @SagaStep(order = 1, name = "seed", service = "ledger", command = "Seed")
+                    public void seed() {}
+                }
+                """.formatted(DOMAIN)));
+        assertThat(compilation).succeeded();
+    }
+
+    @Test
     @DisplayName("a CREATE, UPDATE, DELETE or ACTION @DomainEvent on a restApi = false entity is refused, once each")
     void handlerPublishedEventsRefused() {
         JavaFileObject source = JavaFileObjects.forSourceString("com.example.Ledger", """

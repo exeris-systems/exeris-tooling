@@ -9,6 +9,7 @@ import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts.Classpath;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts.Requirement;
 import eu.exeris.tooling.codegen.java.kernel.EntityPackageLayoutException;
+import eu.exeris.tooling.codegen.java.kernel.SagaTriggerException;
 import eu.exeris.tooling.codegen.java.kernel.UnpersistableFieldTypeException;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
 import org.apache.maven.artifact.Artifact;
@@ -349,8 +350,9 @@ public class GenerateMojo extends AbstractMojo {
             // A field type the repository cannot persist — user-side. The message already carries
             // its own identifier (EXT-GEN-3003), so it is passed through, not re-labelled.
             throw new MojoFailureException(e.getMessage(), e);
-        } catch (EntityPackageLayoutException e) {
-            // An entity outside a .domain package — user-side; the message carries EXT-PROC-1033.
+        } catch (EntityPackageLayoutException | SagaTriggerException e) {
+            // An entity outside a .domain package, or a saga trigger the application cannot serve —
+            // user-side; the message carries EXT-PROC-1033, EXT-PROC-1036 or EXT-PROC-1038.
             throw new MojoFailureException(e.getMessage(), e);
         } catch (IOException e) {
             throw new MojoExecutionException(DiagnosticId.GENERATION_FAILED.format(
@@ -487,7 +489,7 @@ public class GenerateMojo extends AbstractMojo {
             testPipeline.runTests(metadataDir.toPath(), testOutputDir.toPath(), basePackage);
         } catch (EmptyMetadataException e) {
             throw new MojoFailureException(DiagnosticId.EMPTY_METADATA_REFUSED.format(e.getMessage()), e);
-        } catch (EntityPackageLayoutException e) {
+        } catch (EntityPackageLayoutException | SagaTriggerException e) {
             throw new MojoFailureException(e.getMessage(), e);
         } catch (IOException e) {
             throw new MojoExecutionException(DiagnosticId.TEST_GENERATION_FAILED.format(
@@ -523,7 +525,7 @@ public class GenerateMojo extends AbstractMojo {
                     + metadataDir + " → output=" + integrationTestOutputDir);
             integrationTestPipeline.runIntegrationTests(
                     metadataDir.toPath(), integrationTestOutputDir.toPath(), basePackage);
-        } catch (EntityPackageLayoutException e) {
+        } catch (EntityPackageLayoutException | SagaTriggerException e) {
             throw new MojoFailureException(e.getMessage(), e);
         } catch (IOException e) {
             throw new MojoExecutionException(DiagnosticId.INTEGRATION_TEST_GENERATION_FAILED.format(

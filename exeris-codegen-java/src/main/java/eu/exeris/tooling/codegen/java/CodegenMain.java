@@ -2,6 +2,7 @@ package eu.exeris.tooling.codegen.java;
 
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
 import eu.exeris.tooling.codegen.java.kernel.EntityPackageLayoutException;
+import eu.exeris.tooling.codegen.java.kernel.SagaTriggerException;
 import eu.exeris.tooling.codegen.java.kernel.UnpersistableFieldTypeException;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
 
@@ -168,6 +169,9 @@ public final class CodegenMain {
                     err.println(refused.getMessage());
             case EntityPackageLayoutException refused ->
                     // The message carries its own identifier (EXT-PROC-1033).
+                    err.println(refused.getMessage());
+            case SagaTriggerException refused ->
+                    // The message carries its own identifier (EXT-PROC-1036 or EXT-PROC-1038).
                     err.println(refused.getMessage());
             case EmptyMetadataException refused -> {
                 err.println(DiagnosticId.EMPTY_METADATA_REFUSED.format(refused.getMessage()));

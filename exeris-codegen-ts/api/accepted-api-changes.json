@@ -412,5 +412,11 @@
     "since": "0.12",
     "adr": "ADR-112",
     "justification": "restApi = false was read by no emitter, so the front emitted a service, a store and pages for an entity the kernel application no longer serves. Its types, schemas, event handler and saga machine are unchanged. A hand-written import of the removed service or store fails tsc, and a view that binds the entity fails generation; docs/migration/0.12.0/ts-10-rest-api-false-has-no-service-or-pages.md carries the steps."
+  },
+  {
+    "signature": "services/<entity>.service.ts (exeris-codegen-ts): + <Entity>SagaStart, + startSaga(id: string): Observable<<Entity>SagaStart> for an entity whose saga trigger is API; components/<entity>-detail.component.ts: + the saga-start button, + sagaPending, sagaError, sagaStarted, + startSaga(), the service import also names <Entity>SagaStart; deriveRouteRequirements: + the row POST {base}/{id}/saga of such an entity; RouteRequirementRow.path: + {base}/{id}/saga; loadMetadataFamilies, loadMetadataFamiliesFromContents: throw an error that starts EXT-PROC-1036 for a saga whose trigger type is SCHEDULED; + src/models/saga-trigger.ts (SCHEDULED_TRIGGER_REFUSED, SAGA_START_SEGMENT, sagaDefinitionName, startsSagaFromApi, refuseScheduledSagas)",
+    "since": "0.12",
+    "adr": "ADR-113",
+    "justification": "An API-triggered saga is started by POST {base}/{id}/saga, which the generated frontend did not call. The entity service posts to it and the detail view offers a start control, rendered as the action buttons are, with no permission check of its own: the route guard and the server's route-policy row are the gates. The change is additive for an entity whose saga trigger is not API. Metadata that carries a SCHEDULED trigger was read and ignored, and is now refused by the loader as the processor refuses it. docs/migration/0.12.0/ts-10-saga-start-service-method-and-detail-control.md carries the step."
   }
 ]
