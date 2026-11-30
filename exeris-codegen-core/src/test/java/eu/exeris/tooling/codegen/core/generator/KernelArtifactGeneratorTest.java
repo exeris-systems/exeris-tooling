@@ -106,6 +106,8 @@ class KernelArtifactGeneratorTest {
                 ArtifactType.DOMAIN_ERROR,
                 // The list route's parsed query and its page envelope.
                 ArtifactType.LIST_QUERY,
+                // ADR-048 Amendment 3: the types and clients written from a peer's contract.
+                ArtifactType.PEER_CONTRACT,
                 ArtifactType.CONFIGURATION,
                 ArtifactType.OPENAPI_SPEC,
                 // T2/ADR-058: generated tests are their own artefact kind — they are the only one

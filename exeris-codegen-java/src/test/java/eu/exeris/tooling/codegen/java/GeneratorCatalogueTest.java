@@ -65,6 +65,7 @@ class GeneratorCatalogueTest {
             "{base}", "com/acme/sales",
             "{app}", "com/acme",
             "{E}", "Invoice",
+            "{peer}", "billing",
             "{Action}", "Settle",
             "{Flow}", "InvoiceSagaFlow",
             "{table}", "invoices",

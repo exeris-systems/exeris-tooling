@@ -1,0 +1,52 @@
+{
+  "entityName": "Customer",
+  "packageName": "eu.exeris.fixture.billing.domain",
+  "module": "billing",
+  "path": "/customers",
+  "aggregate": "",
+  "description": "",
+  "tags": [],
+  "restApi": false,
+  "graphqlApi": false,
+  "realTimeApi": false,
+  "internalClient": false,
+  "tenantScoped": false,
+  "softDelete": false,
+  "audited": false,
+  "versioned": false,
+  "roles": [],
+  "permissions": [],
+  "sensitive": false,
+  "cacheable": false,
+  "cacheTtl": "PT5M",
+  "cacheRegion": "",
+  "fullTextSearch": false,
+  "searchConfig": "english",
+  "tableName": "",
+  "fields": [
+    {
+      "name": "id",
+      "type": "java.util.UUID",
+      "inCreate": true,
+      "inUpdate": true
+    },
+    {
+      "name": "name",
+      "type": "java.lang.String",
+      "displayName": "Name",
+      "required": true,
+      "inCreate": true,
+      "inUpdate": true
+    }
+  ],
+  "actions": [],
+  "events": [],
+  "relationships": [],
+  "projections": [],
+  "eventHandlers": [],
+  "rules": [],
+  "saga": false,
+  "internal": false,
+  "schemaVersion": "0.13.0",
+  "sourceDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+}

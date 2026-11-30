@@ -62,9 +62,11 @@ through the Maven resolver and not added to the dependencies):
 
 The goal reads each contract before it generates and refuses one that does not hold up, with
 `EXT-PLUG-2006` naming the peer; a peer entity written against another metadata schema is the
-warning `EXT-PLUG-2007`. Nothing is generated from a peer yet. A consumer in the same reactor as its
-producer lists the producer under the plugin's `<dependencies>`, which orders the reactor; a `path`
-inside the reactor is refused. The identifiers are in the [diagnostics reference](../../diagnostics.md).
+warning `EXT-PLUG-2007`. Types and clients are generated from each peer, as [the peer
+step](../../MIGRATION-0.x-to-1.0.md#exerisgenerate-writes-the-types-and-a-client-of-each-declared-peer)
+of this release describes. A consumer in the same reactor as its producer lists the producer under
+the plugin's `<dependencies>`, which orders the reactor; a `path` inside the reactor is refused. The
+identifiers are in the [diagnostics reference](../../diagnostics.md).
 
 This does not apply to an application that does not inherit `exeris-app-parent` and keeps its own
 copy of the build block: it binds no `contract` execution and publishes no contract, until it adds
