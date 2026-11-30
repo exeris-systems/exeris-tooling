@@ -8,6 +8,7 @@
  */
 
 import type { DomainMetadata } from '../models/domain-model.js';
+import { SAGA_START_SEGMENT, startsSagaFromApi } from '../models/saga-trigger.js';
 
 /** `permitAll`, `authenticated` or `anyScope`: the kernel `RouteRequirement` kinds a row names. */
 export type RouteRequirementKind = 'permitAll' | 'authenticated' | 'anyScope';
@@ -23,7 +24,7 @@ export interface RouteRequirementRow {
   readonly entity: string;
   /** The route's method. HEAD is never a row: the policy answers HEAD from the GET rows. */
   readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
-  /** `{base}`, `{base}/{id}`, `{base}/stream`, `{base}/{id}/stream`, `{base}/{id}/actions/{action}` or `{base}/{id}/blobs/{field}`. */
+  /** `{base}`, `{base}/{id}`, `{base}/stream`, `{base}/{id}/stream`, `{base}/{id}/actions/{action}`, `{base}/{id}/saga` or `{base}/{id}/blobs/{field}`. */
   readonly path: string;
   /** The action's name, present exactly when `path` ends in `/actions/{action}`. */
   readonly action?: string;
@@ -99,7 +100,7 @@ export function ownRequirement(element: AccessDeclaring): RouteRequirement | und
  * (ADR-105 obligations 10 to 12). A route with no requirement has no row. Rows follow the router's
  * registration order: each entity's respond-once routes (`GET {base}`, `GET {base}/{id}`,
  * `POST {base}`, `PUT {base}/{id}`, `DELETE {base}/{id}`, then `PUT`, `GET`, `DELETE`
- * `{base}/{id}/blobs/{field}` for each blob field in declaration order, then each respond-once action),
+ * `{base}/{id}/blobs/{field}` for each blob field in declaration order, then each respond-once action, then `POST {base}/{id}/saga` of an entity whose saga is started by `API`),
  * entity by entity, then the stream routes (each streaming action, then the live view and the spectate
  * route of a real-time entity), entity by entity.
  */
@@ -138,6 +139,7 @@ export function deriveRouteRequirements(domains: readonly DomainMetadata[]): Rou
       for (const method of BLOB_METHODS) push(domain.entityName, method, BLOB_PATH, entity, 'entity', undefined, f.name);
     }
     for (const action of domain.actions) if (!action.streaming) actionRow(domain, action);
+    if (startsSagaFromApi(domain)) push(domain.entityName, 'POST', SAGA_PATH, entity, 'entity');
   }
   for (const domain of served) {
     const entity = ownRequirement(domain);
@@ -151,6 +153,8 @@ export function deriveRouteRequirements(domains: readonly DomainMetadata[]): Rou
 }
 
 const ACTION_PATH = '{base}/{id}/actions/{action}';
+
+const SAGA_PATH = `{base}/{id}/${SAGA_START_SEGMENT}`;
 
 const BLOB_PATH = '{base}/{id}/blobs/{field}';
 

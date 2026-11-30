@@ -207,6 +207,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     private static final String GRAPH_PROPERTY_FQN = "eu.exeris.sdk.annotation.GraphProperty";
 
     /** {@code @SagaStep}, and the container javac synthesises when it is repeated on one method. */
+    private static final String SAGA_FQN = "eu.exeris.sdk.annotation.Saga";
     private static final String SAGA_STEP_FQN = "eu.exeris.sdk.annotation.SagaStep";
 
     private static final String SAGA_STEPS_FQN = "eu.exeris.sdk.annotation.SagaSteps";
@@ -397,6 +398,18 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     private static final String SAGA_COMPENSATION_NOT_EMITTED =
             "the value reaches SagaMetadata in the JSON, and no emitter reads it: the emitted flow "
                     + "registers the step compensators and sets only the saga timeout and retry count";
+
+    private static final String SAGA_TRIGGER = "SagaTrigger";
+    private static final String TRIGGER_ATTRIBUTE = "trigger";
+    private static final String SAGA_TRIGGER_TOPIC = "topic";
+    private static final String SAGA_TRIGGER_SCHEDULE = "schedule";
+    private static final String SAGA_TRIGGER_HTTP_PATH = "httpPath";
+    private static final String SAGA_TRIGGER_HTTP_METHOD = "httpMethod";
+
+    /** Why each {@code @Saga.SagaTrigger} attribute no producer carries is listed in {@link #INERT_ATTRIBUTES}. */
+    private static final String SAGA_TRIGGER_NOT_CARRIED =
+            "neither the processor nor the SDK reader carries the value into SagaMetadata, so no "
+                    + "emitter can read it";
 
     /** Why each unconsumed {@code @NavMenu} attribute is listed in {@link #INERT_ATTRIBUTES}. */
     private static final String NAV_MENU_NOT_EMITTED =
@@ -710,9 +723,15 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                     SAGA_COMPENSATION_NOT_EMITTED),
             new InertAttribute("Saga", "manualInterventionOnCompensationFailure",
                     SAGA_COMPENSATION_NOT_EMITTED),
-            new InertAttribute("Saga", "trigger",
+            new InertAttribute(SAGA_TRIGGER, SAGA_TRIGGER_SCHEDULE,
                     "the value reaches SagaMetadata.trigger in the JSON, and no emitter reads it: "
-                            + "the emitted saga starts only when the author calls schedule()"),
+                            + "a SCHEDULED trigger is refused at build time"),
+            new InertAttribute(SAGA_TRIGGER, "sourcePattern", SAGA_TRIGGER_NOT_CARRIED),
+            new InertAttribute(SAGA_TRIGGER, "consumerGroup", SAGA_TRIGGER_NOT_CARRIED),
+            new InertAttribute(SAGA_TRIGGER, "filter", SAGA_TRIGGER_NOT_CARRIED),
+            new InertAttribute(SAGA_TRIGGER, "startPosition", SAGA_TRIGGER_NOT_CARRIED),
+            new InertAttribute(SAGA_TRIGGER, SAGA_TRIGGER_HTTP_PATH, SAGA_TRIGGER_NOT_CARRIED),
+            new InertAttribute(SAGA_TRIGGER, SAGA_TRIGGER_HTTP_METHOD, SAGA_TRIGGER_NOT_CARRIED),
             new InertAttribute("SagaStep", "service",
                     "the value reaches SagaStepMetadata.service in the JSON, and no emitter reads "
                             + "it: the emitted step method is a protected skeleton that logs and "
@@ -1130,7 +1149,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             "AuditUpdatedBy", "Bind", "Blob", "Block", "CapabilityLifecycle", "CapabilityModule",
             DOMAIN_EVENT, "EventSourced", "ExerisDomain", "Field", GRAPH, GRAPH_EDGE,
             GRAPH_PROPERTY, "InternalApi", NAV_MENU, "PrimaryKey", "Provides", "QueryParam", "Region",
-            RELATIONSHIP, "Requires", "RouteAccess", "Saga", "SagaStep", "SharedScope", "SoftDelete",
+            RELATIONSHIP, "Requires", "RouteAccess", "Saga", SAGA_TRIGGER, "SagaStep", "SharedScope", "SoftDelete",
             "SoftDeleteTimestamp", "SoftDeletedBy", "Tab", "TenantId", "UI", "UIGroup", VALIDATION,
             "Version", "View");
 
@@ -1464,7 +1483,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
 
     private void processSagaAnnotations(RoundEnvironment roundEnv) {
         TypeElement sagaAnnotation = processingEnv.getElementUtils()
-                .getTypeElement("eu.exeris.sdk.annotation.Saga");
+                .getTypeElement(SAGA_FQN);
 
         if (sagaAnnotation == null) {
             return;
@@ -2239,7 +2258,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
 
         try {
             // Extract saga metadata
-            SagaMetadata sagaMetadata = extractSagaMetadata(element);
+            SagaMetadata sagaMetadata = extractSagaMetadata(element, true);
             NavMenuMetadata navMenu = extractNavMenuMetadata(element);
 
             // Build domain metadata with saga configuration
@@ -2314,7 +2333,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         }
 
         // Check for saga configuration
-        SagaMetadata sagaMetadata = extractSagaMetadata(element);
+        SagaMetadata sagaMetadata = extractSagaMetadata(element, false);
         if (sagaMetadata != null) {
             builder.sagaMetadata(sagaMetadata);
         }
@@ -2378,8 +2397,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     /**
      * Refuses, on an entity that declares {@code restApi = false}, each declaration only the
      * generated HTTP surface honours (EXT-PROC-1035): an {@code @Action}, {@code realTimeApi}, an
-     * {@code internalClient}, and a {@code @DomainEvent} whose trigger the generated handler
-     * publishes. The {@code @Blob} case is reported with the other field checks.
+     * {@code internalClient}, an {@code API} saga trigger, and a {@code @DomainEvent} whose trigger
+     * the generated handler publishes. The {@code @Blob} case is reported with the other field checks.
      *
      * <p>Each declaration is reported once, on its own element and annotation, independently of
      * every other refusal.
@@ -2414,6 +2433,16 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                             + "Client calls " + entityName + "'s routes, and there are none. Drop one of "
                             + "the two.",
                     element, domainAnnotation);
+        }
+
+        SagaMetadata saga = metadata.sagaMetadata();
+        if (saga != null && saga.trigger() != null && saga.trigger().type() == SagaMetadata.TriggerType.API) {
+            error(DiagnosticId.REST_SURFACE_WITHOUT_REST_API,
+                    "@Saga.SagaTrigger(type = API) on " + declares + ": the saga is started at POST "
+                            + metadata.path() + "/{id}/saga, a route of the generated handler, and "
+                            + entityName + " has no handler. Set restApi = true, or start the saga from "
+                            + "an event (EVENT) or from application code (MANUAL).",
+                    element, findAnnotation(element, SAGA_FQN));
         }
 
         for (EventSite site : eventSites) {
@@ -3930,7 +3959,9 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         String name = values.containsKey("name") ? (String) values.get("name") : null;
         if (name == null || name.isBlank()) {
             // Derive from trigger type
-            String trigger = values.containsKey("trigger") ? values.get("trigger").toString() : "CREATE";
+            String trigger = values.containsKey(TRIGGER_ATTRIBUTE)
+                    ? values.get(TRIGGER_ATTRIBUTE).toString()
+                    : "CREATE";
             name = element.getSimpleName().toString() + triggerToEventSuffix(trigger);
         }
         refuseReservedEventName(name, element, eventAnnotation);
@@ -3975,10 +4006,10 @@ public class ExerisDomainProcessor extends AbstractProcessor {
      * handler method, which is worse than emitting none.
      */
     private DomainEventMetadata.Trigger eventTrigger(Map<String, Object> values) {
-        if (!values.containsKey("trigger")) {
+        if (!values.containsKey(TRIGGER_ATTRIBUTE)) {
             return null;
         }
-        String declared = values.get("trigger").toString();
+        String declared = values.get(TRIGGER_ATTRIBUTE).toString();
         for (DomainEventMetadata.Trigger candidate : DomainEventMetadata.Trigger.values()) {
             if (candidate.name().equals(declared)) {
                 return candidate;
@@ -4656,8 +4687,14 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                 .build();
     }
 
-    private SagaMetadata extractSagaMetadata(TypeElement element) {
-        AnnotationMirror sagaAnnotation = findAnnotation(element, "eu.exeris.sdk.annotation.Saga");
+    /**
+     * Reads the {@code @Saga} annotation of a type into the saga metadata, trigger and steps included.
+     *
+     * @param standalone {@code true} for a {@code @Saga} class that is not an {@code @ExerisDomain}
+     *                   entity, which has no entity to host an {@code API} trigger's start route
+     */
+    private SagaMetadata extractSagaMetadata(TypeElement element, boolean standalone) {
+        AnnotationMirror sagaAnnotation = findAnnotation(element, SAGA_FQN);
         if (sagaAnnotation == null) {
             return null;
         }
@@ -4689,6 +4726,23 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         if (values.containsKey(VERSION_ATTRIBUTE)) {
             builder.version(getInt(values, VERSION_ATTRIBUTE, 1));
         }
+        applyCompensation(builder, values);
+        if (values.containsKey(TRIGGER_ATTRIBUTE)) {
+            Object triggerValue = values.get(TRIGGER_ATTRIBUTE);
+            if (triggerValue instanceof AnnotationMirror triggerMirror) {
+                builder.trigger(extractSagaTrigger(triggerMirror, element, standalone));
+            }
+        }
+
+        // Extract saga steps from methods
+        List<SagaStepMetadata> steps = extractSagaSteps(element);
+        builder.steps(steps);
+
+        return builder.build();
+    }
+
+    /** Copies the compensation attributes the {@code @Saga} declares onto the builder. */
+    private void applyCompensation(SagaMetadata.Builder builder, Map<String, Object> values) {
         if (values.containsKey("compensationTimeout")) {
             builder.compensationTimeout((String) values.get("compensationTimeout"));
         }
@@ -4717,71 +4771,110 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             builder.manualInterventionOnCompensationFailure(
                     (Boolean) values.get("manualInterventionOnCompensationFailure"));
         }
-        if (values.containsKey("trigger")) {
-            Object triggerValue = values.get("trigger");
-            if (triggerValue instanceof AnnotationMirror triggerMirror) {
-                builder.trigger(extractSagaTrigger(triggerMirror, element));
-            }
-        }
-
-        // Extract saga steps from methods
-        List<SagaStepMetadata> steps = extractSagaSteps(element);
-        builder.steps(steps);
-
-        return builder.build();
     }
 
-    private SagaMetadata.SagaTrigger extractSagaTrigger(AnnotationMirror triggerMirror, TypeElement element) {
+    /**
+     * The trigger type a {@code @Saga.SagaTrigger} declares, with a deprecated constant replaced by its
+     * successor; {@code MANUAL} when none is declared and {@code null} when the constant is unknown.
+     */
+    private SagaMetadata.TriggerType triggerKind(Map<String, Object> values, TypeElement element,
+                                                 AnnotationMirror triggerMirror) {
+        if (!values.containsKey("type")) {
+            return SagaMetadata.TriggerType.MANUAL;
+        }
+        String constantName = enumConstantName(values.get("type"));
+        if (constantName == null) {
+            return SagaMetadata.TriggerType.MANUAL;
+        }
+        String replacement = switch (constantName) {
+            case "SCHEDULE" -> "SCHEDULED";
+            case "HTTP" -> "API";
+            case "COMMAND" -> "MANUAL";
+            default -> null;
+        };
+        if (replacement != null) {
+            warning(DiagnosticId.SAGA_TRIGGER_CONSTANT_DEPRECATED,
+                    "@Saga.SagaTrigger(type = " + constantName + ") is deprecated for removal in SDK 1.0.0; "
+                            + "use " + replacement + " instead. See MIGRATION.md in exeris-sdk.",
+                    element, triggerMirror);
+            constantName = replacement;
+        }
+        try {
+            return SagaMetadata.TriggerType.valueOf(constantName);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
+    /** The string value of an attribute, or {@code null} when it is absent, {@code null} or blank. */
+    private static String nonBlankString(Map<String, Object> values, String attribute) {
+        if (!values.containsKey(attribute)) {
+            return null;
+        }
+        String declared = (String) values.get(attribute);
+        return declared != null && !declared.isBlank() ? declared : null;
+    }
+
+    private SagaMetadata.SagaTrigger extractSagaTrigger(AnnotationMirror triggerMirror, TypeElement element,
+                                                        boolean standalone) {
         Map<String, Object> values = extractAnnotationValues(triggerMirror);
-        SagaMetadata.TriggerType kind = SagaMetadata.TriggerType.MANUAL;
-        if (values.containsKey("type")) {
-            String constantName = enumConstantName(values.get("type"));
-            if (constantName != null) {
-                String replacement = switch (constantName) {
-                    case "SCHEDULE" -> "SCHEDULED";
-                    case "HTTP" -> "API";
-                    case "COMMAND" -> "MANUAL";
-                    default -> null;
-                };
-                if (replacement != null) {
-                    warning(DiagnosticId.SAGA_TRIGGER_CONSTANT_DEPRECATED,
-                            "@Saga.SagaTrigger(type = " + constantName + ") is deprecated for removal in SDK 1.0.0; "
-                                    + "use " + replacement + " instead. See MIGRATION.md in exeris-sdk.",
-                            element, triggerMirror);
-                    constantName = replacement;
-                }
-                try {
-                    kind = SagaMetadata.TriggerType.valueOf(constantName);
-                } catch (IllegalArgumentException _) {
-                    kind = null;
-                }
-            }
+        SagaMetadata.TriggerType kind = triggerKind(values, element, triggerMirror);
+        String source = qualifiedClassFqn(values.get("source"));
+        if (source == null) {
+            source = nonBlankString(values, "sourceName");
         }
-        String source = null;
-        if (values.containsKey("source")) {
-            source = qualifiedClassFqn(values.get("source"));
-        }
-        if (source == null && values.containsKey("sourceName")) {
-            String declaredSourceName = (String) values.get("sourceName");
-            if (declaredSourceName != null && !declaredSourceName.isBlank()) {
-                source = declaredSourceName;
-            }
-        }
-        String topic = null;
-        if (values.containsKey("topic")) {
-            String declaredTopic = (String) values.get("topic");
-            if (declaredTopic != null && !declaredTopic.isBlank()) {
-                topic = declaredTopic;
-            }
-        }
-        String cron = null;
-        if (values.containsKey("schedule")) {
-            String declaredSchedule = (String) values.get("schedule");
-            if (declaredSchedule != null && !declaredSchedule.isBlank()) {
-                cron = declaredSchedule;
-            }
-        }
+        String topic = nonBlankString(values, SAGA_TRIGGER_TOPIC);
+        String cron = nonBlankString(values, SAGA_TRIGGER_SCHEDULE);
+        warnInertAttributes(SAGA_TRIGGER, values, element, triggerMirror);
+        checkSagaTrigger(kind, source, topic, values, element, triggerMirror, standalone);
         return new SagaMetadata.SagaTrigger(kind, source, topic, cron, null);
+    }
+
+    /**
+     * Refuses the trigger shapes the generated application cannot serve and warns about the route
+     * attributes it ignores (ADR-113 obligations 2, 3, 8 and 12). The diagnostics anchor on the
+     * trigger annotation itself.
+     */
+    private void checkSagaTrigger(SagaMetadata.TriggerType kind, String source, String topic,
+                                  Map<String, Object> values, TypeElement element,
+                                  AnnotationMirror triggerMirror, boolean standalone) {
+        if (kind == SagaMetadata.TriggerType.SCHEDULED) {
+            error(DiagnosticId.SAGA_TRIGGER_SCHEDULED_REFUSED,
+                    "@Saga.SagaTrigger(type = SCHEDULED) is refused at build time: a scheduled start runs "
+                            + "with no principal bound, and the kernel issues no service principal at 1.0 "
+                            + "(kernel ADR-057 Amendment A1). Start the saga from application code (MANUAL), "
+                            + "from an event (EVENT) or from a request (API).",
+                    element, triggerMirror);
+        } else if (kind == SagaMetadata.TriggerType.EVENT && source == null && topic == null) {
+            error(DiagnosticId.SAGA_TRIGGER_EVENT_SOURCE_UNRESOLVED,
+                    "An EVENT trigger names no event: set source, sourceName or topic to a "
+                            + "@DomainEvent declared in this build.",
+                    element, triggerMirror);
+        } else if (kind == SagaMetadata.TriggerType.API) {
+            if (standalone) {
+                error(DiagnosticId.SAGA_TRIGGER_API_ON_STANDALONE_SAGA,
+                        "An API trigger on a @Saga type without @ExerisDomain has no entity to start it on; "
+                                + "declare the saga on the entity, or start it from an event or from "
+                                + "application code.",
+                        element, triggerMirror);
+                return;
+            }
+            warnUnservedRouteAttribute(SAGA_TRIGGER_HTTP_PATH, values.get(SAGA_TRIGGER_HTTP_PATH) instanceof String path
+                    && !path.isBlank(), element, triggerMirror);
+            warnUnservedRouteAttribute(SAGA_TRIGGER_HTTP_METHOD,
+                    values.get(SAGA_TRIGGER_HTTP_METHOD) instanceof String method
+                            && !"POST".equalsIgnoreCase(method), element, triggerMirror);
+        }
+    }
+
+    private void warnUnservedRouteAttribute(String attribute, boolean declared, TypeElement element,
+                                            AnnotationMirror triggerMirror) {
+        if (declared) {
+            warning(DiagnosticId.SAGA_TRIGGER_ROUTE_NOT_DECLARABLE,
+                    "@Saga.SagaTrigger." + attribute + " is not carried to the generated application; "
+                            + "the start route is POST {base}/{id}/saga.",
+                    element, triggerMirror);
+        }
     }
 
     private String qualifiedClassFqn(Object classValue) {

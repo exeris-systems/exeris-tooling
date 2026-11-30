@@ -1,6 +1,7 @@
 package eu.exeris.e2e.codegen;
 
 import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
+import eu.exeris.sdk.sourcemodel.ast.SagaMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.java.kernel.KernelApplicationGenerator;
@@ -99,6 +100,9 @@ class CrudRouteParityE2ETest {
                 .actions(List.of(
                         ActionMetadata.builder("cancel").methodName("cancel").build(),
                         ActionMetadata.builder("markUrgent").methodName("flagUrgent").build()))
+                .sagaMetadata(SagaMetadata.builder("OrderFulfilment")
+                        .trigger(new SagaMetadata.SagaTrigger(SagaMetadata.TriggerType.API, null, null, null, null))
+                        .build())
                 .build();
     }
 
@@ -186,6 +190,7 @@ class CrudRouteParityE2ETest {
             case "handleCreate" -> "create";
             case "handleUpdate" -> "update";
             case "handleDelete" -> "delete";
+            case "handleStartSaga" -> "startSaga";
             default -> "action";
         };
     }
@@ -196,6 +201,7 @@ class CrudRouteParityE2ETest {
         if (operationId.equals("create" + ENTITY)) return "create";
         if (operationId.equals("update" + ENTITY)) return "update";
         if (operationId.equals("delete" + ENTITY)) return "delete";
+        if (operationId.equals("startOrderFulfilment")) return "startSaga";
         return "action";
     }
 

@@ -9,6 +9,7 @@ import eu.exeris.sdk.sourcemodel.ast.BlobMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.RouteAccess;
+import eu.exeris.sdk.sourcemodel.ast.SagaMetadata;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.java.kernel.KernelApplicationGenerator;
 import eu.exeris.tooling.codegen.java.support.NameCasing;
@@ -27,7 +28,8 @@ import java.util.regex.Pattern;
  *
  * <p>{@code Order} requires scopes on the entity, one action replaces them and two inherit them,
  * one of which streams; its {@code receipt} is a {@code @Blob} field restricted to one media type.
- * {@code Invoice} requires an identity and makes one action public. {@code Catalog} is public, has
+ * {@code Invoice} requires an identity, makes one action public and starts its saga from a request,
+ * a route of the entity that takes the entity's row. {@code Catalog} is public, has
  * an unrestricted {@code @Blob} field {@code image}, and its base path sits under {@code /orders},
  * so its exact routes and {@code Order}'s templates compete for the same requests. {@code Tag}
  * declares nothing, so its routes are rows the policy abstains on.
@@ -67,6 +69,9 @@ final class RoutePolicyFixture {
                 .actions(List.of(
                         ActionMetadata.builder("export").methodName("export")
                                 .routeAccess(RouteAccess.PUBLIC).build()))
+                .sagaMetadata(SagaMetadata.builder("InvoiceDunning")
+                        .trigger(new SagaMetadata.SagaTrigger(SagaMetadata.TriggerType.API, null, null, null, null))
+                        .build())
                 .build();
         DomainMetadata catalog = DomainMetadata.builder("Catalog", DOMAIN_PACKAGE)
                 .path("/orders/catalog")

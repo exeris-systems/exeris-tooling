@@ -8,6 +8,8 @@ import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ParamSource;
 import eu.exeris.tooling.codegen.core.access.RouteRequirements;
 import eu.exeris.tooling.codegen.core.access.RouteRequirements.Requirement;
+import eu.exeris.tooling.codegen.java.kernel.KernelSagaGenerator;
+import eu.exeris.tooling.codegen.java.kernel.SagaTriggers;
 import eu.exeris.tooling.codegen.java.support.BlobFields;
 import eu.exeris.tooling.codegen.java.support.ForeignKeys;
 import eu.exeris.tooling.codegen.java.support.KernelStreamScaffold;
@@ -39,6 +41,8 @@ public final class OpenApiPathsBuilder {
     private static final String EVENT_STREAM = "text/event-stream";
     /** The status of a request the route served. */
     private static final String OK = "200";
+    /** The media type of a JSON response. */
+    private static final String APPLICATION_JSON = "application/json";
     /** The OpenAPI type of a string schema. */
     private static final String STRING_TYPE = "string";
     /** The problem-object member naming the relationship of a missing reference (ADR-076 Amendment 1). */
@@ -121,7 +125,33 @@ public final class OpenApiPathsBuilder {
                 paths.addPathItem(actionPath, actionPathItem);
             }
         }
+        // ADR-113: the start route of an API-triggered saga is a route of the entity, so it takes
+        // the entity's requirement, as the by-id routes do.
+        if (SagaTriggers.isApi(metadata)) {
+            Operation start = buildStartSagaOperation(entityName, KernelSagaGenerator.definitionName(metadata));
+            OpenApiSecurity.apply(start, entityRequirement);
+            PathItem startPath = new PathItem();
+            startPath.setPost(start);
+            paths.addPathItem(basePath + SagaTriggers.ROUTE_SUFFIX, startPath);
+        }
         return paths;
+    }
+
+    /** The saga start: {@code 202} with the instance and the aggregate it belongs to, and no request body. */
+    private static Operation buildStartSagaOperation(String entity, String definitionName) {
+        Operation op = new Operation();
+        op.setOperationId("start" + NameCasing.pascal(definitionName));
+        op.setSummary("Start the " + definitionName + " saga for a " + entity);
+        op.setTags(List.of(entity));
+        op.addParametersItem(buildIdParam());
+        ApiResponses responses = Responses.of("202", "The saga was started, or was already running")
+                .badRequest().notFound().serverError();
+        responses.get("202").setContent(new Content().addMediaType(APPLICATION_JSON,
+                new MediaType().schema(new Schema<>().$ref(
+                        "#/components/schemas/" + OpenApiComponentsBuilder.sagaStartSchemaName(entity)))));
+        responses.addApiResponse("503", new ApiResponse().description("The flow engine refused the start"));
+        op.setResponses(responses);
+        return op;
     }
 
     /**
@@ -179,7 +209,7 @@ public final class OpenApiPathsBuilder {
         }
 
         ApiResponses responses = Responses.of(OK, "One page of " + entity).badRequest().serverError();
-        responses.get(OK).setContent(new Content().addMediaType("application/json",
+        responses.get(OK).setContent(new Content().addMediaType(APPLICATION_JSON,
                 new MediaType().schema(new Schema<>().$ref(
                         "#/components/schemas/" + OpenApiComponentsBuilder.pageSchemaName(entity)))));
         op.setResponses(responses);
@@ -566,7 +596,7 @@ public final class OpenApiPathsBuilder {
             problem.setRequired(List.of("type", "title", "status", "detail", PROBLEM_FIELD));
             add("422", "A relationship names a row that does not exist. The body is a problem object "
                     + "(RFC 9457) sent as application/json; its field member names the relationship");
-            this.declared.get("422").setContent(new Content().addMediaType("application/json",
+            this.declared.get("422").setContent(new Content().addMediaType(APPLICATION_JSON,
                     new MediaType().schema(problem)));
             return this;
         }

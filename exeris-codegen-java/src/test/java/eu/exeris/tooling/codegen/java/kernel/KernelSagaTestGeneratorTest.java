@@ -1,5 +1,6 @@
 package eu.exeris.tooling.codegen.java.kernel;
 
+import eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.SagaMetadata;
 import eu.exeris.sdk.sourcemodel.ast.SagaStepMetadata;
@@ -48,6 +49,51 @@ class KernelSagaTestGeneratorTest {
         assertThat(file.className()).isEqualTo("OrderSagaFlowTest");
         assertThat(file.packageName()).isEqualTo("com.example.saga");
         assertThat(file.artifactType()).isEqualTo(ArtifactType.TEST);
+    }
+
+    private static DomainMetadata triggered(SagaMetadata.TriggerType type, String source) {
+        return DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .events(List.of(DomainEventMetadata.simple("OrderPlaced")))
+                .sagaMetadata(SagaMetadata.builder("OrderSaga")
+                        .steps(List.of(SagaStepMetadata.simple("reserveStock", 0, null)))
+                        .trigger(new SagaMetadata.SagaTrigger(type, source, null, null, null))
+                        .build())
+                .build();
+    }
+
+    @Test
+    @DisplayName("an EVENT saga is tested for the one event it subscribes to and for the instance id it starts")
+    void eventTriggerIsTested() {
+        String test = generate(triggered(SagaMetadata.TriggerType.EVENT, "OrderPlaced"));
+
+        assertThat(test)
+                .contains("void registerTriggerSubscribesExactlyTheTriggerEvent()")
+                .contains("assertThat(flow.choreographyEventTypes).containsExactly(\"OrderPlacedEvent\")")
+                .contains("void onTriggerStartsTheInstanceOfTheEventsStream()")
+                .contains("assertThat(instance).isEqualTo(OrderSagaFlow.instanceId(stream))")
+                .contains("assertThat(OrderSagaFlow.instanceId(instance)).isEqualTo(stream)")
+                .doesNotContain("saga.start(");
+    }
+
+    @Test
+    @DisplayName("an API saga is tested for the plan and the instance id start(id) schedules")
+    void apiTriggerIsTested() {
+        String test = generate(triggered(SagaMetadata.TriggerType.API, null));
+
+        assertThat(test)
+                .contains("void startSchedulesTheInitializedPlanUnderTheAggregatesInstanceId()")
+                .contains("assertThat(flow.scheduledContext.state()).isEqualTo(FlowState.CREATED)")
+                .contains("assertThat(OrderSagaFlow.correlationId(flow.scheduledContext)).isEqualTo(aggregate)")
+                .doesNotContain("registerTrigger");
+    }
+
+    @Test
+    @DisplayName("a MANUAL saga's test is the test of a saga with no trigger")
+    void manualTriggerIsNotTested() {
+        assertThat(generate(triggered(SagaMetadata.TriggerType.MANUAL, null)))
+                .isEqualTo(generate(triggered(null, null)))
+                .doesNotContain("registerTrigger").doesNotContain("saga.start(");
     }
 
     @Test

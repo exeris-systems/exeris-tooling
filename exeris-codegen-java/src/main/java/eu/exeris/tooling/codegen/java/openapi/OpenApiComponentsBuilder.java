@@ -6,6 +6,7 @@ import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ParamSource;
 import eu.exeris.sdk.sourcemodel.ast.RelationshipMetadata;
+import eu.exeris.tooling.codegen.java.kernel.SagaTriggers;
 import eu.exeris.tooling.codegen.java.support.ActionBodyParams;
 import eu.exeris.tooling.codegen.java.support.BlobFields;
 import eu.exeris.tooling.codegen.java.support.ColumnNaming;
@@ -77,6 +78,9 @@ public final class OpenApiComponentsBuilder {
                             buildActionRequestSchema(action));
                 }
             }
+        }
+        if (SagaTriggers.isApi(metadata)) {
+            schemas.put(sagaStartSchemaName(metadata.entityName()), buildSagaStartSchema(metadata.entityName()));
         }
         components.setSchemas(schemas);
         if (OpenApiSecurity.demandsIdentity(metadata)) {
@@ -191,6 +195,26 @@ public final class OpenApiComponentsBuilder {
         Schema<?> stamp = properties.computeIfAbsent(name, key ->
                 OpenApiSchemas.typed(new Schema<String>(), STRING).format("date-time").description(description));
         stamp.setReadOnly(true);
+    }
+
+    /** The name of the saga start's response schema — {@code <Entity>SagaStart}, as the handler's record is named. */
+    static String sagaStartSchemaName(String entityName) {
+        return entityName + "SagaStart";
+    }
+
+    /** The body of a saga start's {@code 202}: both members are always present. */
+    private static Schema<?> buildSagaStartSchema(String entityName) {
+        Schema<Object> schema = new Schema<>();
+        OpenApiSchemas.typed(schema, OBJECT);
+        schema.setDescription("The instance a saga start created, and the " + entityName + " it belongs to");
+        Map<String, Schema> properties = new LinkedHashMap<>();
+        properties.put("instanceId", OpenApiSchemas.typed(new Schema<String>(), STRING).format("uuid")
+                .description("The id of the started instance"));
+        properties.put("correlationId", OpenApiSchemas.typed(new Schema<String>(), STRING).format("uuid")
+                .description("The id of the " + entityName + " the instance belongs to"));
+        schema.setProperties(properties);
+        schema.setRequired(List.of("instanceId", "correlationId"));
+        return schema;
     }
 
     /** The name of the list route's envelope schema — {@code <Entity>Page}, as the Java record is named. */
