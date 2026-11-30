@@ -9,7 +9,7 @@ slug: adr/ADR-110
 
 # ADR-110 — Every SDK annotation and attribute carries one disposition, held to the SDK catalogue
 
-- **Status:** ACCEPTED (2026-11-28) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-28 (Amendment 1 — an `SDK_REMOVED` attribute needs no `INERT_ATTRIBUTES` entry)
+- **Status:** ACCEPTED (2026-11-28) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-28 (Amendment 1 — an `SDK_REMOVED` attribute needs no `INERT_ATTRIBUTES` entry) · amended 2026-11-28 (Amendment 2 — a required attribute needs no entry, and an `OUTSIDE_FREEZE` row may name its emitter)
 - **Deciders:** Arkadiusz Przychocki
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / processor — per-repo
@@ -244,3 +244,57 @@ is still one that strict mode reports.
 
 `AnnotationDispositionRegistryTest.strictAuditAgreement` requires an entry for the three states
 named above, and fails on an `EMITTED` attribute that has one.
+
+## Amendment 2 — a required attribute needs no entry, and an OUTSIDE_FREEZE row may name its emitter (2026-11-28)
+
+- **Status:** ACCEPTED (2026-11-28).
+- **Amends:** obligation 4, the `OUTSIDE_FREEZE` row of the states table; obligation 7, third bullet
+  as Amendment 1 left it. Everything else stands.
+
+### Context
+
+The strict audit reports an attribute set to a value other than its default. An attribute the SDK
+catalogue marks `"required": true` has no default, so an `INERT_ATTRIBUTES` entry for it would report
+every use of the annotation. `@ExerisDomain.module`, `@ActionParam.label` and `@SagaStep.order` are
+such attributes, and each is `OPEN` with no entry.
+
+Four attributes of `@GraphEdge`, `bidirectional`, `direction`, `staticWeight` and `weightField`, are on
+the SDK Preview list and reach emitted output: `KernelGraphSyncGenerator` writes them into the
+`GraphEdgeDescriptor`. Their state is `OUTSIDE_FREEZE`, which the rule requires an entry for, and an
+entry for an attribute a generator reads is a stale entry.
+
+### Decision
+
+The third bullet of obligation 7 reads:
+
+- for an annotation whose annotation-level row is `EMITTED`, an attribute with state `OPEN`,
+  `EXCEPTION` or `OUTSIDE_FREEZE` has an `INERT_ATTRIBUTES` entry, except an attribute the catalogue
+  marks `required` and an `OUTSIDE_FREEZE` attribute whose row carries `emittedBy`; an attribute
+  with state `EMITTED`, or with state `OUTSIDE_FREEZE` and an `emittedBy`, has none; and an
+  attribute with state `SDK_REMOVED`, or one the catalogue marks `required`, may have one.
+
+The `OUTSIDE_FREEZE` row of the states table in obligation 4 reads:
+
+| State | Key | Holds when |
+|---|---|---|
+| `OUTSIDE_FREEZE` | `ruling`: the SDK section or obligation that lists it; optionally `emittedBy`, in the format and under the checks of the `EMITTED` row | The pair is on the SDK Preview list (obligation 6). `emittedBy` is present when its value reaches emitted output. |
+
+The four `@GraphEdge` rows carry `"emittedBy": ["java:graph-sync"]`. An existing entry for a
+`required` attribute stays; `@SagaStep.service` and `@SagaStep.command` have one.
+
+### Consequences
+
+- `KNOWN_DISAGREEMENTS` in `AnnotationDispositionRegistryTest` is empty. The shrink-only mechanism
+  stays: a disagreement that is not listed fails the test.
+- A `required` attribute that no generator reads is recorded by its registry row alone, and strict
+  mode does not report it.
+- **Reversed by:** an SDK that gives a `required` attribute a default, which the catalogue then
+  stops marking `required` and the original rule applies to it; or a generator that stops reading
+  an `OUTSIDE_FREEZE` attribute, whose row then loses `emittedBy` and gains its entry (obligation 11).
+
+### Verification
+
+`AnnotationDispositionRegistryTest.strictAuditAgreement` fails on a missing entry for a
+non-`required` attribute that is `OPEN`, `EXCEPTION` or `OUTSIDE_FREEZE` without `emittedBy`, and on an
+entry for an attribute that is `EMITTED` or `OUTSIDE_FREEZE` with `emittedBy`. `registryHoldsTheCatalogue`
+applies the `EMITTED` checks on `emittedBy` to the `OUTSIDE_FREEZE` rows.
