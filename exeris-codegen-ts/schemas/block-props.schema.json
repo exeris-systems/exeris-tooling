@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Props of the built-in @View blocks",
+  "description": "The JSON object a @Block(props) carries for a HERO, CARD, IMAGE, RICH_TEXT or NAV block. Each block type has a definition under $defs named after it. A url starting with / is an app route, http:, https:, mailto:, tel: and # are links, any other scheme is refused. Link and image urls are checked again at generation time.",
+  "$defs": {
+    "Link": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "href": {
+          "$ref": "#/$defs/Url"
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary",
+            "link"
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "href"
+      ],
+      "additionalProperties": false
+    },
+    "Image": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "$ref": "#/$defs/Url"
+        },
+        "alt": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "src",
+        "alt"
+      ],
+      "additionalProperties": false,
+      "description": "The image members shared by HERO and CARD, and by IMAGE.",
+      "dependentRequired": {
+        "width": [
+          "height"
+        ],
+        "height": [
+          "width"
+        ]
+      }
+    },
+    "Url": {
+      "type": "string",
+      "pattern": "^(\\/(?!\\/)|#|https?:|mailto:|tel:)[^\\\\\\u0000-\\u001f]*$",
+      "description": "A link or image url: an app route (/…), an anchor (#…), or an http:, https:, mailto: or tel: url. A backslash or a control character is refused: a browser reads a backslash after a slash, and a tab or newline inside //, as a protocol-relative url."
+    },
+    "HERO": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "eyebrow": {
+          "type": "string"
+        },
+        "lede": {
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/Image"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Link"
+          }
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "CARD": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "eyebrow": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "href": {
+          "$ref": "#/$defs/Url"
+        },
+        "image": {
+          "$ref": "#/$defs/Image"
+        }
+      },
+      "additionalProperties": false
+    },
+    "IMAGE": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "$ref": "#/$defs/Url"
+        },
+        "alt": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "loading": {
+          "type": "string",
+          "enum": [
+            "lazy",
+            "eager"
+          ]
+        }
+      },
+      "required": [
+        "src",
+        "alt"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "width": [
+          "height"
+        ],
+        "height": [
+          "width"
+        ]
+      }
+    },
+    "RICH_TEXT": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "markdown"
+      ],
+      "additionalProperties": false
+    },
+    "NAV": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Link"
+          }
+        }
+      },
+      "required": [
+        "links"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

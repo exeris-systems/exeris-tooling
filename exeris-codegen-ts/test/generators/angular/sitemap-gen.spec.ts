@@ -21,7 +21,7 @@ const cfg = (overrides: Partial<GeneratorConfig> = {}): GeneratorConfig => ({
   ...overrides,
 });
 
-const authored = [{ components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'x' }] }];
+const authored = [{ components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"x"}' }] }];
 const view = (o: Record<string, unknown> & { name: string }): ViewMetadata =>
   ViewMetadataSchema.parse({ regions: authored, ...o });
 

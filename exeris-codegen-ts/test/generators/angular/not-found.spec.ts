@@ -16,7 +16,9 @@ import { ViewGenerationError } from '../../../src/generators/angular/view-gen.js
 
 const cfg = (overrides: Partial<GeneratorConfig> = {}): GeneratorConfig => ({ ...DEFAULT_CONFIG, ...overrides });
 
-const authored = (props: string) => [{ components: [{ type: 'HERO', binding: { source: 'STATIC' }, props }] }];
+const authored = (title: string) => [
+  { components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: JSON.stringify({ title }) }] },
+];
 const view = (overrides: Record<string, unknown> & { name: string }): ViewMetadata =>
   ViewMetadataSchema.parse({ regions: authored(overrides.name), ...overrides });
 

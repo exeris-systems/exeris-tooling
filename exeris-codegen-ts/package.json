@@ -28,10 +28,12 @@
     "exeris-gen": "./dist/index.js"
   },
   "exports": {
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./schemas/block-props.schema.json": "./schemas/block-props.schema.json"
   },
   "files": [
-    "dist/**/*.js"
+    "dist/**/*.js",
+    "schemas/block-props.schema.json"
   ],
   "publishConfig": {
     "access": "public",
@@ -43,6 +45,7 @@
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "test": "vitest run",
+    "generate:schema": "npm run build && node scripts/generate-block-props-schema.mjs",
     "check:version": "node scripts/check-version-lockstep.mjs",
     "test:watch": "vitest",
     "test:coverage": "node scripts/coverage-gate.mjs",

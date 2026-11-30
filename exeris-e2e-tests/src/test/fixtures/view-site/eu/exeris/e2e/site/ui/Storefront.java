@@ -17,7 +17,7 @@ public final class Storefront {
 
     static final class HeaderRegion {
 
-        @Block(type = Block.BlockType.HERO)
+        @Block(type = Block.BlockType.HERO, props = "{\"title\":\"Storefront\"}")
         @Bind(source = Bind.Source.STATIC)
         String banner;
     }
@@ -37,11 +37,11 @@ public final class Storefront {
 
     static final class Cards {
 
-        @Block(type = Block.BlockType.CARD)
+        @Block(type = Block.BlockType.CARD, props = "{\"title\":\"First\"}")
         @Bind(source = Bind.Source.STATIC)
         String first;
 
-        @Block(type = Block.BlockType.CARD)
+        @Block(type = Block.BlockType.CARD, props = "{\"title\":\"Second\"}")
         @Bind(source = Bind.Source.STATIC)
         String second;
     }

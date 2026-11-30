@@ -38,7 +38,7 @@ function domain(overrides: Record<string, unknown> & { entityName: string }): Do
   });
 }
 
-const authored = (props: string) => [{ components: [{ type: 'HERO', binding: { source: 'STATIC' }, props }] }];
+const authored = (title: string) => [{ components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: JSON.stringify({ title }) }] }];
 
 const views: ViewMetadata[] = [
   view({ name: 'Home', title: 'Welcome', regions: authored('Hello') }),

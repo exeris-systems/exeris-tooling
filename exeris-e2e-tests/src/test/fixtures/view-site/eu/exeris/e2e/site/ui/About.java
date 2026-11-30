@@ -14,12 +14,30 @@ public final class About {
 
     static final class BodyRegion {
 
-        @Block(type = Block.BlockType.HERO)
+        @Block(type = Block.BlockType.HERO,
+               props = "{\"title\":\"About the site\",\"lede\":\"Built from Java sources\","
+                       + "\"links\":[{\"label\":\"Storefront\",\"href\":\"/storefront\",\"variant\":\"primary\"}]}")
         @Bind(source = Bind.Source.STATIC)
         String banner;
 
-        @Block(type = Block.BlockType.CARD)
+        @Block(type = Block.BlockType.CARD,
+               props = "{\"title\":\"The team\",\"body\":\"Two people\",\"href\":\"/storefront\"}")
         @Bind(source = Bind.Source.STATIC)
         String team;
+
+        @Block(type = Block.BlockType.IMAGE,
+               props = "{\"src\":\"/assets/team.png\",\"alt\":\"The team\",\"caption\":\"Our team\"}")
+        @Bind(source = Bind.Source.STATIC)
+        String photo;
+
+        @Block(type = Block.BlockType.RICH_TEXT,
+               props = "{\"markdown\":\"## Story\\n\\nA **processor** wrote this page.\"}")
+        @Bind(source = Bind.Source.STATIC)
+        String story;
+
+        @Block(type = Block.BlockType.NAV,
+               props = "{\"links\":[{\"label\":\"Storefront\",\"href\":\"/storefront\"}]}")
+        @Bind(source = Bind.Source.STATIC)
+        String links;
     }
 }

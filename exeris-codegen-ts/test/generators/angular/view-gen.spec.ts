@@ -41,7 +41,7 @@ function productLanding(): ViewMetadata {
       {
         slot: 'header',
         components: [
-          { type: 'HERO', binding: { source: 'STATIC' }, props: 'Welcome' },
+          { type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Welcome"}' },
         ],
       },
       {
@@ -211,7 +211,7 @@ describe('generateView — STATIC / NONE with data attributes (wrong-attribute d
     }), DEFAULT_CONFIG).content;
 
   it('STATIC + expression: names the ignored attribute, points at @Block(props), blames no gap', () => {
-    const content = render({ type: 'HERO', binding: { source: 'STATIC', expression: 'greeting of user' }, props: 'Welcome' });
+    const content = render({ type: 'HERO', binding: { source: 'STATIC', expression: 'greeting of user' }, props: '{"title":"Welcome"}' });
     expect(content).toContain('<!-- @View: wrong attribute — @Bind(source = STATIC) draws from nothing, so expression="greeting of user" is ignored; authored content belongs in @Block(props) -->');
     expect(content).not.toContain('TODO(@View G1)');
     // The authored props still render — the wrong attribute does not blank the node.
@@ -238,7 +238,7 @@ describe('generateView — STATIC / NONE with data attributes (wrong-attribute d
   });
 
   it('a plain STATIC binding emits no diagnosis at all', () => {
-    const content = render({ type: 'HERO', binding: { source: 'STATIC' }, props: 'Welcome' });
+    const content = render({ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Welcome"}' });
     expect(content).not.toContain('<!--');
   });
 });
@@ -274,7 +274,7 @@ describe('generateView — no ENTITY bindings omits inject import', () => {
   it('does not import inject when no ENTITY ref exists', () => {
     const view = ViewMetadataSchema.parse({
       name: 'StaticOnly',
-      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' } }] }],
+      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
     });
     const f = generateView(view, DEFAULT_CONFIG);
     expect(f.content).toContain("import { Component, ChangeDetectionStrategy } from '@angular/core';");
@@ -436,7 +436,7 @@ describe('generateView — CUSTOM blocks import their component from customBlock
   });
 
   it('a view with no CUSTOM block imports CommonModule only, whatever customBlocks maps', () => {
-    const f = generateView(view([{ type: 'HERO', props: 'Hi' }]), config);
+    const f = generateView(view([{ type: 'HERO', props: '{"title":"Hi"}' }]), config);
     expect(f.content).toContain('  imports: [CommonModule],');
     expect(f.content).not.toContain('StarRatingComponent');
   });
@@ -614,7 +614,7 @@ describe('generateView — CUSTOM block props are a field bound as [props]', () 
 
   it('a block with children binds its props on the opening tag', () => {
     const f = generateView(view([
-      { type: 'CUSTOM', customType: 'StatTile', props: '{"label":"Users"}', children: [{ type: 'CARD', props: 'Inside' }] },
+      { type: 'CUSTOM', customType: 'StatTile', props: '{"label":"Users"}', children: [{ type: 'CARD', props: '{"title":"Inside"}' }] },
     ]), config);
     expect(f.content).toContain('<stat-tile [props]="blockProps1">');
     expect(f.content).toContain('</stat-tile>');
@@ -628,10 +628,11 @@ describe('generateView — CUSTOM block props are a field bound as [props]', () 
     );
   });
 
-  it('only CUSTOM blocks bind props — other blocks keep the authored text', () => {
-    const f = generateView(view([{ type: 'CARD', binding: { source: 'STATIC' }, props: '{"label":"Users"}' }]), config);
+  it('only CUSTOM blocks bind props — the built-in blocks write theirs into the template', () => {
+    const f = generateView(view([{ type: 'CARD', binding: { source: 'STATIC' }, props: '{"title":"Users"}' }]), config);
     expect(f.content).not.toContain('[props]');
     expect(f.content).not.toContain('blockProps');
+    expect(f.content).toContain('>Users</h3>');
   });
 });
 
@@ -641,15 +642,15 @@ describe('generateView — a LIST renders its items as <li>', () => {
       name: 'Links',
       regions: [{ slot: 'main', components: [
         { type: 'LIST', children: [
-          { type: 'CARD', props: 'First' },
-          { type: 'CARD', props: 'Second' },
+          { type: 'CARD', props: '{"title":"First"}' },
+          { type: 'CARD', props: '{"title":"Second"}' },
         ] },
       ] }],
     }), DEFAULT_CONFIG);
     const ul = f.content.slice(f.content.indexOf('data-block="LIST"'), f.content.indexOf('</ul>'));
     expect(ul.match(/<li>/g)).toHaveLength(2);
     expect(ul.match(/<\/li>/g)).toHaveLength(2);
-    expect(ul).toMatch(/<li>\s*<article class="exeris-card p-4" data-block="CARD">\s*First\s*<\/article>\s*<\/li>/);
+    expect(ul).toMatch(/<li>\s*<article class="exeris-card p-4" data-block="CARD">\s*<h3 class="exeris-card-title text-lg font-semibold">First<\/h3>\s*<\/article>\s*<\/li>/);
   });
 
   it('a LIST bound to an entity emits one <li> per row inside the @for', () => {
@@ -712,7 +713,7 @@ describe('generateView — a LIST renders its items as <li>', () => {
   it('a GRID keeps its children unwrapped', () => {
     const f = generateView(ViewMetadataSchema.parse({
       name: 'Tiles',
-      regions: [{ slot: 'main', components: [{ type: 'GRID', children: [{ type: 'CARD', props: 'One' }] }] }],
+      regions: [{ slot: 'main', components: [{ type: 'GRID', children: [{ type: 'CARD', props: '{"title":"One"}' }] }] }],
     }), DEFAULT_CONFIG);
     expect(f.content).not.toContain('<li>');
   });

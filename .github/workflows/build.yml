@@ -272,8 +272,9 @@ jobs:
 
       # The package release.yml publishes to npmjs on a tag: `prepack` rebuilds dist/ from clean,
       # and the listing is exactly the files a consumer receives. The tarball holds the compiled
-      # CLI, its manifest, README and LICENSE, and nothing else; anything outside that set, or a
-      # missing entry point, fails here rather than on the release tag.
+      # CLI, the block props schema, its manifest, README and LICENSE, and nothing else; anything
+      # outside that set, or a missing entry point or schema, fails here rather than on the release
+      # tag.
       - name: npm pack --dry-run (exeris-codegen-ts)
         working-directory: exeris-codegen-ts
         run: |
@@ -282,9 +283,10 @@ jobs:
           node -e '
             const [pack] = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const paths = pack.files.map(f => f.path).sort();
-            const allowed = /^(dist\/.+\.js|package\.json|README\.md|LICENSE)$/;
+            const allowed = /^(dist\/.+\.js|schemas\/block-props\.schema\.json|package\.json|README\.md|LICENSE)$/;
             const stray = paths.filter(p => !allowed.test(p));
-            const missing = ["package.json", "README.md", "LICENSE", "dist/index.js"].filter(p => !paths.includes(p));
+            const required = ["package.json", "README.md", "LICENSE", "dist/index.js", "schemas/block-props.schema.json"];
+            const missing = required.filter(p => !paths.includes(p));
             console.log(paths.join("\n"));
             console.log(`${pack.id}: ${paths.length} files, ${pack.size} bytes packed`);
             if (stray.length || missing.length) {
@@ -380,6 +382,21 @@ jobs:
           grep -q '>About</h1>' "$out/about-us/index.html"
           grep -q '>Footer</h1>' "$out/footer/index.html"
           grep -q 'url=/about-us' "$out/index.html"
+          # The five typed blocks, rendered into the prerendered HTML.
+          grep -q 'data-block="HERO"' "$out/home/index.html"
+          grep -q '>A front with no backend</h2>' "$out/home/index.html"
+          grep -q 'Pages {{ authored }} at build time' "$out/home/index.html"
+          grep -q 'data-block="CARD"' "$out/home/index.html"
+          grep -q '<figure[^>]*data-block="IMAGE"' "$out/home/index.html"
+          grep -q '<img[^>]* src="/assets/diagram.svg"' "$out/home/index.html"
+          grep -q '<figcaption>From metadata to HTML</figcaption>' "$out/home/index.html"
+          grep -q 'data-block="RICH_TEXT"' "$out/about-us/index.html"
+          grep -q '<h2>About this site</h2>' "$out/about-us/index.html"
+          grep -q '<strong>metadata</strong>' "$out/about-us/index.html"
+          grep -q '<a href="https://example.com/docs">the docs</a>' "$out/about-us/index.html"
+          grep -q 'data-block="NAV"' "$out/footer/index.html"
+          grep -q 'href="/home"' "$out/footer/index.html"
+          grep -q 'href="https://example.com/docs"' "$out/footer/index.html"
           test -f "$out/index.csr.html"
           test ! -e "$out/posts"
           # sitemap.xml lists the three prerendered PAGE views (the not-found view among them) under
@@ -447,6 +464,14 @@ jobs:
           grep -q 'Page not found</h2>' "$out/404.html"
           grep -q '>About</h1>' "$out/about/index.html"
           grep -q 'url=/about' "$out/index.html"
+          # The typed props the processor carried through, in the prerendered page.
+          grep -q '>About the site</h2>' "$out/about/index.html"
+          grep -q 'data-block="CARD"' "$out/about/index.html"
+          grep -q '<img[^>]* src="/assets/team.png"' "$out/about/index.html"
+          grep -q '<h2>Story</h2>' "$out/about/index.html"
+          grep -q '<strong>processor</strong>' "$out/about/index.html"
+          grep -q 'data-block="NAV"' "$out/about/index.html"
+          grep -q 'href="/storefront"' "$out/about/index.html"
           test -f "$out/index.csr.html"
           test ! -e "$out/storefront/index.html"
           test "$(grep -c '<loc>' "$out/sitemap.xml")" = 1
