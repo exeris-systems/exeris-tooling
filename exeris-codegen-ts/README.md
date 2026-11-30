@@ -25,7 +25,9 @@ npm install --save-dev @exeris/codegen-ts@<tooling-version>
 npx exeris-gen --help
 ```
 
-The package is the `exeris-gen` command line only; it exports no library API.
+The package is the `exeris-gen` command line; it exports no library API. Its one export besides
+`package.json` is `@exeris/codegen-ts/schemas/block-props.schema.json`, the schema of the built-in
+blocks' `@Block(props)` (see [Built-in blocks](#built-in-blocks-typed-props)).
 
 ## Quick Start
 
@@ -176,6 +178,29 @@ has no entry, or whose props are not valid JSON; the message names the view and 
 in it. It also fails when `customBlocks` maps one class name (`symbol`) from two different modules;
 that message names the view, the class and both modules. This option is file-only; it has no CLI
 flag.
+
+### Built-in blocks: typed props
+
+The `@Block(props)` of a HERO, CARD, IMAGE, RICH_TEXT or NAV block is a JSON object that must match
+its definition in `block-props.schema.json`, the file the package exports. The generator validates
+with the Zod schemas that file is derived from (`npm run generate:schema` rewrites it), so a tool that
+validates with the file gets the same answers:
+
+| Block | Props | Emitted |
+|---|---|---|
+| HERO | `title`, `eyebrow`, `lede`, `image`, `links` | `<section>` with an `<h2>`, the lede, the image and the links |
+| CARD | `title`, `eyebrow`, `body`, `href`, `image` | `<article>`; `href` links the title, or the body when there is no title |
+| IMAGE | `src`, `alt`, `width`, `height` (both or neither), `caption`, `loading` | `<figure><img></figure>`, and a `<figcaption>` when captioned |
+| RICH_TEXT | `markdown` | HTML rendered at generation time from paragraphs, headings `##` to `####`, emphasis, strong, inline code, links and flat lists; every other construct, raw HTML included, is text |
+| NAV | `label`, `links` | `<nav>` with a `<ul>` of links |
+
+A link is `{ "label": …, "href": …, "variant": "primary" | "secondary" | "link" }`. An `href` that
+starts with `/` is a `routerLink`; `http:`, `https:`, `mailto:`, `tel:` and `#` are an `href`; any
+other scheme fails generation. Text is escaped for HTML and for Angular template syntax. The emitted
+app takes no markdown dependency and no `innerHTML` binding. A key the definition does not list, props
+that are not a JSON object, or a missing required key fail generation with the view, the block's
+place in it and the key. A block with no props renders its wrapper and its children with no typed content and is not validated; props that are present are validated. GRID, CONTAINER,
+LIST, SLOT and FORM print their props as text.
 
 ### `viewHeading`: the heading of a `@View` page
 

@@ -90,7 +90,7 @@ class ViewSiteFixtureE2ETest {
         assertThat(about.path("kind").asString()).isEqualTo("PAGE");
         assertThat(about.path("route").asString()).isEqualTo("/about");
         JsonNode components = about.path("regions").get(0).path("components");
-        assertThat(types(components)).containsExactly("HERO", "CARD");
+        assertThat(types(components)).containsExactly("HERO", "CARD", "IMAGE", "RICH_TEXT", "NAV");
         components.forEach(c -> assertThat(c.path("binding").path("source").asString()).isEqualTo("STATIC"));
     }
 

@@ -151,7 +151,7 @@ describe('buildGeneratedFiles — presentation IR (@View) flows to src/app/pages
     kind: 'PAGE',
     route: '/dashboard',
     title: 'Dashboard',
-    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Hi' }] }],
+    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
   });
 
   const files = buildGeneratedFiles([domain({ entityName: 'Order' })], [], DEFAULT_CONFIG, [view]);

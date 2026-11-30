@@ -213,7 +213,7 @@ describe('regenerating @View pages', () => {
       name,
       title,
       route: name.toLowerCase(),
-      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: title }] }],
+      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: JSON.stringify({ title }) }] }],
     });
   }
 
@@ -415,7 +415,7 @@ describe('seed files no longer produced', () => {
     const page = ViewMetadataSchema.parse({
       name: 'About',
       route: 'about',
-      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Hi' }] }],
+      regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
     });
     const scaffolded = buildGeneratedFiles([], [], DEFAULT_CONFIG, [page]);
     writeGeneratedFiles(out, scaffolded, { ...keep, seedPaths: SEED_PATHS });

@@ -73,7 +73,7 @@ const VIEW = ViewMetadataSchema.parse({
   kind: 'PAGE',
   route: '/dashboard',
   title: 'Dashboard',
-  regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Hi' }] }],
+  regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
 });
 
 const PEER = {

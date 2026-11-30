@@ -388,5 +388,11 @@
     "since": "0.12",
     "adr": "ADR-111",
     "justification": "The emitted app had no ** route, so an unknown address matched nothing, and a static build wrote no 404.html. The PAGE view routed at 404 is the not-found page, and with none the scaffold writes a default page; both are routed as ** after the app's own routes, and under render ssg 404 is prerendered and exeris-postbuild.mjs copies it to 404.html. A fresh app gains these files and the routes; an app that keeps its seeds keeps its routes as they were, and a kept package.json writes no 404.html until its build script runs the post-build step. A view named NotFound no longer imports a const that the module exporting notFoundRoutes also declares. docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md carries the step."
+  },
+  {
+    "signature": "@Block(props) of HERO, CARD, IMAGE, RICH_TEXT and NAV: free text -> a JSON object valid against its definition in schemas/block-props.schema.json (unknown keys, text and invalid props fail generation); pages/<view>.component.ts: HERO, CARD, IMAGE, RICH_TEXT and NAV write their props as HTML (<h2>, <img> in <figure>, <figcaption>, HTML rendered from markdown, <nav><ul> of links, <a routerLink|href>), + import and imports entry RouterLink on a page with a routed link; package exports: + ./schemas/block-props.schema.json",
+    "since": "0.12",
+    "adr": "ADR-111",
+    "justification": "The built-in blocks printed their props as text, so a site authored nearly every node as a CUSTOM block. The props of the five blocks are now typed and written into the template at generation time, so the prerendered HTML carries them; the schema is published with the package, derived from the Zod schemas the generator validates with, and the package adds no runtime dependency. An app whose HERO, CARD, IMAGE, RICH_TEXT or NAV block carries free text fails generation until the props are a JSON object; a block with no props renders its wrapper and its children with no typed content and is not validated, and GRID, CONTAINER, LIST, SLOT and FORM are unchanged. docs/migration/0.12.0/ts-08-built-in-blocks-take-typed-props.md carries the step."
   }
 ]

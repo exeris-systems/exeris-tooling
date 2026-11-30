@@ -21,7 +21,7 @@ function view(name: string, route?: string): ViewMetadata {
   return ViewMetadataSchema.parse({
     name,
     ...(route === undefined ? {} : { route }),
-    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Hi' }] }],
+    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
   });
 }
 

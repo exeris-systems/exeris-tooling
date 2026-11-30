@@ -474,13 +474,39 @@ const views = [
       {
         slot: 'main',
         components: [
-          { type: 'HERO', binding: { source: 'STATIC' }, props: 'A front with no backend' },
+          // The five built-in blocks with typed props: HERO, CARD, IMAGE here, RICH_TEXT on About and
+          // NAV in the Footer section.
+          {
+            type: 'HERO',
+            binding: { source: 'STATIC' },
+            props: JSON.stringify({
+              eyebrow: 'Static site',
+              title: 'A front with no backend',
+              lede: 'Pages {{ authored }} at build time',
+              links: [{ label: 'Read more', href: '/about-us', variant: 'primary' }],
+            }),
+          },
           {
             type: 'GRID',
             children: [
-              { type: 'CARD', binding: { source: 'STATIC' }, props: 'Authored content' },
-              { type: 'CARD', props: 'Rendered at build time' },
+              {
+                type: 'CARD',
+                binding: { source: 'STATIC' },
+                props: JSON.stringify({ title: 'Authored content', body: 'Typed props', href: '/about-us' }),
+              },
+              { type: 'CARD', props: JSON.stringify({ title: 'Rendered at build time' }) },
             ],
+          },
+          {
+            type: 'IMAGE',
+            props: JSON.stringify({
+              src: '/assets/diagram.svg',
+              alt: 'How a page is built',
+              width: 640,
+              height: 360,
+              caption: 'From metadata to HTML',
+              loading: 'lazy',
+            }),
           },
           // A CUSTOM block the generator cannot render itself: the page imports StatTileComponent
           // through customBlocks and binds the props JSON as its `props` input. One with props
@@ -491,8 +517,8 @@ const views = [
           {
             type: 'LIST',
             children: [
-              { type: 'CARD', props: 'First item' },
-              { type: 'CARD', props: 'Second item' },
+              { type: 'CARD', props: JSON.stringify({ title: 'First item' }) },
+              { type: 'CARD', props: JSON.stringify({ title: 'Second item' }) },
             ],
           },
         ],
@@ -502,7 +528,19 @@ const views = [
   ViewMetadataSchema.parse({
     name: 'About',
     route: 'about-us',
-    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'About this site' }] }],
+    regions: [
+      {
+        components: [
+          {
+            type: 'RICH_TEXT',
+            binding: { source: 'STATIC' },
+            props: JSON.stringify({
+              markdown: '## About this site\n\nBuilt from **metadata**, with `no` runtime parser.\n\n- typed props\n- [the docs](https://example.com/docs)',
+            }),
+          },
+        ],
+      },
+    ],
   }),
   // The not-found page: the PAGE view routed at 404. It is routed as `**` too, so an address the
   // app has no page for resolves to it, and a static build writes it as 404.html.
@@ -510,12 +548,28 @@ const views = [
     name: 'NotFound',
     route: '404',
     title: 'Not found',
-    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'No such page' }] }],
+    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: JSON.stringify({ markdown: 'No such page' }) }] }],
   }),
   ViewMetadataSchema.parse({
     name: 'Footer',
     kind: 'SECTION',
-    regions: [{ components: [{ type: 'NAV', binding: { source: 'NONE' }, props: 'Links' }] }],
+    regions: [
+      {
+        components: [
+          {
+            type: 'NAV',
+            binding: { source: 'NONE' },
+            props: JSON.stringify({
+              label: 'Footer',
+              links: [
+                { label: 'Home', href: '/home' },
+                { label: 'Docs', href: 'https://example.com/docs' },
+              ],
+            }),
+          },
+        ],
+      },
+    ],
   }),
 ];
 
@@ -552,7 +606,7 @@ if (ssg) {
   views.push(ViewMetadataSchema.parse({
     name: 'Post',
     route: 'posts/:slug',
-    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'A post' }] }],
+    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: JSON.stringify({ markdown: 'A post' }) }] }],
   }));
 }
 
@@ -572,7 +626,7 @@ if (grow) {
   const before = new Map(seeds.map((p) => [p, readFileSync(join(out, p), 'utf-8')]));
   const added = ViewMetadataSchema.parse({
     name: 'Pricing',
-    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'Pricing' }] }],
+    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: JSON.stringify({ markdown: 'Pricing' }) }] }],
   });
   const second = viewOnlyFiles([...views, added]);
   writeGeneratedFiles(out, second, options);

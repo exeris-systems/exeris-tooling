@@ -14,26 +14,30 @@
  * random / hash-iteration leakage. Same ViewMetadata → byte-identical output.
  *
  * BlockType → element mapping (RFC §3):
- *   HERO       → <section class="exeris-hero …">
- *   CARD       → <article class="exeris-card p-4"> (the kit's component class)
+ *   HERO       → <section class="exeris-hero …"> (typed props: title, eyebrow, lede, image, links)
+ *   CARD       → <article class="exeris-card p-4"> (the kit's component class; typed props)
  *   GRID       → <div class="exeris-grid …">
  *   LIST       → <ul class="exeris-list …">, each child in an <li> (one <li> per row when the
  *                LIST iterates an entity collection)
  *   CONTAINER  → <div class="exeris-container …">
- *   RICH_TEXT  → <div class="exeris-rich-text …">
- *   NAV        → <nav class="exeris-nav …">
- *   IMAGE      → <figure class="exeris-image …">
+ *   RICH_TEXT  → <div class="exeris-rich-text …"> holding HTML rendered from the props' markdown
+ *   NAV        → <nav class="exeris-nav …"> holding a <ul> of the props' links
+ *   IMAGE      → <figure class="exeris-image"> holding an <img>, and a <figcaption> when captioned
  *   SLOT       → <ng-content> (a named host slot)
  *   CUSTOM     → the named customType selector element; the component behind it is imported
  *                through the `customBlocks` config entry for that customType, and its
  *                `props` JSON is a class field bound as `[props]`
  *   FORM       → a placeholder block (leaf-field form emission is slice 2, RFC §5)
+ * The props of HERO, CARD, IMAGE, RICH_TEXT and NAV are a JSON object checked against their definition
+ * in schemas/block-props.schema.json (view-blocks.ts); those of GRID, CONTAINER, LIST and FORM print
+ * as text.
  * CARD is the only block the kit has a component class for. The other `exeris-<block>`
  * names are marker classes the kit does not define: they style nothing, and the
  * utilities beside them carry the look.
  *
  * Bindings HONOURED in slice 1 (RFC §3):
- *   STATIC / NONE → authored / literal structure (props text when present)
+ *   STATIC / NONE → authored / literal structure (props text when present, on the blocks whose
+ *                   props are not typed)
  *   ENTITY        → inject(<Ref>Service) + a signal read referencing the
  *                   generated service by `ref`
  *   ACTION        → a click handler stub calling the named action
@@ -67,6 +71,7 @@ import { primaryKeyField } from '../../core/primary-key.js';
 import type { GeneratorConfig } from '../../config.js';
 import type { OutputFile } from '../../orchestrator.js';
 import { fileHeaderLines } from '../file-header.js';
+import { BlockPropsError, isTypedBlock, renderTypedBlock, type TypedContent } from './view-blocks.js';
 
 /** The effective block type — the declared one, or the SDK's CONTAINER default. */
 function effectiveType(node: ComponentNodeMetadata): BlockType {
@@ -145,6 +150,8 @@ interface RenderContext {
   /** customType → its config entry, for every CUSTOM block the view renders. */
   readonly usedBlocks: Map<string, CustomBlockEntry>;
   readonly blockProps: BlockPropsField[];
+  /** Set when a typed block emitted a `routerLink`, so the component imports `RouterLink`. */
+  readonly typed: { routerLink: boolean };
 }
 
 /** Indentation helper — two spaces per level, deterministic. */
@@ -434,8 +441,10 @@ function renderNode(
   const isList = type === 'LIST';
   const dataBlock = ` data-block="${type}"`;
 
-  // Authored / literal content for STATIC / NONE: render props text if present.
-  const propsText = isStaticSource(source) && node.props ? node.props : null;
+  // HERO, CARD, IMAGE, RICH_TEXT and NAV take typed props, whatever the bind source; the other
+  // blocks print their props text when the source is STATIC / NONE.
+  const typedContent = isTypedBlock(type) ? typedBlockContent(type, node, ctx, where) : null;
+  const propsText = !typedContent && isStaticSource(source) && node.props ? node.props : null;
 
   // ENTITY: a signal read off the generated STORE.
   //
@@ -465,20 +474,25 @@ function renderNode(
   // ACTION: a click handler calling the named action method.
   const actionAttr = source === 'ACTION' && binding?.ref ? ` (click)="${actionMethodName(binding.ref)}()"` : '';
 
-  if (node.children.length === 0 && !entityRead && !propsText && !(iteration && isList)) {
+  const typedLines = typedContent?.lines ?? [];
+  const typedAttrs = typedContent?.attrs ?? '';
+  if (node.children.length === 0 && !entityRead && !propsText && typedLines.length === 0 && !(iteration && isList)) {
     if (type === 'FORM') {
       lines.push(`${pad}<${tag} class="${cls}"${dataBlock}${actionAttr}>`);
       lines.push(`${pad}  <!-- TODO(@View): FORM block — leaf-field form emission defers to the existing form vocabulary (slice 2, RFC §5) -->`);
       lines.push(`${pad}</${tag}>`);
     } else {
-      lines.push(`${pad}<${tag} class="${cls}"${dataBlock}${actionAttr}></${tag}>`);
+      lines.push(`${pad}<${tag} class="${cls}"${dataBlock}${typedAttrs}${actionAttr}></${tag}>`);
     }
     return lines;
   }
 
-  lines.push(`${pad}<${tag} class="${cls}"${dataBlock}${actionAttr}>`);
+  lines.push(`${pad}<${tag} class="${cls}"${dataBlock}${typedAttrs}${actionAttr}>`);
   if (type === 'FORM') {
     lines.push(`${pad}  <!-- TODO(@View): FORM block — leaf-field form emission defers to the existing form vocabulary (slice 2, RFC §5) -->`);
+  }
+  for (const typedLine of typedLines) {
+    lines.push(`${pad}  ${typedLine}`);
   }
   if (propsText) {
     lines.push(isList ? `${pad}  <li>${escapeText(propsText)}</li>` : `${pad}  ${escapeText(propsText)}`);
@@ -515,6 +529,26 @@ function renderNode(
   }
   lines.push(`${pad}</${tag}>`);
   return lines;
+}
+
+/**
+ * The content of a HERO, CARD, IMAGE, RICH_TEXT or NAV block, from its props. Throws a
+ * {@link ViewGenerationError} naming the view, the node and the key when the props do not hold.
+ */
+function typedBlockContent(
+  type: Parameters<typeof renderTypedBlock>[0],
+  node: ComponentNodeMetadata,
+  ctx: RenderContext,
+  where: string,
+): TypedContent {
+  try {
+    return renderTypedBlock(type, node.props, ctx.typed);
+  } catch (e) {
+    if (e instanceof BlockPropsError) {
+      throw new ViewGenerationError(`view '${ctx.viewName}': the ${type} block at ${where}: ${e.message}`);
+    }
+    throw e;
+  }
 }
 
 /**
@@ -621,6 +655,11 @@ function escapeText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** A template line as it can sit inside the emitted TypeScript template literal. */
+function inTemplateLiteral(line: string): string {
+  return line.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+
 /** Escape a value for an emitted single-quoted TypeScript string literal (route
  *  path / title in the .route.ts file) — NOT an HTML context, so no entity encoding. */
 function escapeTsStr(value: string): string {
@@ -651,6 +690,7 @@ export function generateView(
     customBlocks: config.customBlocks ?? {},
     usedBlocks: new Map(),
     blockProps: [],
+    typed: { routerLink: false },
   };
   const templateLines: string[] = [];
   view.regions.forEach((region, i) => {
@@ -673,6 +713,9 @@ export function generateView(
   }
   lines.push(`import { ${coreImports.join(', ')} } from '@angular/core';`);
   lines.push("import { CommonModule } from '@angular/common';");
+  if (ctx.typed.routerLink) {
+    lines.push("import { RouterLink } from '@angular/router';");
+  }
   // ENTITY bindings reference the generated signal STORES by ref (store-gen), not the RxJS services:
   // the template reads `entities()` / `selected()`, which only the store exposes.
   for (const ref of entityRefs) {
@@ -686,7 +729,8 @@ export function generateView(
   lines.push('@Component({');
   lines.push(`  selector: '${selector}',`);
   lines.push('  standalone: true,');
-  lines.push(`  imports: [${['CommonModule', ...blockImports.map((b) => b.symbol)].join(', ')}],`);
+  const componentImports = ['CommonModule', ...(ctx.typed.routerLink ? ['RouterLink'] : []), ...blockImports.map((b) => b.symbol)];
+  lines.push(`  imports: [${componentImports.join(', ')}],`);
   lines.push('  changeDetection: ChangeDetectionStrategy.OnPush,');
   lines.push('  template: `');
   lines.push(`    <main class="exeris-page" data-view="${escapeAttr(view.name)}">`);
@@ -694,9 +738,9 @@ export function generateView(
   const viewHeadings = config.viewHeadings ?? {};
   const heading = Object.hasOwn(viewHeadings, view.name) ? viewHeadings[view.name] : config.viewHeading;
   if (heading !== 'none') {
-    lines.push(`      <h1 class="text-2xl font-bold font-exeris mb-6">${escapeText(title)}</h1>`);
+    lines.push(inTemplateLiteral(`      <h1 class="text-2xl font-bold font-exeris mb-6">${escapeText(title)}</h1>`));
   }
-  lines.push(...templateLines);
+  lines.push(...templateLines.map(inTemplateLiteral));
   lines.push('    </main>');
   lines.push('  `,');
   lines.push('})');

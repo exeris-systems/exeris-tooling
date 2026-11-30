@@ -26,7 +26,7 @@ function view(overrides: Partial<ViewMetadata> & { name: string }): ViewMetadata
 const STATIC_HOME = view({
   name: 'Home',
   title: 'Home',
-  regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Welcome' }] }],
+  regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Welcome"}' }] }],
 });
 
 const TIER: EnumMetadataForGen = {

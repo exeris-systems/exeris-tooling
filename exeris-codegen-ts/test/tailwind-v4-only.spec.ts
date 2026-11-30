@@ -56,15 +56,15 @@ const views = [
     regions: [
       {
         components: [
-          { type: 'HERO', binding: { source: 'STATIC' }, props: 'Welcome' },
-          { type: 'GRID', children: [{ type: 'CARD', binding: { source: 'STATIC' }, props: 'Authored' }] },
+          { type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Welcome"}' },
+          { type: 'GRID', children: [{ type: 'CARD', binding: { source: 'STATIC' }, props: '{"title":"Authored"}' }] },
         ],
       },
     ],
   }),
   ViewMetadataSchema.parse({
     name: 'About',
-    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'About' }] }],
+    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: '{"markdown":"About"}' }] }],
   }),
 ];
 

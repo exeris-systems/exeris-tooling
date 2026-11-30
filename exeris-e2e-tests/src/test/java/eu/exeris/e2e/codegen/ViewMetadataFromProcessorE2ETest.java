@@ -92,6 +92,9 @@ class ViewMetadataFromProcessorE2ETest {
         JsonNode aside = view.path("regions").get(0).path("components");
         assertThat(aside).hasSize(1);
         assertThat(aside.get(0).path("type").asString()).isEqualTo("NAV");
+        assertThat(aside.get(0).path("props").asString())
+                .as("typed props reach the metadata as the JSON object string the author wrote")
+                .isEqualTo("{\"label\":\"Desk\",\"links\":[{\"label\":\"Tickets\",\"href\":\"/tickets\"}]}");
         assertThat(aside.get(0).path("binding").path("source").asString()).isEqualTo("STATIC");
 
         JsonNode main = view.path("regions").get(1).path("components");
@@ -190,7 +193,8 @@ class ViewMetadataFromProcessorE2ETest {
                             MainRegion main;
 
                             static final class AsideRegion {
-                                @Block(type = Block.BlockType.NAV)
+                                @Block(type = Block.BlockType.NAV,
+                                       props = "{\\"label\\":\\"Desk\\",\\"links\\":[{\\"label\\":\\"Tickets\\",\\"href\\":\\"/tickets\\"}]}")
                                 @Bind(source = Bind.Source.STATIC)
                                 String menu;
                             }

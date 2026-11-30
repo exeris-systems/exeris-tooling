@@ -123,7 +123,7 @@ describe('scaffold-off tree resolves', () => {
   const unbound: ViewMetadata = ViewMetadataSchema.parse({
     name: 'Landing',
     route: '/',
-    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: 'Hi' }] }],
+    regions: [{ slot: 'main', components: [{ type: 'HERO', binding: { source: 'STATIC' }, props: '{"title":"Hi"}' }] }],
   });
   const bound: ViewMetadata = ViewMetadataSchema.parse({
     name: 'OrderBoard',
