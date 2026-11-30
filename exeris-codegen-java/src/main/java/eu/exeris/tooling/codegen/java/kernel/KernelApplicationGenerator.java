@@ -1039,16 +1039,26 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             // KernelBootstrap.boot(...) callback, where the binding is live, so a wiring fault is a
             // boot failure instead of a 5xx on the first request with a body.
             CodeBlock allocator = CodeBlock.of("$T.MEMORY_ALLOCATOR.get()", KERNEL_PROVIDERS);
-            read(readers, Scope.MEMORY_ALLOCATOR, factoryReference(entityLower + "Handler"));
+            // An entity with restApi = false has no handler (ADR-112), so the reads and the
+            // component below that belong to the handler are skipped for it; the repository's own
+            // tenant read stays.
+            boolean hasHandler = domain.restApi();
+            if (hasHandler) {
+                read(readers, Scope.MEMORY_ALLOCATOR, factoryReference(entityLower + "Handler"));
+            }
             // Request scopes are read by the handler and repository emitters, under these same
             // predicates: parseBody is emitted into every handler (KernelHandlerGenerator), and
             // the tenant guard and acting-tenant stamp under isTenantPartitioned (the handler and
             // repository generators both branch on it).
-            read(readers, Scope.HTTP_REQUEST_BODY_DECODER_REGISTRY,
-                    CodeBlock.of("{@link $T}{@code .parseBody}", handlerType));
+            if (hasHandler) {
+                read(readers, Scope.HTTP_REQUEST_BODY_DECODER_REGISTRY,
+                        CodeBlock.of("{@link $T}{@code .parseBody}", handlerType));
+            }
             if (DataScopeSupport.isTenantPartitioned(domain)) {
-                read(readers, Scope.STORAGE_CONTEXT,
-                        CodeBlock.of(TENANT_GUARD_READER, handlerType));
+                if (hasHandler) {
+                    read(readers, Scope.STORAGE_CONTEXT,
+                            CodeBlock.of(TENANT_GUARD_READER, handlerType));
+                }
                 read(readers, Scope.STORAGE_CONTEXT,
                         CodeBlock.of("{@link $T}{@code .$L()}", repoType,
                                 KernelRepositoryGenerator.ACTING_TENANT_METHOD));
@@ -1059,12 +1069,14 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             }
             // The blob store is captured here for the allocator's reason: a deployment that binds
             // none fails the boot, not the first upload (ADR-108).
-            if (BlobFields.any(domain)) {
+            if (hasHandler && BlobFields.any(domain)) {
                 read(readers, Scope.BLOB_STORE, factoryReference(entityLower + "Handler"));
                 handlerArgs.add(", $T.BLOB_STORE.get()", KERNEL_PROVIDERS);
             }
-            addComponent(type, handlerType, entityLower + "Handler",
-                    CodeBlock.of("new $T($L)", handlerType, handlerArgs.build()));
+            if (hasHandler) {
+                addComponent(type, handlerType, entityLower + "Handler",
+                        CodeBlock.of("new $T($L)", handlerType, handlerArgs.build()));
+            }
 
             // ADR-043 Slice 1 / ADR-044 Slice 2: the SSE stream handlers go through the same
             // seam so that a consumer overriding one does not have to know which handlers take
@@ -1074,7 +1086,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             // nothing else, so KernelProviders.eventEngine() read there would throw after the
             // response head was already on the wire. The keep-alive fallback subscribes to
             // nothing and stays no-arg.
-            if (domain.realTimeApi()) {
+            if (hasHandler && domain.realTimeApi()) {
                 ClassName streamHandlerType = ClassName.get(pkgs.handler(), entity + "StreamHandler");
                 if (KernelStreamHandlerGenerator.hasProducer(domain)) {
                     read(readers, Scope.EVENT_ENGINE, factoryReference(entityLower + "StreamHandler"));
@@ -1106,7 +1118,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             // when the action triggers events. Each is captured here for the reason the EV1
             // producer's engine is.
             for (ActionMetadata action : domain.actions()) {
-                if (action.streaming()) {
+                if (hasHandler && action.streaming()) {
                     ClassName actionStreamHandlerType = ClassName.get(pkgs.handler(),
                             entity + NameCasing.pascal(action.name()) + "StreamHandler");
                     String component = lowerFirst(actionStreamHandlerType.simpleName());
@@ -1448,6 +1460,9 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
     private List<StreamRoute> streamRoutes(List<DomainMetadata> domains) {
         List<StreamRoute> routes = new ArrayList<>();
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             String entityLower = lowerFirst(domain.entityName());
             String basePath = domain.effectivePath();
             // ADR-044 Slice 2 (axis 3c): a @Action(streaming) action is served at the SAME path
@@ -1669,6 +1684,9 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         // are named by a route; the repository and the service stay reachable through the
         // components object, which is what a consumer's override reads.
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             String entity = domain.entityName();
             String entityLower = lowerFirst(entity);
             ClassName handlerType = ClassName.get(infraPackages(domain).handler(), entity + "Handler");
@@ -1725,6 +1743,9 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
 
         method.addStatement("$T.Builder routerBuilder = $T.builder()", HTTP_ROUTER, HTTP_ROUTER);
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             String entityLower = lowerFirst(domain.entityName());
             String basePath = domain.effectivePath();
             method.addStatement("routerBuilder.route($T.GET, $S, $LHandler::handleGetAll)",

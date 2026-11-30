@@ -763,3 +763,24 @@ describe('generateView — viewHeading', () => {
     expect(route.content).toBe(generateViewRoute(productLanding(), DEFAULT_CONFIG).content);
   });
 });
+
+describe('generateView — an ENTITY binding to an entity with restApi = false', () => {
+  const internal = DomainMetadataSchema.parse({
+    packageName: 'com.shop',
+    entityName: 'Product',
+    restApi: false,
+    fields: [{ name: 'id', type: 'java.util.UUID' }, { name: 'name', type: 'String' }],
+  });
+
+  it('fails generation naming the view, the block and the entity', () => {
+    expect(() => generateView(productLanding(), DEFAULT_CONFIG, [internal])).toThrow(ViewGenerationError);
+    expect(() => generateView(productLanding(), DEFAULT_CONFIG, [internal])).toThrow(
+      /^view 'ProductLanding': the CARD block at .* binds ENTITY 'Product', which declares @ExerisDomain\(restApi = false\) and has no generated store\. Remove the binding, or set restApi = true on Product\.$/,
+    );
+  });
+
+  it('emits the page when the entity serves HTTP', () => {
+    const served = DomainMetadataSchema.parse({ ...internal, restApi: true });
+    expect(generateView(productLanding(), DEFAULT_CONFIG, [served]).content).toContain('ProductStore');
+  });
+});

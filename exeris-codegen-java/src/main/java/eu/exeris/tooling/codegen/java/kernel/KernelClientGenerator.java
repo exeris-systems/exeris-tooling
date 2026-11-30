@@ -78,8 +78,22 @@ public class KernelClientGenerator implements KernelArtifactGenerator {
         // no state to initialise
     }
 
+    /**
+     * The client calls the entity's routes and exists only when the entity asks for it:
+     * {@code internalClient = true}. The {@code restApi} conjunct is redundant for processor
+     * output, which refuses the combination, and holds for hand-written metadata.
+     */
+    @Override
+    public boolean supports(DomainMetadata metadata) {
+        return metadata != null && metadata.restApi() && metadata.internalClient();
+    }
+
     @Override
     public GeneratedFile generate(DomainMetadata metadata) {
+        // The registry filters through supports(); the single-generator path does not.
+        if (!supports(metadata)) {
+            return null;
+        }
         String packageName = DomainPackages.sibling(metadata, DomainPackages.CLIENT);
         String entity = metadata.entityName();
         String className = entity + "Client";

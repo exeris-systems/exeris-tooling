@@ -161,6 +161,19 @@ describe('orchestrator — the helper is emitted when an entity is', () => {
   });
 });
 
+describe('an entity with restApi = false', () => {
+  const internal = { ...ORDER, restApi: false, sagaMetadata: undefined };
+
+  it('has no page, store or saga to import the helper, so none is emitted', () => {
+    expect(needsHttpErrorHelper([internal], DEFAULT_CONFIG)).toBe(false);
+  });
+
+  it('still needs it when its saga machine is emitted', () => {
+    const withSaga = { ...internal, sagaMetadata: { name: 'Fulfilment', steps: [{ name: 'reserve', order: 1 }] } };
+    expect(needsHttpErrorHelper([withSaga as typeof ORDER], DEFAULT_CONFIG)).toBe(true);
+  });
+});
+
 describe('call sites — every emitted error display goes through httpErrorMessage', () => {
   it('detail: the load error and the delete error, with no alert()', () => {
     const c = generateDetail(ORDER, DEFAULT_CONFIG).content;

@@ -61,6 +61,18 @@ class RouteRequirementsTest {
     }
 
     @Test
+    @DisplayName("an entity with restApi = false has no route and contributes no requirement")
+    void entityWithoutRestApiContributesNothing() {
+        DomainMetadata internal = order().restApi(false).routeAccess(RouteAccess.AUTHENTICATED)
+                .permissions(List.of("order:read")).build();
+
+        assertThat(RouteRequirements.demandIdentity(List.of(internal))).isFalse();
+        assertThat(RouteRequirements.anyDeclared(List.of(internal))).isFalse();
+        assertThat(RouteRequirements.demandIdentity(List.of(internal, order().routeAccess(RouteAccess.AUTHENTICATED)
+                .build()))).isTrue();
+    }
+
+    @Test
     @DisplayName("an entity whose metadata carries no action list resolves on the entity alone")
     void absentActionListResolvesOnTheEntity() {
         assertThat(RouteRequirements.demandIdentity(List.of(order().actions(null).build()))).isFalse();

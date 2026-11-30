@@ -69,7 +69,7 @@ class ExerisDomainProcessorBranchTest {
                         path = "/all-attrs",
                         aggregate = "Order",
                         description = "Maximum-attribute fixture",
-                        restApi = false,
+                        restApi = true,
                         graphqlApi = true,
                         realTimeApi = true,
                         internalClient = true,
@@ -98,7 +98,7 @@ class ExerisDomainProcessorBranchTest {
                     .contains("\"path\" : \"/all-attrs\"")
                     .contains("\"aggregate\" : \"Order\"")
                     .contains("\"description\" : \"Maximum-attribute fixture\"")
-                    .contains("\"restApi\" : false")
+                    .contains("\"restApi\" : true")
                     .contains("\"graphqlApi\" : true")
                     .contains("\"realTimeApi\" : true")
                     .contains("\"internalClient\" : true")

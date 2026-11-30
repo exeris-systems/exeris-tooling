@@ -41,6 +41,7 @@ class KernelGeneratorStrategyTest {
         DomainMetadata metadata = DomainMetadata.builder("Product", "com.shop.domain")
                 .module("catalog")
                 .path("/products")
+                .internalClient(true)
                 .events(List.of(DomainEventMetadata.simple("ProductCreated")))
                 .graphMetadata(GraphMetadata.simple("Product"))
                 .sagaMetadata(SagaMetadata.simple("ProductSaga"))
@@ -68,6 +69,37 @@ class KernelGeneratorStrategyTest {
                         ArtifactType.OPENAPI_SPEC,
                         ArtifactType.CLIENT
                 );
+    }
+
+    @Test
+    @DisplayName("the default entity gets the HTTP surface and no client")
+    void defaultEntityHasNoClient() {
+        List<GeneratedFile> files = strategy.generate(DomainMetadata.builder("Product", "com.shop.domain")
+                .module("catalog").path("/products").build());
+
+        assertThat(files).extracting(GeneratedFile::artifactType)
+                .contains(ArtifactType.CONTROLLER, ArtifactType.OPENAPI_SPEC)
+                .doesNotContain(ArtifactType.CLIENT);
+    }
+
+    @Test
+    @DisplayName("an entity with restApi = false gets no handler, no OpenAPI document and no client")
+    void restApiFalseHasNoHttpSurface() {
+        List<GeneratedFile> files = strategy.generate(DomainMetadata.builder("Product", "com.shop.domain")
+                .module("catalog").path("/products").restApi(false).build());
+
+        assertThat(files).extracting(GeneratedFile::artifactType)
+                .contains(ArtifactType.SERVICE, ArtifactType.REPOSITORY)
+                .doesNotContain(ArtifactType.CONTROLLER, ArtifactType.OPENAPI_SPEC, ArtifactType.CLIENT);
+    }
+
+    @Test
+    @DisplayName("hand-written metadata with restApi = false and internalClient = true gets no client")
+    void clientNeedsRestApi() {
+        List<GeneratedFile> files = strategy.generate(DomainMetadata.builder("Product", "com.shop.domain")
+                .module("catalog").path("/products").restApi(false).internalClient(true).build());
+
+        assertThat(files).isNotEmpty().extracting(GeneratedFile::artifactType).doesNotContain(ArtifactType.CLIENT);
     }
 
     @Test

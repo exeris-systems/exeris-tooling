@@ -446,7 +446,7 @@ class GeneratorCatalogueConformanceE2ETest {
 
                 import java.util.UUID;
 
-                @ExerisDomain(module = "sales", path = "/customers")
+                @ExerisDomain(module = "sales", path = "/customers", internalClient = true)
                 public class Customer {
                     private UUID id;
                     public UUID getId() { return id; }

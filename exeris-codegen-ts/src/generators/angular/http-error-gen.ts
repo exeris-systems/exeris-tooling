@@ -18,18 +18,22 @@ import type { GeneratorConfig } from '../../config.js';
 import type { DomainMetadata } from '../../models/domain-model.js';
 import { outPath } from '../../core/paths.js';
 import { fileHeaderLines } from '../file-header.js';
+import { servesHttp } from './entity-views.js';
+import { sagaMachineName } from './saga-gen.js';
 
 /** Where the helper lands, relative to the Angular sourceRoot `src/app/`. */
 export const HTTP_ERROR_PATH = outPath('core', 'http-error.ts');
 
 /**
  * The helper is consumed only by the per-entity detail, list, form, store and saga emitters,
- * so an app with no entity, or with all of those emitters off, gets none.
+ * so an app with no entity, or with all of those emitters off, gets none. The first four write
+ * nothing for an entity with `restApi = false`, which keeps its saga machine only.
  */
 export function needsHttpErrorHelper(domains: DomainMetadata[], config: GeneratorConfig): boolean {
-  const consumerOn = config.generateDetails || config.generateLists || config.generateForms
-    || config.generateStores || config.generateSagas;
-  return consumerOn && domains.length > 0;
+  const pageConsumerOn = config.generateDetails || config.generateLists || config.generateForms
+    || config.generateStores;
+  return domains.some((d) => (pageConsumerOn && servesHttp(d))
+    || (config.generateSagas && sagaMachineName(d) !== null));
 }
 
 export function generateHttpErrorHelper(): { path: string; content: string } {

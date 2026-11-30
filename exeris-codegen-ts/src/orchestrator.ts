@@ -39,6 +39,7 @@ import { generateAuthInterceptor } from './generators/angular/auth-interceptor-g
 import { generateViewMain, generateViewRoutesAggregate, generateViewServerRoutesAggregate } from './generators/angular/view-routes-gen.js';
 import { generateView, generateViewRoute, isPageView } from './generators/angular/view-gen.js';
 import { generateLayouts } from './generators/angular/layout-gen.js';
+import { servesHttp } from './generators/angular/entity-views.js';
 import { generateHttpErrorHelper, needsHttpErrorHelper } from './generators/angular/http-error-gen.js';
 import { generatePeerTypes } from './generators/api/peer-type-gen.js';
 import type { PeerContract } from './peers/peer-contract.js';
@@ -142,7 +143,10 @@ export function buildGeneratedFiles(
 
   for (const domain of domains) {
     appTree.push(...generateTypes(domain, config, typeScope));
-    if (config.generateServices) {
+    // An entity with restApi = false has no route for a service, store or stream client to call
+    // and no page to show; it keeps its types, schemas, event handler and saga machine (ADR-112).
+    const http = servesHttp(domain);
+    if (http && config.generateServices) {
       const service = generateService(domain, config, typeScope);
       if (service) appTree.push(service);
       // SSE clients, one per stream route the kernel application serves: the live view at
@@ -168,7 +172,7 @@ export function buildGeneratedFiles(
       if (detail) appTree.push(detail);
     }
     // Signal store: reactive entity state (signal-first).
-    if (config.generateStores) {
+    if (http && config.generateStores) {
       appTree.push(generateStore(domain, config));
     }
 
@@ -192,9 +196,9 @@ export function buildGeneratedFiles(
     // with --no-zod would import a file that does not exist.
     if (config.generateTests) {
       if (config.generateZod) appTree.push(generateSchemaSpec(domain, config, enums));
-      if (config.generateServices) appTree.push(generateServiceSpec(domain, config));
-      if (config.generateStores && config.generateServices) appTree.push(generateStoreSpec(domain, config));
-      if (config.generateForms && config.generateServices) {
+      if (http && config.generateServices) appTree.push(generateServiceSpec(domain, config));
+      if (http && config.generateStores && config.generateServices) appTree.push(generateStoreSpec(domain, config));
+      if (http && config.generateForms && config.generateServices) {
         const formSpec = generateFormSpec(domain, config, enums, domains);
         if (formSpec) appTree.push(formSpec);
       }

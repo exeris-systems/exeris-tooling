@@ -128,6 +128,15 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
         // no state to initialise
     }
 
+    /**
+     * The handler serves the entity's routes, so an entity with {@code restApi = false} has none
+     * (ADR-112).
+     */
+    @Override
+    public boolean supports(DomainMetadata metadata) {
+        return metadata != null && metadata.restApi();
+    }
+
     /** The entity as a build of its own: only a reference to itself is a foreign key. */
     @Override
     public GeneratedFile generate(DomainMetadata metadata) {
@@ -136,7 +145,7 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
 
     @Override
     public List<GeneratedFile> generateMultiple(DomainMetadata metadata, List<DomainMetadata> build) {
-        return List.of(generate(metadata, build));
+        return supports(metadata) ? List.of(generate(metadata, build)) : List.of();
     }
 
     /**
@@ -149,6 +158,10 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
      * @return the handler
      */
     GeneratedFile generate(DomainMetadata metadata, List<DomainMetadata> build) {
+        // The registry filters through supports(); the single-generator path does not.
+        if (!supports(metadata)) {
+            return null;
+        }
         String basePackage = DomainPackages.basePackage(metadata);
         String packageName = basePackage + ".handler";
         String entity = metadata.entityName();

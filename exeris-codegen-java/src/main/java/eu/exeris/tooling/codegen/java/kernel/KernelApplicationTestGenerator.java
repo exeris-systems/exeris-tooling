@@ -77,11 +77,13 @@ public final class KernelApplicationTestGenerator {
     /**
      * Emits the route-policy test of the generated application.
      *
-     * @param domains     every entity of the build, in the order the build lists them
+     * @param allDomains  every entity of the build, in the order the build lists them
      * @param basePackage the package {@code Application} is emitted in
      * @return the emitted test; never {@code null}
      */
-    public GeneratedFile generate(List<DomainMetadata> domains, String basePackage) {
+    public GeneratedFile generate(List<DomainMetadata> allDomains, String basePackage) {
+        // An entity with restApi = false has no route, so it takes no case (ADR-112).
+        List<DomainMetadata> domains = allDomains.stream().filter(DomainMetadata::restApi).toList();
         ClassName applicationType = ClassName.get(basePackage, "Application");
         TypeSpec.Builder type = KernelScaffold.publicClass(CLASS_NAME)
                 .addJavadoc("Generated tests for the route policy {@link $T#routePolicy()} hands the kernel.\n",

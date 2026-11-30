@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.EnumMetadata;
+import eu.exeris.tooling.codegen.core.DomainMetadataDefaults;
 import eu.exeris.tooling.codegen.core.OutputWriter;
 import eu.exeris.tooling.codegen.core.capability.CapTierWall;
 import eu.exeris.tooling.codegen.core.capability.CapTierWallException;
@@ -416,6 +417,9 @@ public final class CodegenPipeline {
      * beside the entities and no {@code enumType}; the TypeScript emitter reads the same two inputs
      * by the same rule, so the Java and TypeScript emitters agree on which fields are enums.
      *
+     * <p>A domain with no {@code restApi} key reads as {@code restApi = true}, the annotation's
+     * default, whatever the record's primitive component would bind an absent key to.
+     *
      * <p>A field with no {@code inCreate} or {@code inUpdate} key is left out of that body, as
      * {@link eu.exeris.tooling.codegen.core.MetadataLoader} reads it: the wire form omits a {@code false}.
      *
@@ -446,6 +450,7 @@ public final class CodegenPipeline {
             for (Path jsonFile : jsonFiles) {
                 JsonNode tree = mapper.readTree(jsonFile.toFile());
                 resolveEnumTypes(tree, enums);
+                DomainMetadataDefaults.applyAbsentKeyDefaults(tree);
                 DomainMetadata metadata = mapper.treeToValue(tree, DomainMetadata.class);
                 if (metadata.entityName() != null && !metadata.entityName().isBlank()) {
                     result.add(metadata);
@@ -628,10 +633,14 @@ public final class CodegenPipeline {
         filesGenerated++;
 
         for (DomainMetadata domain : domains) {
-            writeFile(writer, handlerTestGenerator.generate(domain, basePackage, domains));
+            // The handler test follows the handler: an entity with restApi = false has neither (ADR-112).
+            if (domain.restApi()) {
+                writeFile(writer, handlerTestGenerator.generate(domain, basePackage, domains));
+                filesGenerated++;
+            }
             writeFile(writer, serviceTestGenerator.generate(domain));
             writeFile(writer, repositoryTestGenerator.generate(domain, basePackage, domains));
-            filesGenerated += 3;
+            filesGenerated += 2;
             // Saga tests exist only where a saga does — same guard as the saga emitter itself.
             GeneratedFile sagaTest = sagaTestGenerator.generate(domain, basePackage);
             if (sagaTest != null) {
@@ -705,6 +714,9 @@ public final class CodegenPipeline {
             filesGenerated++;
         }
         for (DomainMetadata domain : domains) {
+            if (!domain.restApi()) {
+                continue;
+            }
             writeFile(writer, crudIntegrationTestGenerator.generate(domain, basePackage, domains));
             filesGenerated++;
         }

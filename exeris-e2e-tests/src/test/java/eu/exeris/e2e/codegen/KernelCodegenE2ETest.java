@@ -34,6 +34,7 @@ class KernelCodegenE2ETest {
                 .path("/orders")
                 .module("sales")
                 .description("Sales order entity")
+                .internalClient(true)
                 .tenantScoped(true)
                 .audited(true)
                 .events(List.of(DomainEventMetadata.simple("OrderCreated")))

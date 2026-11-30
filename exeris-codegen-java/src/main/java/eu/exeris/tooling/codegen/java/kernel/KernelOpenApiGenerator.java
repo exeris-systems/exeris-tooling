@@ -36,6 +36,12 @@ public class KernelOpenApiGenerator implements KernelArtifactGenerator {
         this.openApiGenerator = new OpenApiGenerator();
     }
 
+    /** The document describes the entity's routes, so an entity with {@code restApi = false} has none. */
+    @Override
+    public boolean supports(DomainMetadata metadata) {
+        return metadata != null && metadata.restApi();
+    }
+
     /** The entity as a build of its own: only a reference to itself is a foreign key. */
     @Override
     public GeneratedFile generate(DomainMetadata metadata) {
@@ -44,10 +50,14 @@ public class KernelOpenApiGenerator implements KernelArtifactGenerator {
 
     @Override
     public List<GeneratedFile> generateMultiple(DomainMetadata metadata, List<DomainMetadata> build) {
-        return List.of(generate(metadata, build));
+        return supports(metadata) ? List.of(generate(metadata, build)) : List.of();
     }
 
     private GeneratedFile generate(DomainMetadata metadata, List<DomainMetadata> build) {
+        // The registry filters through supports(); the single-generator path does not.
+        if (!supports(metadata)) {
+            return null;
+        }
         String packageName = "openapi";
         String fileName = toKebabCase(metadata.entityName()) + "-api";
 

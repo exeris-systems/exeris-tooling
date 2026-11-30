@@ -10,7 +10,8 @@
  *
  * The one fact the emitted files cannot show is an API the consumer's own code calls: an
  * entity is served by the kernel application whether or not its TS service is emitted, so its app
- * keeps the HTTP wiring with every client emitter turned off.
+ * keeps the HTTP wiring with every client emitter turned off. An entity with `restApi = false` is
+ * not served, so it counts for nothing.
  *
  * Tailwind plugins are accounted for the same way: the typography plugin is installed when an
  * emitted template names one of its `prose` classes, not when some block type or flag is set, so
@@ -125,7 +126,7 @@ export function deriveScaffoldNeeds(
   files: ReadonlyArray<{ readonly content: string }>,
 ): ScaffoldNeeds {
   const packages = new Set<string>();
-  let backend = domains.length > 0;
+  let backend = domains.some((d) => d.restApi !== false);
   let typography = false;
   let materialSymbols = false;
   for (const file of files) {

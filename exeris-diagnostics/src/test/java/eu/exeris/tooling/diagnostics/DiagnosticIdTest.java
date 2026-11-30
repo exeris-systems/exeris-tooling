@@ -81,6 +81,7 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.BLOB_FIELD_NOT_BLOB_REF, "EXT-PROC-1032");
         m.put(DiagnosticId.ENTITY_PACKAGE_NOT_DOMAIN, "EXT-PROC-1033");
         m.put(DiagnosticId.ENTITY_ACCESSOR_MISSING, "EXT-PROC-1034");
+        m.put(DiagnosticId.REST_SURFACE_WITHOUT_REST_API, "EXT-PROC-1035");
         m.put(DiagnosticId.TENANT_SCOPED_DEPRECATED, "EXT-PROC-1101");
         m.put(DiagnosticId.VALIDATION_ATTRIBUTE_DEPRECATED, "EXT-PROC-1102");
         m.put(DiagnosticId.VALIDATE_ON_UNRECOGNISED, "EXT-PROC-1103");
@@ -88,6 +89,7 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.BIND_WITHOUT_SOURCE_IGNORED, "EXT-PROC-1106");
         m.put(DiagnosticId.FIELD_ON_STATIC_OR_TRANSIENT, "EXT-PROC-1108");
         m.put(DiagnosticId.SAGA_TRIGGER_CONSTANT_DEPRECATED, "EXT-PROC-1109");
+        m.put(DiagnosticId.ROUTE_DECLARATION_WITHOUT_REST_API, "EXT-PROC-1110");
         m.put(DiagnosticId.STRICT_INERT_ATTRIBUTE, "EXT-PROC-1201");
         m.put(DiagnosticId.STRICT_INERT_ANNOTATION, "EXT-PROC-1202");
         m.put(DiagnosticId.STRICT_UNREAD_ANNOTATION, "EXT-PROC-1203");

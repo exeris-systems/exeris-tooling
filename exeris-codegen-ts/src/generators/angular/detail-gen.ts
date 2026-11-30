@@ -25,7 +25,7 @@ import { fieldRenderContext, isEnumField, resolveFieldRenders, toTitleCase, type
 import { filterProperties } from './list-query.js';
 import { backReference, foreignKeyParam, simpleEntityName } from '../../core/relationships.js';
 import type { FieldMetadata, RelationshipMetadata } from '../../models/domain-model.js';
-import { entityExitRoute, entityViews } from './entity-views.js';
+import { entityExitRoute, entityViews, servesHttp } from './entity-views.js';
 import { fileHeaderLines } from '../file-header.js';
 import {
   LOADED_TABS_MEMBER,
@@ -826,8 +826,8 @@ interface RelatedFetch {
 /**
  * One entry per ONE_TO_MANY relationship, in declaration order.
  *
- * A panel lists the record's children when the target is a loaded domain with an `id`, its service
- * is generated, and it has one MANY_TO_ONE back to this entity — the one `mappedBy` names, else the
+ * A panel lists the record's children when the target is a loaded domain with an `id` that serves
+ * HTTP (a target with `restApi = false` has no entry), its service is generated, and it has one MANY_TO_ONE back to this entity — the one `mappedBy` names, else the
  * only one — whose `<base>Id` the target's list route filters on. It reads them through
  * `findAll({ size }, { <base>Id: id })`. The entry links to the target's list page when that is
  * emitted. A relationship with neither has no entry. A MANY_TO_MANY has none: the generated
@@ -842,7 +842,8 @@ function relatedRecords(domain: DomainMetadata, context: GeneratorContext): Rela
     if (rel.type !== 'ONE_TO_MANY') continue;
     const target = simpleEntityName(rel.targetEntity);
     const targetDomain = context.allDomains.find((d) => d.entityName === target);
-    if (!targetDomain) continue;
+    // A target with restApi = false has neither a list route nor a service to fetch through.
+    if (!targetDomain || !servesHttp(targetDomain)) continue;
     const views = entityViews(targetDomain);
     const listRoute = listsGenerated && views.list ? `/${DslMapper.routePlural(target)}` : undefined;
     const back = servicesGenerated ? childBackReference(rel, domain, targetDomain) : undefined;

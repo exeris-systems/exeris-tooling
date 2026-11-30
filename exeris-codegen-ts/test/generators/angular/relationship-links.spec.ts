@@ -244,3 +244,34 @@ describe('foreignKeyPickers', () => {
     expect(foreignKeyPickers(p, [p, noDetail], true).get('categoryId')?.target).toBe('Category');
   });
 });
+
+describe('a target with restApi = false', () => {
+  const internal = domain({
+    entityName: 'Category',
+    restApi: false,
+    fields: [{ name: 'id', type: 'java.util.UUID' }, { name: 'title', type: 'String' }],
+  });
+
+  it('has no picker and no link: the foreign key renders as plain text', () => {
+    const p = product([FK]);
+    expect(foreignKeyPickers(p, [p, internal], true).size).toBe(0);
+    expect(foreignKeyLinks(p, [p, internal]).size).toBe(0);
+    const { list, detail } = emit(p, [p, internal]);
+    expect(list).not.toContain(`[routerLink]="['${CATEGORY_ROUTE}'`);
+    expect(detail).not.toContain(`[routerLink]="['${CATEGORY_ROUTE}'`);
+    expect(list).toContain('{{ item.categoryId }}');
+  });
+
+  it('has no "Related records" entry for a ONE_TO_MANY into it', () => {
+    const owner = domain({
+      entityName: 'Owner',
+      fields: [{ name: 'id', type: 'java.util.UUID' }],
+      relationships: [{ name: 'categories', targetEntity: 'Category', type: 'ONE_TO_MANY', mappedBy: 'owner' }] as RelationshipMetadata[],
+    });
+    const served = domain({ ...internal, restApi: true });
+    expect(new DetailGenerator().generate(owner, createGeneratorContext({}, [owner, served]))!.content)
+      .toContain('Related records');
+    expect(new DetailGenerator().generate(owner, createGeneratorContext({}, [owner, internal]))!.content)
+      .not.toContain('Related records');
+  });
+});

@@ -13,7 +13,7 @@
 
 import type { DomainMetadata, RelationshipMetadata } from '../../models/domain-model.js';
 import { DslMapper } from '../../models/dsl-mapper.js';
-import { entityViews } from './entity-views.js';
+import { entityViews, servesHttp } from './entity-views.js';
 import { declaresPrimaryKey, primaryKeyField } from '../../core/primary-key.js';
 import { searchableProperties } from './list-query.js';
 
@@ -101,7 +101,8 @@ export interface ForeignKeyPicker {
  *
  * The target must be a loaded domain whose generated service lists its records, and whose fields
  * list the key an option's value is read from. Without generated services (`servicesGenerated`
- * false), or for a target outside the domain set or one listing no key, the field has no picker.
+ * false), or for a target outside the domain set, one listing no key, or one with `restApi = false`
+ * (it has no service), the field has no picker.
  */
 export function foreignKeyPickers(
   domain: DomainMetadata,
@@ -112,7 +113,7 @@ export function foreignKeyPickers(
   const pickers = new Map<string, ForeignKeyPicker>();
   for (const key of manyToOneForeignKeys(domain)) {
     const targetDomain = allDomains.find((d) => d.entityName === key.target);
-    if (!targetDomain || !declaresPrimaryKey(targetDomain)) continue;
+    if (!targetDomain || !servesHttp(targetDomain) || !declaresPrimaryKey(targetDomain)) continue;
     const displayField = key.relationship.displayField;
     const labelField = displayField && targetDomain.fields.some((f) => f.name === displayField) ? displayField : undefined;
     pickers.set(key.field, {
