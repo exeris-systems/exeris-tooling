@@ -698,6 +698,7 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
             method.addStatement("$T request", requestType)
                     .beginControlFlow("try")
                     .addStatement("request = parseBody(exchange, $T.class)", requestType);
+            KernelActionRequestDefaults.appendRequiredChecks(method, bodyParams);
             appendBodyDecodeCatches(method);
         }
 

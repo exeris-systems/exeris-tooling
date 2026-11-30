@@ -721,7 +721,7 @@ describe('buildGeneratedFiles — types resolved against the app\'s entities and
     const order = domain({ entityName: 'Order', fields: [
       { name: 'id', type: 'java.util.UUID' },
       { name: 'customer', type: 'com.shop.Customer' },
-    ], actions: [{ name: 'reassign', params: [{ name: 'to', type: 'com.shop.Customer' }] }] });
+    ], actions: [{ name: 'reassign', params: [{ name: 'to', type: 'com.shop.Customer', required: true }] }] });
     const customer = domain({ entityName: 'Customer', fields: [{ name: 'id', type: 'java.util.UUID' }] });
     const files = buildGeneratedFiles([order, customer], [], DEFAULT_CONFIG);
     expect(at(files, 'src/app/types/order.types.ts')).toContain("import type { Customer } from './customer.types';");

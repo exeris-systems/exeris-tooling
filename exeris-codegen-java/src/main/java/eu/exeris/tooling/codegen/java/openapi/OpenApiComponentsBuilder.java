@@ -6,6 +6,7 @@ import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ParamSource;
 import eu.exeris.sdk.sourcemodel.ast.RelationshipMetadata;
+import eu.exeris.tooling.codegen.java.support.ActionBodyParams;
 import eu.exeris.tooling.codegen.java.support.BlobFields;
 import eu.exeris.tooling.codegen.java.support.ColumnNaming;
 import eu.exeris.tooling.codegen.java.support.DataScopeSupport;
@@ -17,6 +18,7 @@ import eu.exeris.tooling.codegen.java.support.ServerOwnedFields;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.media.Schema;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -302,15 +304,15 @@ public final class OpenApiComponentsBuilder {
     /**
      * The body of one action, member for member as the emitted {@code <Action>Request} record
      * declares it: one property per BODY {@code @ActionParam}, in declaration order, with its type and
-     * format. No member is {@code required}: no emitted handler checks that a parameter is present,
-     * and {@code @ActionParam.required} and {@code .description} are registered as inert in the
-     * processor's strict audit.
+     * format and {@code description}. A member is {@code required} when its parameter is required
+     * and the handler can tell it is absent: a reference type with no declared default.
      */
     private static Schema<?> buildActionRequestSchema(ActionMetadata action) {
         Schema<Object> schema = new Schema<>();
         OpenApiSchemas.typed(schema, OBJECT);
         schema.setDescription("Request for the " + action.name() + " action");
         Map<String, Schema> properties = new LinkedHashMap<>();
+        List<String> required = new ArrayList<>();
         for (ActionParamMetadata param : action.params()) {
             if (param.effectiveBindingSource() == ParamSource.QUERY) {
                 continue;
@@ -321,9 +323,18 @@ public final class OpenApiComponentsBuilder {
             if (format != null) {
                 paramSchema.setFormat(format);
             }
+            if (param.description() != null && !param.description().isBlank()) {
+                paramSchema.setDescription(param.description());
+            }
             properties.put(param.name(), paramSchema);
+            if (ActionBodyParams.refusedWhenMissing(param)) {
+                required.add(param.name());
+            }
         }
         schema.setProperties(properties);
+        if (!required.isEmpty()) {
+            schema.setRequired(required);
+        }
         return schema;
     }
 

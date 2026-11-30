@@ -1,5 +1,7 @@
 package eu.exeris.tooling.codegen.java.openapi;
 
+import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
+import eu.exeris.sdk.sourcemodel.ast.ActionParamMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import io.swagger.v3.oas.models.Components;
@@ -178,6 +180,38 @@ class OpenApiComponentsBuilderTest {
                 .containsOnlyKeys("orderNumber", "code");
         assertThat(components.getSchemas().get("OrderUpdateDto").getProperties())
                 .containsOnlyKeys("orderNumber", "slug");
+    }
+
+    @Test
+    @DisplayName("an action request schema describes its members and requires those the handler refuses when missing")
+    void actionRequestSchemaCarriesDescriptionAndRequired() {
+        DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
+                .actions(List.of(ActionMetadata.builder("approve").params(List.of(
+                        ActionParamMetadata.builder("reason", "java.lang.String").required(true)
+                                .description("Why it is approved").build(),
+                        ActionParamMetadata.builder("note", "java.lang.String").required(false).build(),
+                        ActionParamMetadata.builder("terms", "java.lang.String").required(true)
+                                .defaultValue("net").build(),
+                        ActionParamMetadata.builder("copies", "int").required(true).build())).build()))
+                .build();
+
+        Schema<?> request = OpenApiComponentsBuilder.buildComponents(meta).getSchemas().get("OrderApproveRequest");
+
+        assertThat(request.getRequired()).containsExactly("reason");
+        assertThat(request.getProperties().get("reason").getDescription()).isEqualTo("Why it is approved");
+        assertThat(request.getProperties().get("note").getDescription()).isNull();
+    }
+
+    @Test
+    @DisplayName("an action request schema with no required member has no required list")
+    void actionRequestSchemaWithoutRequiredMembers() {
+        DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
+                .actions(List.of(ActionMetadata.builder("approve").params(List.of(
+                        ActionParamMetadata.builder("note", "java.lang.String").required(false).build())).build()))
+                .build();
+
+        assertThat(OpenApiComponentsBuilder.buildComponents(meta).getSchemas().get("OrderApproveRequest").getRequired())
+                .isNull();
     }
 
     @Test

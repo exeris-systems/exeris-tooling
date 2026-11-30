@@ -19,6 +19,7 @@ import eu.exeris.tooling.codegen.java.support.NameCasing;
 import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
+import eu.exeris.sdk.sourcemodel.ast.ParamSource;
 
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
@@ -462,8 +463,11 @@ public class KernelActionStreamHandlerGenerator implements KernelArtifactGenerat
         if (decodesBody(plan.action())) {
             method.addStatement("$T request", plan.requestType())
                     .beginControlFlow("try")
-                    .addStatement("request = parseBody(exchange, $T.class)", plan.requestType())
-                    .nextControlFlow(CATCH, ILLEGAL_ARGUMENT_EXCEPTION)
+                    .addStatement("request = parseBody(exchange, $T.class)", plan.requestType());
+            KernelActionRequestDefaults.appendRequiredChecks(method,
+                    plan.action().params().stream()
+                            .filter(p -> p.effectiveBindingSource() == ParamSource.BODY).toList());
+            method.nextControlFlow(CATCH, ILLEGAL_ARGUMENT_EXCEPTION)
                     .addStatement(REFUSE_STATEMENT, BAD_REQUEST, BAD_REQUEST_TITLE)
                     .addStatement(RETURN)
                     .nextControlFlow(CATCH, ILLEGAL_STATE_EXCEPTION)

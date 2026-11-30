@@ -130,6 +130,8 @@ export class ServiceGenerator implements CodeGenerator {
       params: (action.params ?? []).map((p) => ({
         name: p.name,
         tsType: mapScopedType(p.type, scope).tsType,
+        required: p.required,
+        description: p.description,
         bindingSource: (p.bindingSource ?? 'BODY') as 'BODY' | 'QUERY',
         queryKey: (p.queryKey && p.queryKey.trim().length > 0) ? p.queryKey : p.name,
       })),
@@ -170,7 +172,7 @@ export class ServiceGenerator implements CodeGenerator {
         methodName: string;
         kebabName: string;
         hasParams: boolean;
-        params: Array<{ name: string; tsType: string; bindingSource: 'BODY' | 'QUERY'; queryKey: string }>;
+        params: Array<{ name: string; tsType: string; required: boolean; description?: string; bindingSource: 'BODY' | 'QUERY'; queryKey: string }>;
       }>;
       enumTypes: string[];
       entityImports: string[];
@@ -364,9 +366,16 @@ export class ServiceGenerator implements CodeGenerator {
     // updated aggregate (the server responds with the persisted entity).
     for (const action of actions) {
       lines.push(``);
-      lines.push(`  /** ${action.description} */`);
+      const paramDocs = action.params
+        .filter((p) => p.description !== undefined && p.description.trim().length > 0)
+        .map((p) => `   * @param ${p.name} - ${docText(p.description as string)}`);
+      if (paramDocs.length > 0) {
+        lines.push(`  /**`, `   * ${action.description}`, `   *`, ...paramDocs, `   */`);
+      } else {
+        lines.push(`  /** ${action.description} */`);
+      }
       const paramsStr = action.hasParams
-        ? ', ' + action.params.map(p => `${p.name}: ${p.tsType}`).join(', ')
+        ? ', ' + action.params.map((p, i) => `${p.name}${actionParamMark(action.params, i)}: ${p.tsType}${actionParamUnion(action.params, i)}`).join(', ')
         : '';
       const queryParams = action.params.filter(p => p.bindingSource === 'QUERY');
       const bodyParams = action.params.filter(p => p.bindingSource !== 'QUERY');
@@ -452,4 +461,27 @@ function freeName(base: string, taken: ReadonlySet<string>): string {
   let n = 2;
   while (taken.has(`${base}${n}`)) n++;
   return `${base}${n}`;
+}
+
+/** A description as one JSDoc line: whitespace collapsed, and no comment terminator inside it. */
+function docText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().replace(/\*\//g, '* /');
+}
+
+/** Whether the parameter at `index` may carry `?`: it is optional and nothing after it is required. */
+function trailingOptional(params: ReadonlyArray<{ required: boolean }>, index: number): boolean {
+  return params.slice(index).every((p) => !p.required);
+}
+
+/** The `?` of an optional parameter that no required parameter follows, else nothing. */
+function actionParamMark(params: ReadonlyArray<{ required: boolean }>, index: number): string {
+  return trailingOptional(params, index) ? '?' : '';
+}
+
+/**
+ * An optional parameter a required one follows keeps its position, which a `?` cannot: TypeScript
+ * refuses a required parameter after an optional one, so the caller passes `undefined` instead.
+ */
+function actionParamUnion(params: ReadonlyArray<{ required: boolean }>, index: number): string {
+  return !params[index]!.required && !trailingOptional(params, index) ? ' | undefined' : '';
 }

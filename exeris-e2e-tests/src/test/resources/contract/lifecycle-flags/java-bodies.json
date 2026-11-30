@@ -1,1 +1,13 @@
-{ "Ticket": { "create": ["code", "title"], "update": ["slug", "title"] } }
+{
+  "Ticket": {
+    "create": ["code", "title"],
+    "update": ["slug", "title"],
+    "actions": {
+      "escalate": {
+        "properties": ["approver", "level", "note", "reason"],
+        "required": ["approver", "reason"],
+        "described": { "note": "Free text", "reason": "Why the ticket is escalated" }
+      }
+    }
+  }
+}

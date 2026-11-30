@@ -383,14 +383,62 @@ describe('ServiceGenerator custom actions emission', () => {
     expect(content).not.toContain('/** Execute');
   });
 
+  it('an optional parameter no required one follows is optional in the signature', () => {
+    const content = gen.generate(domain({
+      entityName: 'Order',
+      actions: [{
+        name: 'approve',
+        params: [
+          { name: 'reason', type: 'String', required: true },
+          { name: 'note', type: 'String', required: false },
+          { name: 'tag', type: 'String', required: false },
+        ],
+      }],
+    }), CTX)!.content;
+
+    expect(content).toContain('approve(id: string, reason: string, note?: string, tag?: string): Observable<Order>');
+  });
+
+  it('an optional parameter a required one follows accepts undefined and keeps its position', () => {
+    const content = gen.generate(domain({
+      entityName: 'Order',
+      actions: [{
+        name: 'approve',
+        params: [
+          { name: 'note', type: 'String', required: false },
+          { name: 'reason', type: 'String', required: true },
+        ],
+      }],
+    }), CTX)!.content;
+
+    expect(content).toContain('approve(id: string, note: string | undefined, reason: string): Observable<Order>');
+  });
+
+  it('documents a described parameter on the method', () => {
+    const content = gen.generate(domain({
+      entityName: 'Order',
+      actions: [{
+        name: 'approve',
+        description: 'Approve the order',
+        params: [
+          { name: 'reason', type: 'String', required: true, description: 'Why it is approved */ really' },
+          { name: 'note', type: 'String', required: false },
+        ],
+      }],
+    }), CTX)!.content;
+
+    expect(content).toContain('   * Approve the order\n   *\n   * @param reason - Why it is approved * / really\n   */');
+    expect(content).not.toContain('@param note');
+  });
+
   it('action with @QueryParam → HttpParams with effective query key, empty body {}', () => {
     const content = gen.generate(domain({
       entityName: 'Order',
       actions: [{
         name: 'search',
         params: [
-          { name: 'term', type: 'String', bindingSource: 'QUERY', queryKey: 'q' },
-          { name: 'limit', type: 'int', bindingSource: 'QUERY' },
+          { name: 'term', type: 'String', required: true, bindingSource: 'QUERY', queryKey: 'q' },
+          { name: 'limit', type: 'int', required: true, bindingSource: 'QUERY' },
         ],
       }],
     }), CTX)!.content;
@@ -408,8 +456,8 @@ describe('ServiceGenerator custom actions emission', () => {
       actions: [{
         name: 'reassign',
         params: [
-          { name: 'notify', type: 'boolean', bindingSource: 'QUERY', queryKey: 'notify' },
-          { name: 'assignee', type: 'String', bindingSource: 'BODY' },
+          { name: 'notify', type: 'boolean', required: true, bindingSource: 'QUERY', queryKey: 'notify' },
+          { name: 'assignee', type: 'String', required: true, bindingSource: 'BODY' },
         ],
       }],
     }), CTX)!.content;
@@ -426,9 +474,9 @@ describe('ServiceGenerator custom actions emission', () => {
       actions: [{
         name: 'lookup',
         params: [
-          { name: 'id', type: 'String', bindingSource: 'QUERY', queryKey: "it's" },
-          { name: 'params', type: 'String', bindingSource: 'QUERY' },
-          { name: 'httpParams', type: 'String', bindingSource: 'QUERY' },
+          { name: 'id', type: 'String', required: true, bindingSource: 'QUERY', queryKey: "it's" },
+          { name: 'params', type: 'String', required: true, bindingSource: 'QUERY' },
+          { name: 'httpParams', type: 'String', required: true, bindingSource: 'QUERY' },
         ],
       }],
     }), CTX)!.content;
@@ -714,13 +762,13 @@ describe('ServiceGenerator — action parameters typed by an entity or an undesc
   const order = domain({
     entityName: 'Order',
     fields: [
-      field({ name: 'id', type: 'java.util.UUID' }),
-      field({ name: 'customer', type: 'com.shop.Customer' }),
+      field({ name: 'id', type: 'java.util.UUID', required: true }),
+      field({ name: 'customer', type: 'com.shop.Customer', required: true }),
     ],
     actions: [
-      { name: 'reassign', params: [{ name: 'to', type: 'com.shop.Customer' }, { name: 'part', type: 'com.shop.Component' }] },
-      { name: 'merge', params: [{ name: 'other', type: 'com.shop.Order' }, { name: 'fee', type: 'com.shop.Money' }] },
-      { name: 'follow', streaming: true, params: [{ name: 'by', type: 'com.shop.Watcher' }] },
+      { name: 'reassign', params: [{ name: 'to', type: 'com.shop.Customer', required: true }, { name: 'part', type: 'com.shop.Component', required: true }] },
+      { name: 'merge', params: [{ name: 'other', type: 'com.shop.Order', required: true }, { name: 'fee', type: 'com.shop.Money', required: true }] },
+      { name: 'follow', streaming: true, params: [{ name: 'by', type: 'com.shop.Watcher', required: true }] },
     ],
   });
   const status = { name: 'Priority', qualifiedName: 'com.shop.Priority', packageName: 'com.shop', values: [] };
@@ -748,7 +796,7 @@ describe('ServiceGenerator — action parameters typed by an entity or an undesc
   it('with a complete enum list, imports a declared enum a parameter names, and no type named like one', () => {
     const content = gen.generate(domain({
       entityName: 'Order',
-      actions: [{ name: 'triage', params: [{ name: 'p', type: 'com.shop.Priority' }, { name: 'mode', type: 'com.shop.ShippingMode' }] }],
+      actions: [{ name: 'triage', params: [{ name: 'p', type: 'com.shop.Priority', required: true }, { name: 'mode', type: 'com.shop.ShippingMode', required: true }] }],
     }), ctx)!.content;
     expect(content).toContain("import type { Priority } from '../types/enums';");
     expect(content).toContain('triage(id: string, p: Priority, mode: unknown): Observable<Order> {');
