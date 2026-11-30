@@ -188,7 +188,6 @@ export const serverRoutes: ServerRoute[] = [
     expect(routes).toContain("import { RenderMode, ServerRoute } from '@angular/ssr';");
     expect(routes).toContain(`export const generatedServerRoutes: ServerRoute[] = [
   { path: 'about-us', renderMode: RenderMode.Prerender },
-  { path: 'footer', renderMode: RenderMode.Prerender },
   { path: 'home', renderMode: RenderMode.Prerender },
   { path: '404', renderMode: RenderMode.Prerender },
 ];
@@ -208,9 +207,10 @@ export const serverRoutes: ServerRoute[] = [
     expect(generatedOf(domains, [])).toContain('generatedServerRoutes: ServerRoute[] = [\n  { path: \'404\', renderMode: RenderMode.Prerender },\n];');
   });
 
-  it('names no redirect when the app has no destination to redirect to', () => {
+  it('names no redirect when the app has no destination to redirect to, and prerenders no SECTION view', () => {
     const footer = [view({ name: 'Footer', kind: 'SECTION', regions: authored('Links') })];
-    expect(generatedOf([], footer)).toContain("[\n  { path: 'footer', renderMode: RenderMode.Prerender },\n  { path: '404', renderMode: RenderMode.Prerender },\n];");
+    expect(generatedOf([], footer)).toContain("[\n  { path: '404', renderMode: RenderMode.Prerender },\n];");
+    expect(generatedOf([], footer)).not.toContain("'footer'");
     expect(seedOf([], footer)).not.toContain("path: ''");
   });
 
@@ -252,7 +252,6 @@ describe("render: 'ssg' — determinism and scope", () => {
     expect(serverRoutes).toContain("import { RenderMode, ServerRoute } from '@angular/ssr';");
     expect(serverRoutes).toContain(`export const viewServerRoutes: ServerRoute[] = [
   { path: 'about-us', renderMode: RenderMode.Prerender },
-  { path: 'footer', renderMode: RenderMode.Prerender },
   { path: 'home', renderMode: RenderMode.Prerender },
 ];
 `);

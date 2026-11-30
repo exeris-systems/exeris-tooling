@@ -355,7 +355,7 @@ jobs:
           npx ng build --configuration development
 
       # render: 'ssg' — the view-only shape with the static prerender setup and a parameterised
-      # page. The build must report 5 prerendered routes, write each param-less page as HTML holding
+      # page. The build must report 4 prerendered routes, write each param-less page as HTML holding
       # its heading and the root as a redirect page, and leave the parameterised page to the browser
       # shell (index.csr.html). The `404` view is the not-found page: the build prerenders it, the
       # emitted post-build step copies it to 404.html, and the `**` route of the app resolves to it.
@@ -369,7 +369,7 @@ jobs:
           set -euo pipefail
           npm install --no-audit --no-fund --prefer-offline
           npx ng build --configuration development 2>&1 | tee "$RUNNER_TEMP/fe-ssg-build.log"
-          grep -q 'Prerendered 5 static routes' "$RUNNER_TEMP/fe-ssg-build.log"
+          grep -q 'Prerendered 4 static routes' "$RUNNER_TEMP/fe-ssg-build.log"
           out=dist/exeris-foundation-frontend/browser
           grep -q '"build": "ng build && node exeris-postbuild.mjs"' package.json
           node exeris-postbuild.mjs
@@ -380,8 +380,23 @@ jobs:
           grep -q "m.NotFoundPageComponent" src/app/app.routes.generated.ts
           grep -q '>Welcome</h1>' "$out/home/index.html"
           grep -q '>About</h1>' "$out/about-us/index.html"
-          grep -q '>Footer</h1>' "$out/footer/index.html"
           grep -q 'url=/about-us' "$out/index.html"
+          # A SECTION view is rendered inside the layout shell and has no page of its own.
+          test ! -e "$out/footer"
+          test ! -e "$out/site-header"
+          test ! -e "$out/site-nav"
+          grep -q '<header><app-site-header-page' "$out/home/index.html"
+          grep -q '<footer><app-footer-page' "$out/about-us/index.html"
+          # One <main> in every prerendered page: each index.html under the browser output and
+          # 404.html. Not pages, so not visited: index.csr.html (the browser-shell fallback; the
+          # name filter leaves it out) and an index.html that is a meta-refresh redirect.
+          pages=0
+          while IFS= read -r file; do
+            if grep -q 'http-equiv="refresh"' "$file"; then continue; fi
+            pages=$((pages + 1))
+            test "$(grep -o '<main' "$file" | wc -l)" = 1
+          done < <(find "$out" \( -name index.html -o -name 404.html \) | sort)
+          test "$pages" -ge 1
           # The five typed blocks, rendered into the prerendered HTML.
           grep -q 'data-block="HERO"' "$out/home/index.html"
           grep -q '>A front with no backend</h2>' "$out/home/index.html"
@@ -397,13 +412,16 @@ jobs:
           grep -q '<h2>About this site</h2>' "$out/about-us/index.html"
           grep -q '<strong>metadata</strong>' "$out/about-us/index.html"
           grep -q '<a href="https://example.com/docs">the docs</a>' "$out/about-us/index.html"
-          grep -q 'data-block="NAV"' "$out/footer/index.html"
-          grep -q 'href="/home"' "$out/footer/index.html"
-          grep -q 'href="https://example.com/docs"' "$out/footer/index.html"
+          # The nav and footer sections of the Site layout, in the shell of each page that declares it.
+          for page in home/index.html about-us/index.html; do
+            grep -q 'data-block="NAV"' "$out/$page"
+            grep -q 'href="/home"' "$out/$page"
+            grep -q 'href="https://example.com/docs"' "$out/$page"
+          done
           test -f "$out/index.csr.html"
           test ! -e "$out/posts"
           # sitemap.xml lists the three prerendered PAGE views (the not-found view among them) under
-          # the configured site URL, and robots.txt names it; the footer section, the parameterised
+          # the configured site URL, and robots.txt names it; the layout sections, the parameterised
           # page and the redirect root are not listed.
           test "$(grep -c '<loc>' "$out/sitemap.xml")" = 3
           grep -q '<loc>https://example.com/docs/home</loc>' "$out/sitemap.xml"
@@ -475,6 +493,20 @@ jobs:
           grep -q '<strong>processor</strong>' "$out/about/index.html"
           grep -q 'data-block="NAV"' "$out/about/index.html"
           grep -q 'href="/storefront"' "$out/about/index.html"
+          # The SiteFooter section is rendered in the Site layout's footer and has no page of its own.
+          grep -q '<footer><app-site-footer-page' "$out/about/index.html"
+          grep -q 'href="/about"' "$out/about/index.html"
+          test ! -e "$out/site-footer"
+          # One <main> in every prerendered page: each index.html under the browser output and
+          # 404.html. Not pages, so not visited: index.csr.html (the browser-shell fallback; the
+          # name filter leaves it out) and an index.html that is a meta-refresh redirect.
+          pages=0
+          while IFS= read -r file; do
+            if grep -q 'http-equiv="refresh"' "$file"; then continue; fi
+            pages=$((pages + 1))
+            test "$(grep -o '<main' "$file" | wc -l)" = 1
+          done < <(find "$out" \( -name index.html -o -name 404.html \) | sort)
+          test "$pages" -ge 1
           test -f "$out/index.csr.html"
           test ! -e "$out/storefront/index.html"
           test "$(grep -c '<loc>' "$out/sitemap.xml")" = 1
@@ -484,7 +516,7 @@ jobs:
 
       # A view added to the metadata after the first generation: the ssg shape written twice over
       # one output, the second pass adding `Pricing`. The script fails if a seed changed; the build
-      # must then prerender the six param-less pages, the added one included, with its entry in the
+      # must then prerender the five param-less pages, the added one included, with its entry in the
       # sitemap.
       - name: Generate view-only Angular app (render ssg, view added on a second pass)
         working-directory: exeris-codegen-ts
@@ -496,11 +528,21 @@ jobs:
           set -euo pipefail
           npm install --no-audit --no-fund --prefer-offline
           npx ng build --configuration development 2>&1 | tee "$RUNNER_TEMP/fe-grow-build.log"
-          grep -q 'Prerendered 6 static routes' "$RUNNER_TEMP/fe-grow-build.log"
+          grep -q 'Prerendered 5 static routes' "$RUNNER_TEMP/fe-grow-build.log"
           out=dist/exeris-foundation-frontend/browser
           grep -q '>Pricing</h1>' "$out/pricing/index.html"
           grep -q '>About</h1>' "$out/about-us/index.html"
-          grep -q 'href="/pricing"' "$out/about-us/index.html"
+          grep -q 'href="/pricing"' "$out/404/index.html"
+          # One <main> in every prerendered page: each index.html under the browser output and
+          # 404.html. Not pages, so not visited: index.csr.html (the browser-shell fallback; the
+          # name filter leaves it out) and an index.html that is a meta-refresh redirect.
+          pages=0
+          while IFS= read -r file; do
+            if grep -q 'http-equiv="refresh"' "$file"; then continue; fi
+            pages=$((pages + 1))
+            test "$(grep -o '<main' "$file" | wc -l)" = 1
+          done < <(find "$out" \( -name index.html -o -name 404.html \) | sort)
+          test "$pages" -ge 1
           grep -q '<loc>https://example.com/docs/pricing</loc>' "$out/sitemap.xml"
 
   # The SDK's example corpus as an Angular application: SdkExamplesE2ETest writes the processor

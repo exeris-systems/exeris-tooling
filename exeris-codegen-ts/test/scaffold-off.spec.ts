@@ -73,7 +73,9 @@ describe('scaffold off', () => {
     expect(aggregate).toContain("import { Routes } from '@angular/router';");
     expect(aggregate).toContain("import { aboutRoutes } from './pages/about.route';");
     expect(aggregate).toContain("import { homeRoutes } from './pages/home.route';");
-    expect(aggregate).toContain('export const viewRoutes: Routes = [\n  ...homeRoutes,\n  ...aboutRoutes,\n];\n');
+    expect(aggregate).toContain(
+      "export const viewRoutes: Routes = [\n  {\n    path: '',\n    component: ViewMainComponent,\n    children: [\n      ...homeRoutes,\n      ...aboutRoutes,\n    ],\n  },\n];\n",
+    );
     expect(aggregate).not.toContain('redirectTo');
   });
 
@@ -93,6 +95,7 @@ describe('scaffold off', () => {
     expect(viewsOnly.map((f) => f.path).sort()).toEqual([
       'pages/about.component.ts',
       'pages/about.route.ts',
+      'view-main.component.ts',
       'view.routes.ts',
     ]);
   });
@@ -107,6 +110,7 @@ describe('scaffold off', () => {
       'pages/about.route.ts',
       'pages/quote.component.ts',
       'pages/quote.route.ts',
+      'view-main.component.ts',
       'view.routes.server.ts',
       'view.routes.ts',
     ]);
@@ -124,6 +128,7 @@ describe('the views-only init preset', () => {
       'pages/about.route.ts',
       'pages/home.component.ts',
       'pages/home.route.ts',
+      'view-main.component.ts',
       'view.routes.ts',
     ]);
   });

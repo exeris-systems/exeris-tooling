@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The {@code Storefront} page holds a header region with a built-in block, a body region with a grid of cards, a
  * form leaf and a list bound to the {@code Order} entity of the same fixture. The {@code About} page
- * holds authored blocks only: it is the page a {@code render: 'ssg'} build prerenders.
+ * holds authored blocks only: it is the page a {@code render: 'ssg'} build prerenders. Both declare the
+ * {@code Site} layout, whose footer is the {@code SiteFooter} section.
  */
 @Tag("e2e")
 @Tag("codegen")
@@ -57,11 +58,11 @@ class ViewSiteFixtureE2ETest {
     }
 
     @Test
-    @DisplayName("the processor writes the entity and the view, and nothing else")
+    @DisplayName("the processor writes the entity and the views, and nothing else")
     void writesTheEntityAndTheView() throws IOException {
         try (Stream<Path> files = Files.list(metadata)) {
             assertThat(files.map(p -> p.getFileName().toString()).sorted())
-                    .containsExactly("Order.json", "view_About.json", "view_Storefront.json");
+                    .containsExactly("Order.json", "view_About.json", "view_SiteFooter.json", "view_Storefront.json");
         }
     }
 
@@ -89,9 +90,22 @@ class ViewSiteFixtureE2ETest {
         JsonNode about = JsonMapper.builder().build().readTree(metadata.resolve("view_About.json").toFile()).path("view");
         assertThat(about.path("kind").asString()).isEqualTo("PAGE");
         assertThat(about.path("route").asString()).isEqualTo("/about");
+        assertThat(about.path("layout").asString()).isEqualTo("Site");
         JsonNode components = about.path("regions").get(0).path("components");
         assertThat(types(components)).containsExactly("HERO", "CARD", "IMAGE", "RICH_TEXT", "NAV");
         components.forEach(c -> assertThat(c.path("binding").path("source").asString()).isEqualTo("STATIC"));
+    }
+
+    @Test
+    @DisplayName("the SiteFooter section declares the Site layout and one footer region, which is how the shell places it")
+    void footerSectionFillsTheFooterSlot() throws IOException {
+        JsonNode footer = JsonMapper.builder().build().readTree(metadata.resolve("view_SiteFooter.json").toFile()).path("view");
+        assertThat(footer.path("kind").asString()).isEqualTo("SECTION");
+        assertThat(footer.path("layout").asString()).isEqualTo("Site");
+        assertThat(footer.path("regions")).hasSize(1);
+        assertThat(footer.path("regions").get(0).path("slot").asString()).isEqualTo("footer");
+        assertThat(types(footer.path("regions").get(0).path("components"))).containsExactly("NAV");
+        assertThat(view.path("layout").asString()).isEqualTo("Site");
     }
 
     private static List<String> types(JsonNode nodes) {

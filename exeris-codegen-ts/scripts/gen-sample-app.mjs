@@ -466,19 +466,22 @@ const config = {
   eventBusEndpoint: '/shipments/events',
 };
 
-// The backend-less app: three pages (one of them the not-found page) and a section, all authored content. The landing page nests
-// blocks and leaves one binding at the SDK's NONE default; the section is routed but gets no nav
-// link. No entity, enum or peer, so nothing in it reaches an API.
+// The backend-less app: three pages (one of them the not-found page) and the header, nav and footer
+// sections of the `Site` layout, all authored content. Home and About declare the layout and render in
+// it; the not-found page declares none and renders in the app shell. The landing page nests blocks and
+// leaves one binding at the SDK's NONE default; a section has no page, no route and no prerendered
+// path. No entity, enum or peer, so nothing in it reaches an API.
 const views = [
   ViewMetadataSchema.parse({
     name: 'Home',
     title: 'Welcome',
+    layout: 'Site',
     regions: [
       {
         slot: 'main',
         components: [
           // The five built-in blocks with typed props: HERO, CARD, IMAGE here, RICH_TEXT on About and
-          // NAV in the Footer section.
+          // NAV in the SiteNav and Footer sections.
           {
             type: 'HERO',
             binding: { source: 'STATIC' },
@@ -533,6 +536,7 @@ const views = [
   ViewMetadataSchema.parse({
     name: 'About',
     route: 'about-us',
+    layout: 'Site',
     regions: [
       {
         components: [
@@ -556,10 +560,41 @@ const views = [
     regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: JSON.stringify({ markdown: 'No such page' }) }] }],
   }),
   ViewMetadataSchema.parse({
-    name: 'Footer',
+    name: 'SiteHeader',
     kind: 'SECTION',
+    layout: 'Site',
+    regions: [{ slot: 'header', components: [{ type: 'CARD', binding: { source: 'STATIC' }, props: JSON.stringify({ title: 'A static site' }) }] }],
+  }),
+  ViewMetadataSchema.parse({
+    name: 'SiteNav',
+    kind: 'SECTION',
+    layout: 'Site',
     regions: [
       {
+        slot: 'nav',
+        components: [
+          {
+            type: 'NAV',
+            binding: { source: 'NONE' },
+            props: JSON.stringify({
+              label: 'Main',
+              links: [
+                { label: 'Home', href: '/home' },
+                { label: 'About', href: '/about-us' },
+              ],
+            }),
+          },
+        ],
+      },
+    ],
+  }),
+  ViewMetadataSchema.parse({
+    name: 'Footer',
+    kind: 'SECTION',
+    layout: 'Site',
+    regions: [
+      {
+        slot: 'footer',
         components: [
           {
             type: 'NAV',

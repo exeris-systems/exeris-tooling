@@ -6,7 +6,7 @@ import eu.exeris.sdk.annotation.Region;
 import eu.exeris.sdk.annotation.View;
 
 /** A page of authored blocks that reads no entity, so a static build prerenders it. */
-@View(name = "About", kind = View.Kind.PAGE, route = "/about", title = "About")
+@View(name = "About", kind = View.Kind.PAGE, route = "/about", title = "About", layout = "Site")
 public final class About {
 
     @Region

@@ -123,10 +123,16 @@ describe('the scaffold off', () => {
     expect(has(files, 'shell/not-found.component.ts')).toBe(false);
     expect(text(files, 'view.routes.ts')).toContain(`export const notFoundRoutes: Routes = [
   {
-    path: '**',
-    loadComponent: () => import('./pages/missing.component').then((m) => m.MissingPageComponent),
-    title: 'Not found',
-    data: { view: 'Missing' },
+    path: '',
+    component: ViewMainComponent,
+    children: [
+      {
+        path: '**',
+        loadComponent: () => import('./pages/missing.component').then((m) => m.MissingPageComponent),
+        title: 'Not found',
+        data: { view: 'Missing' },
+      },
+    ],
   },
 ];`);
   });
