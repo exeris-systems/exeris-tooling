@@ -316,6 +316,7 @@ export type SagaTrigger = z.infer<typeof SagaTriggerSchema>;
 // `SAGA_STEP_CONTRACT_COVERAGE` in contract-coverage.ts records where each is acted on.
 export const SagaStepMetadataSchema = z.object({
   name: z.string(),
+  description: z.string().optional(),
   service: z.string().optional(),
   command: z.string().optional(),
   // The step's compensation; a step without one is not compensated.

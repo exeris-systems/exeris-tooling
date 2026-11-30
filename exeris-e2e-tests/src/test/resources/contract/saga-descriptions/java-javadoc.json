@@ -1,0 +1,6 @@
+{
+  "flow": "Fulfils an order *&#47; end &#123;&#64;link Hack&#125; &lt;b&gt;bold&lt;/b&gt; &amp; &#64;deprecated",
+  "steps": {
+    "reserve": "Holds stock *&#47; for the order &#123;&#64;code x&#125; &#64;author nobody"
+  }
+}

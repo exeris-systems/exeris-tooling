@@ -693,11 +693,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             new InertAttribute("Field", "compositeUnique",
                     FIELD_NOT_EXTRACTED + "The emitted schema creates no multi-column unique "
                             + "constraint; a single-column unique = true is honoured"),
-            new InertAttribute("Saga", "description",
-                    "the value reaches SagaMetadata.description in the JSON, and the TypeScript "
-                            + "schema declares the field, but no emitter renders it — the emitted "
-                            + "flow class's Javadoc names only the entity, and the emitted Angular "
-                            + "saga state machine does not carry it"),
             new InertAttribute("Saga", "compensationTimeout",
                     SAGA_COMPENSATION_NOT_EMITTED),
             new InertAttribute("Saga", "compensationMaxRetries",
@@ -715,10 +710,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             new InertAttribute("Saga", "trigger",
                     "the value reaches SagaMetadata.trigger in the JSON, and no emitter reads it: "
                             + "the emitted saga starts only when the author calls schedule()"),
-            new InertAttribute("SagaStep", "description",
-                    "the value reaches SagaStepMetadata.description in the JSON, but no emitter "
-                            + "renders it — the emitted step method's Javadoc names only the step, "
-                            + "and the TypeScript step schema does not declare the field"),
             new InertAttribute("SagaStep", "service",
                     "the value reaches SagaStepMetadata.service in the JSON, and no emitter reads "
                             + "it: the emitted step method is a protected skeleton that logs and "

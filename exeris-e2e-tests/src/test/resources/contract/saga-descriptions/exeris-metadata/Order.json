@@ -1,0 +1,69 @@
+{
+  "entityName": "Order",
+  "packageName": "eu.exeris.e2e.sagadesc.domain",
+  "module": "orders",
+  "path": "/orders",
+  "fields": [
+    {
+      "name": "id",
+      "type": "java.util.UUID",
+      "searchable": true,
+      "sortable": true,
+      "filterable": true,
+      "inCreate": true,
+      "inUpdate": true
+    },
+    {
+      "name": "title",
+      "type": "java.lang.String",
+      "displayName": "Title",
+      "inCreate": true,
+      "inUpdate": true
+    }
+  ],
+  "sagaMetadata": {
+    "name": "OrderFulfilment",
+    "description": "Fulfils an order */ end {@link Hack} <b>bold</b> & @deprecated",
+    "version": 1,
+    "steps": [
+      {
+        "name": "reserve",
+        "description": "Holds stock */ for the order {@code x} @author nobody",
+        "order": 1,
+        "service": "inventory",
+        "command": "Reserve",
+        "timeout": "PT5M",
+        "maxRetries": 3,
+        "retryBackoff": "PT1S",
+        "parallel": false,
+        "required": true,
+        "skipOnConditionFalse": false,
+        "dependsOn": [],
+        "producesEvents": []
+      },
+      {
+        "name": "charge",
+        "order": 2,
+        "service": "payments",
+        "command": "Charge",
+        "timeout": "PT5M",
+        "maxRetries": 3,
+        "retryBackoff": "PT1S",
+        "parallel": false,
+        "required": true,
+        "skipOnConditionFalse": false,
+        "dependsOn": [],
+        "producesEvents": []
+      }
+    ],
+    "compensationStrategy": "ALL_OR_NOTHING",
+    "compensationOrder": "REVERSE",
+    "timeout": "PT30M",
+    "compensationTimeout": "PT10M",
+    "maxRetries": 3,
+    "retryBackoff": "PT1S",
+    "persistent": true,
+    "permissions": [],
+    "transitions": []
+  }
+}

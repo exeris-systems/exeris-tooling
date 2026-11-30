@@ -1,6 +1,7 @@
 package eu.exeris.tooling.codegen.java.kernel;
 
 import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.FieldSpec;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.TypeName;
@@ -164,6 +165,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
 
         TypeSpec.Builder builder = KernelScaffold.publicClass(className)
                 .addJavadoc("Generated saga skeleton for $L.\n", entity)
+                .addJavadoc(describedParagraph(saga.description()))
                 .addJavadoc("<p>Subclass and override the {@code protected} step methods to\n")
                 .addJavadoc("provide real business logic. The default body for every step\n")
                 .addJavadoc("(action and compensation) logs and returns\n")
@@ -327,12 +329,21 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
                 .build();
     }
 
+    /** The author's description as a Javadoc paragraph, or nothing when it is absent or blank. */
+    private static CodeBlock describedParagraph(String description) {
+        if (description == null || description.isBlank()) {
+            return CodeBlock.of("");
+        }
+        return CodeBlock.of("<p>$L\n", KernelScaffold.javadocText(description));
+    }
+
     private MethodSpec buildStepAction(SagaStepMetadata step) {
         return MethodSpec.methodBuilder(toMethodName(step.name()))
                 .addModifiers(Modifier.PROTECTED)
                 .returns(FLOW_OUTCOME)
                 .addParameter(FLOW_CONTEXT, "context")
                 .addJavadoc("Action for saga step {@code $L}.\n", step.name())
+                .addJavadoc(describedParagraph(step.description()))
                 .addJavadoc("<p>Default implementation logs and returns {@link $T#CONTINUE};\n", FLOW_OUTCOME)
                 .addJavadoc("override in a subclass to add real business logic.\n")
                 .addStatement("LOG.log($T.DEBUG, $S, DEFINITION_NAME, context.currentStep())",

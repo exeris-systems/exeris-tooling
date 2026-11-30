@@ -25,7 +25,7 @@ import type { GeneratorConfig } from '../../config.js';
 import type { CodeGenerator, GeneratedFile, GeneratorContext } from '../../core/generator-registry.js';
 import type { BackendType } from '../../core/backend-strategy.js';
 import { DslMapper } from '../../models/dsl-mapper.js';
-import { tsSingleQuoted } from './ts-literal.js';
+import { tsDocText, tsSingleQuoted } from './ts-literal.js';
 import { fileHeader } from '../file-header.js';
 
 
@@ -179,7 +179,7 @@ ${this.generateStepDefinitions(steps)}
 // Saga State Machine
 // ============================================================================
 
-@Injectable({ providedIn: 'root' })
+${this.describedDoc(saga.description, '')}@Injectable({ providedIn: 'root' })
 export class ${pascalSagaName}StateMachine {
   private readonly liveAnnouncer = inject(LiveAnnouncer);
 
@@ -541,7 +541,7 @@ export class ${pascalSagaName}StateMachine {
 
     const stepDefs = steps.map(step => {
       const label = this.humanize(step.name);
-      return `  {
+      return `${this.describedDoc(step.description, '  ')}  {
     name: '${tsSingleQuoted(step.name)}',
     label: '${tsSingleQuoted(label)}',
     status: 'PENDING',
@@ -552,6 +552,12 @@ export class ${pascalSagaName}StateMachine {
     return `const SAGA_STEPS: SagaStep[] = [
 ${stepDefs}
 ];`;
+  }
+
+  /** A TSDoc line for an author's description, ending in a newline; nothing when it is absent or blank. */
+  private describedDoc(description: string | undefined, indent: string): string {
+    const text = description ? tsDocText(description) : '';
+    return text === '' ? '' : `${indent}/** ${text} */\n`;
   }
 
   private generateInitialSteps(steps: SagaStepMetadata[]): string {

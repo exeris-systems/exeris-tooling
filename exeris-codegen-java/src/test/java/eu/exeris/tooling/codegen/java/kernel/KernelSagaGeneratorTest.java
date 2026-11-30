@@ -309,4 +309,47 @@ class KernelSagaGeneratorTest {
                 .filter(f -> f.artifactType() == ArtifactType.SAGA)
                 .findFirst().orElseThrow().content();
     }
+
+    @Test
+    @DisplayName("A saga and a step that declare no description emit no description paragraph")
+    void emptyDescriptionsEmitNothing() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                .sagaMetadata(SagaMetadata.builder("OrderFulfillment")
+                        .steps(List.of(SagaStepMetadata.builder("reserve", 0).description("  ").build()))
+                        .build())
+                .build();
+
+        String source = sagaSource(metadata);
+
+        assertThat(source).doesNotContain("<p>  ")
+                .contains(" * Generated saga skeleton for Order.\n * <p>Subclass and override")
+                .contains("     * Action for saga step {@code reserve}.\n     * <p>Default implementation");
+    }
+
+    @Test
+    @DisplayName("A description reaches the Javadoc of the flow class and of the step method, escaped")
+    void descriptionsReachTheJavadocEscaped() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                .sagaMetadata(SagaMetadata.builder("OrderFulfillment")
+                        .description("Fulfils */ an order\n{@link X} <b>now</b> & @deprecated")
+                        .steps(List.of(SagaStepMetadata.builder("reserve", 0)
+                                .description("Holds */ stock\\u002a/ @author x {@code y}")
+                                .build()))
+                        .build())
+                .build();
+
+        String source = sagaSource(metadata);
+
+        assertThat(source)
+                .contains("<p>Fulfils *&#47; an order &#123;&#64;link X&#125; &lt;b&gt;now&lt;/b&gt; &amp; &#64;deprecated")
+                .contains("<p>Holds *&#47; stock&#92;u002a/ &#64;author x &#123;&#64;code y&#125;");
+        assertThat(source).doesNotContain("Fulfils */").doesNotContain("Holds */")
+                .doesNotContain("{@link X}").doesNotContain("@author");
+    }
+
+    private String sagaSource(DomainMetadata metadata) {
+        return strategy.generate(metadata).stream()
+                .filter(f -> f.artifactType() == ArtifactType.SAGA)
+                .findFirst().orElseThrow().content();
+    }
 }
