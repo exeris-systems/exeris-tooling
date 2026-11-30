@@ -1,0 +1,30 @@
+{
+  "entityName": "EachFalse",
+  "packageName": "com.example.absent",
+  "fields": [
+    {
+      "name": "id",
+      "type": "java.util.UUID",
+      "inCreate": true,
+      "inUpdate": true
+    },
+    {
+      "name": "createOff",
+      "type": "java.lang.String",
+      "inCreate": false,
+      "inUpdate": true
+    },
+    {
+      "name": "updateOff",
+      "type": "java.lang.String",
+      "inCreate": true,
+      "inUpdate": false
+    },
+    {
+      "name": "bothOff",
+      "type": "java.lang.String",
+      "inCreate": false,
+      "inUpdate": false
+    }
+  ]
+}

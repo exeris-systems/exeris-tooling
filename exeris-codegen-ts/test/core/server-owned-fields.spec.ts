@@ -252,7 +252,7 @@ describe('the fields an update takes from the server, by flag', () => {
     expect(omitted('UniverseWithFlags')).toEqual(['id', 'sku', 'tenantId']);
   });
 
-  it('read an absent flag as true', () => {
+  it('read a field that names both flags true as offered', () => {
     expect(omitted('Plain')).toEqual(['id']);
   });
 });
