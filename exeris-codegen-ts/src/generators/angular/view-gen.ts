@@ -202,8 +202,15 @@ export function viewRoutePath(view: ViewMetadata): string {
  * and `toCamelCase` only lower-cases the first character. Ensures the exported const parses.
  */
 export function viewRouteConstName(view: ViewMetadata): string {
-  return `${DslMapper.toMethodName(view.name)}Routes`;
+  const name = `${DslMapper.toMethodName(view.name)}Routes`;
+  return RESERVED_ROUTE_CONSTS.has(name) ? `${name.replace(/Routes$/, '')}PageRoutes` : name;
 }
+
+/**
+ * The names the route files that import view route consts export themselves: a view named
+ * `NotFound` would otherwise import `notFoundRoutes` into the module that exports it.
+ */
+const RESERVED_ROUTE_CONSTS: ReadonlySet<string> = new Set(['generatedRoutes', 'notFoundRoutes', 'viewRoutes']);
 
 /**
  * The emitted page-component class name for a view.
@@ -233,6 +240,45 @@ export function effectiveViewKind(view: ViewMetadata): string {
  *  default redirect + a sidebar nav link). Non-PAGE kinds still get a route. */
 export function isPageView(view: ViewMetadata): boolean {
   return effectiveViewKind(view) === 'PAGE';
+}
+
+/** The route path of the not-found view (ADR-111): the PAGE view that declares it is the not-found page. */
+export const NOT_FOUND_ROUTE_PATH = '404';
+
+/** Whether a view is a PAGE whose route is the not-found route. */
+export function isNotFoundView(view: ViewMetadata): boolean {
+  return isPageView(view) && viewRoutePath(view) === NOT_FOUND_ROUTE_PATH;
+}
+
+/**
+ * The not-found view: the one PAGE view whose route is `404`, or undefined when no view claims it.
+ * Two such views are a generation error naming both, since neither can be preferred.
+ */
+export function notFoundView(views: readonly ViewMetadata[]): ViewMetadata | undefined {
+  const claimants = views.filter(isNotFoundView);
+  if (claimants.length > 1) {
+    const names = claimants.map((v) => v.name).sort(byCodeUnit).join(', ');
+    throw new ViewGenerationError(
+      `Views ${names} all declare the route "${NOT_FOUND_ROUTE_PATH}". The not-found page is the one PAGE view whose route is "${NOT_FOUND_ROUTE_PATH}": give all but one another route.`,
+    );
+  }
+  return claimants[0];
+}
+
+/**
+ * The `**` route to the not-found view's component, as the lines of one `Routes` element, with the
+ * import specifier relative to the directory that holds `pages/`.
+ */
+export function notFoundViewRoute(view: ViewMetadata, indent: string): string[] {
+  const specifier = `./pages/${DslMapper.toKebabCase(view.name)}.component`;
+  return [
+    `${indent}{`,
+    `${indent}  path: '**',`,
+    `${indent}  loadComponent: () => import('${specifier}').then((m) => m.${viewComponentClassName(view)}),`,
+    `${indent}  title: '${escapeTsStr(view.title ?? view.name)}',`,
+    `${indent}  data: { view: '${escapeTsStr(view.name)}' },`,
+    `${indent}},`,
+  ];
 }
 
 /**

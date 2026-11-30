@@ -463,7 +463,7 @@ const config = {
   eventBusEndpoint: '/shipments/events',
 };
 
-// The backend-less app: two pages and a section, all authored content. The landing page nests
+// The backend-less app: three pages (one of them the not-found page) and a section, all authored content. The landing page nests
 // blocks and leaves one binding at the SDK's NONE default; the section is routed but gets no nav
 // link. No entity, enum or peer, so nothing in it reaches an API.
 const views = [
@@ -503,6 +503,14 @@ const views = [
     name: 'About',
     route: 'about-us',
     regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'About this site' }] }],
+  }),
+  // The not-found page: the PAGE view routed at 404. It is routed as `**` too, so an address the
+  // app has no page for resolves to it, and a static build writes it as 404.html.
+  ViewMetadataSchema.parse({
+    name: 'NotFound',
+    route: '404',
+    title: 'Not found',
+    regions: [{ components: [{ type: 'RICH_TEXT', binding: { source: 'STATIC' }, props: 'No such page' }] }],
   }),
   ViewMetadataSchema.parse({
     name: 'Footer',

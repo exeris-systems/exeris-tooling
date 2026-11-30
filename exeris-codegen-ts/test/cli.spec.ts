@@ -207,6 +207,74 @@ describe('exeris-gen generate', () => {
     expect(readFileSync(join(work, 'csr-first', 'angular.json'), 'utf-8')).toContain('"outputMode": "static"');
   });
 
+  it('warns when render ssg keeps a package.json whose build script does not run exeris-postbuild.mjs', () => {
+    view(join(work, 'meta'), 'About');
+    expect(generate('-i', 'meta', '-o', 'out', '--render', 'ssg').status).toBe(0);
+    const pkgPath = join(work, 'out', 'package.json');
+    const original = readFileSync(pkgPath, 'utf-8');
+    expect(original).toContain('node exeris-postbuild.mjs');
+
+    const fresh = generate('-i', 'meta', '-o', 'out', '--render', 'ssg');
+    expect(fresh.output).not.toContain('does not run exeris-postbuild.mjs');
+
+    writeFileSync(pkgPath, original.replace('ng build && node exeris-postbuild.mjs', 'ng build'));
+    const dry = generate('-i', 'meta', '-o', 'out', '--render', 'ssg', '--dry-run');
+    expect(dry.output).toContain('package.json was kept and its build script does not run exeris-postbuild.mjs.');
+    const run = generate('-i', 'meta', '-o', 'out', '--render', 'ssg');
+    expect(run.status).toBe(0);
+    expect(run.output).toContain('docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md');
+    expect(readFileSync(pkgPath, 'utf-8')).not.toContain('exeris-postbuild.mjs');
+  });
+
+  it('gives no build-script warning when the package.json is written by the run, or under csr', () => {
+    view(join(work, 'meta'), 'About');
+    const fresh = generate('-i', 'meta', '-o', 'out', '--render', 'ssg');
+    expect(fresh.output).not.toContain('does not run exeris-postbuild.mjs');
+
+    generate('-i', 'meta', '-o', 'csr');
+    writeFileSync(join(work, 'csr', 'package.json'), '{"scripts":{"build":"ng build"}}');
+    const csr = generate('-i', 'meta', '-o', 'csr');
+    expect(csr.status).toBe(0);
+    expect(csr.output).not.toContain('exeris-postbuild.mjs');
+  });
+
+  it('warns when render csr keeps a package.json whose build script still runs exeris-postbuild.mjs', () => {
+    view(join(work, 'meta'), 'About');
+    expect(generate('-i', 'meta', '-o', 'out', '--render', 'ssg').status).toBe(0);
+
+    const run = generate('-i', 'meta', '-o', 'out');
+    expect(run.status).toBe(0);
+    expect(run.output).toContain('package.json was kept and its build script still runs exeris-postbuild.mjs');
+    expect(existsSync(join(work, 'out', 'exeris-postbuild.mjs'))).toBe(false);
+    expect(readFileSync(join(work, 'out', 'package.json'), 'utf-8')).toContain('exeris-postbuild.mjs');
+  });
+
+  it('warns under render ssg that a not-found view reading entity data is not prerendered', () => {
+    mkdirSync(join(work, 'meta'), { recursive: true });
+    writeFileSync(
+      join(work, 'meta', 'view_Gone.json'),
+      JSON.stringify({
+        name: 'Gone',
+        packageName: 'com.site',
+        qualifiedName: 'com.site.Gone',
+        view: {
+          name: 'Gone',
+          route: '404',
+          regions: [
+            { components: [{ type: 'LIST', binding: { source: 'ENTITY', ref: 'Order' } }] },
+          ],
+        },
+      }),
+    );
+
+    const ssg = generate('-i', 'meta', '-o', 'out', '--render', 'ssg', '--dry-run');
+    expect(ssg.status).toBe(0);
+    expect(ssg.output).toContain('View Gone is the not-found page and reads entity data');
+
+    const csr = generate('-i', 'meta', '-o', 'out2', '--dry-run');
+    expect(csr.output).not.toContain('is the not-found page and reads entity data');
+  });
+
   it('names the files it releases in the summary', () => {
     view(join(work, 'meta'), 'About');
     generate('-i', 'meta', '-o', 'out');
