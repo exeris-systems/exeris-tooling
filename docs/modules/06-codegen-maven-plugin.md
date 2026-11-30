@@ -71,6 +71,10 @@ Maven orders reactor modules by project dependencies, the parent, plugin depende
 
 Validates the capability graph over the metadata the processor wrote in this build's `compile`, then scans `exeris.classesDir` with `CapTierWall`. It writes nothing. A build with no capability metadata passes.
 
+### `generate` and metadata older than the sources
+
+Before it writes anything, `generate` recomputes each entity's `sourceDigest` from its source file and compares it with the one in the metadata. A mismatch fails the build with `EXT-PLUG-2008`, which names the entity and gives the two passes (`mvn compile -Dexeris.codegen.skip=true`, then the build again). The comparison is made only when the metadata carries a digest and the current `schemaVersion`, and exactly one compile source root holds `<package>/<Entity>.java`; any other case builds as before. There is no property to skip it: `exeris.codegen.skip` skips generation, and with it the check.
+
 ### `verify-runtime`
 
 Fails when an SPI that `RequiredDrivers` derives from the emitted artifacts has no `META-INF/services` registration on the runtime classpath. It accepts any driver that registers the providers, not a particular artifact ([ADR-078](../adr/ADR-078-runtime-driver-gate.md)).

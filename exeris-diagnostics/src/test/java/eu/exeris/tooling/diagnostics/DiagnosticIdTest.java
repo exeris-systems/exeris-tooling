@@ -108,6 +108,7 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.INTEGRATION_TEST_GENERATION_FAILED, "EXT-PLUG-2005");
         m.put(DiagnosticId.PEER_CONTRACT_REFUSED, "EXT-PLUG-2006");
         m.put(DiagnosticId.PEER_ENTITY_SCHEMA_SKEW, "EXT-PLUG-2007");
+        m.put(DiagnosticId.METADATA_OLDER_THAN_SOURCES, "EXT-PLUG-2008");
         m.put(DiagnosticId.CONTRACT_NOT_BUILT, "EXT-PLUG-2401");
         m.put(DiagnosticId.RUNTIME_METADATA_UNREADABLE, "EXT-PLUG-2301");
         m.put(DiagnosticId.RUNTIME_DRIVER_MISSING, "EXT-PLUG-2302");

@@ -362,6 +362,10 @@ public enum DiagnosticId {
     PEER_ENTITY_SCHEMA_SKEW("EXT-PLUG-2007",
             "A peer entity's schemaVersion differs from this build's."),
 
+    /** The metadata generation would read was written before an entity source last changed. */
+    METADATA_OLDER_THAN_SOURCES("EXT-PLUG-2008",
+            "The metadata generation reads is older than the entity sources, and nothing was generated."),
+
     // -----------------------------------------------------------------------
     // EXT-PLUG-21xx — exeris:detach
     // -----------------------------------------------------------------------
