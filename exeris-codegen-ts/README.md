@@ -85,9 +85,10 @@ Options:
   --tests                Emit specs for the generated surface plus the Vitest runner that
                          executes them (adds a test target, tsconfig.spec.json and the
                          vitest + jsdom devDependencies). Opt-in; off by default.
-  --peer <name=path>     Import a peer's DTOs. <name> is the name YOU give the peer — it
+  --peer <name=ref>      Import a peer's DTOs. <name> is the name YOU give the peer — it
                          becomes the directory and import path its types are reached by.
-                         <path> is the peer's contract artifact. Repeatable.
+                         <ref> is the peer's contract: a directory, a .jar, or
+                         mvn:<groupId>:<artifactId>:<version>. Repeatable.
   --overwrite            Also replace the files the generator would keep: an existing file
                          no previous run generated, and a file written once for you to edit
                          (see "Regenerating" below)
@@ -143,8 +144,11 @@ put settings you want to keep.
   "generateLists": true,
   "apiBasePath": "",
   "peers": [
-    { "name": "billing", "path": "../billing-service/target/contract" }
+    { "name": "billing", "path": "../billing-service/target/contract" },
+    { "name": "shipping", "coordinate": "eu.acme:shipping:1.4.0" }
   ],
+  "mavenLocalRepository": "~/.m2/repository",
+  "mavenRepositories": ["https://repo.maven.apache.org/maven2"],
   "customBlocks": {
     "StarRating": { "import": "../blocks/star-rating.component", "symbol": "StarRatingComponent" }
   },
@@ -405,6 +409,15 @@ billing-contract/
 ```bash
 exeris-gen generate --peer billing=../billing-contract --peer shipping=../shipping-contract
 ```
+
+A peer is declared by exactly one of a path (`peers[].path`: a contract directory, a directory holding
+`META-INF/exeris/contract/`, or the backend's `.jar`) or a Maven coordinate (`peers[].coordinate`, or
+`--peer billing=mvn:eu.acme:billing:1.2.0`). A jar is read in memory: only the entries under
+`META-INF/exeris/contract/` are looked at and nothing is extracted. A coordinate is looked up in the local
+Maven repository (`mavenLocalRepository`, default `~/.m2/repository`), then downloaded over HTTPS from
+`mavenRepositories` (default Maven Central). A download is a release version only, is checked against the
+repository's `.sha1` before use, and is not cached; a SNAPSHOT resolves from the local repository only; no
+credential is read.
 
 A run with peers and no local entity, enum or view emits only the contracts, at the output root
 (`<output>/peers/<name>/`), with no Angular app scaffold — for a consumer that is not an Angular app.

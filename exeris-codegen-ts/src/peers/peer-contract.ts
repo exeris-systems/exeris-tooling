@@ -16,8 +16,18 @@
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { findMetadataFiles, loadMetadataFamilies } from '../models/metadata-files.js';
+import { basename, join, sep } from 'node:path';
+import {
+  findMetadataFiles,
+  loadMetadataFamiliesFromContents,
+} from '../models/metadata-files.js';
+import {
+  CoordinateResolutionError,
+  parseCoordinate,
+  resolveCoordinate,
+  type CoordinateResolutionOptions,
+} from './maven-coordinate.js';
+import { listZipEntries, readZipEntry, ZipFormatError } from './zip-reader.js';
 import type { DomainMetadata } from '../models/domain-model.js';
 import type { EnumMetadataForGen } from '../generators/api/enum-module-gen.js';
 
@@ -42,9 +52,16 @@ export const CONTRACT_DIRECTORY = join('META-INF', 'exeris', 'contract');
  */
 export const MIN_MANIFEST_SCHEMA_VERSION = 2;
 
+/** The most one contract file may be; a contract file is metadata, never bulk data. */
+const MAX_CONTRACT_FILE_BYTES = 16 * 1024 * 1024;
+
+/** The `mvn:` prefix of a coordinate given on the command line. */
+const COORDINATE_PREFIX = 'mvn:';
+
 /**
- * A peer the consumer has declared: the name it will be known by in *this* app, and the
- * path to its contract artifact.
+ * A peer the consumer has declared: the name it will be known by in *this* app, and exactly
+ * one of the path to its contract artifact (a directory or a `.jar`) or the Maven coordinate of
+ * its jar (`groupId:artifactId:version`).
  *
  * The name is the consumer's (ADR-048 §2). Nothing in the emitted artefacts carries an
  * application identity to read one from — `CapabilityModuleDescriptor` names a *module*,
@@ -54,7 +71,8 @@ export const MIN_MANIFEST_SCHEMA_VERSION = 2;
  */
 export interface PeerContractRef {
   name: string;
-  path: string;
+  path?: string;
+  coordinate?: string;
 }
 
 /** A loaded peer contract: the entities and enums this app may generate types from. */
@@ -99,14 +117,15 @@ export class PeerContractError extends Error {
 }
 
 /**
- * Parses one `--peer <name>=<path>` reference. Splits on the FIRST `=` so a Windows path
- * or a query-ish suffix cannot swallow the separator.
+ * Parses one `--peer <name>=<path>` or `--peer <name>=mvn:<groupId>:<artifactId>:<version>`
+ * reference. Splits on the FIRST `=` so a Windows path or a query-ish suffix cannot swallow the
+ * separator.
  */
 export function parsePeerRef(spec: string): PeerContractRef {
   const eq = spec.indexOf('=');
   if (eq <= 0) {
     throw new PeerContractError(
-      `peer '${spec}' is not of the form <name>=<path> — the name is declared by you, the ` +
+      `peer '${spec}' is not of the form <name>=<path> or <name>=mvn:<groupId>:<artifactId>:<version> — the name is declared by you, the ` +
         `consumer, and becomes the directory and import segment the peer's types are reached by`,
     );
   }
@@ -122,59 +141,203 @@ export function parsePeerRef(spec: string): PeerContractRef {
     );
   }
   if (path.length === 0) {
-    throw new PeerContractError(`peer '${name}' has no path — expected <name>=<path>`);
+    throw new PeerContractError(
+      `peer '${name}' has no path — expected <name>=<path> or <name>=mvn:<groupId>:<artifactId>:<version>`,
+    );
+  }
+  if (path.startsWith(COORDINATE_PREFIX)) {
+    const coordinate = path.slice(COORDINATE_PREFIX.length);
+    try {
+      parseCoordinate(coordinate);
+    } catch (error) {
+      throw new PeerContractError(`peer '${name}': ${(error as Error).message}`);
+    }
+    return { name, coordinate };
   }
 
   return { name, path };
 }
 
+/** One file of a contract: its name inside the contract directory and its text. */
+interface ContractFile {
+  name: string;
+  content: string;
+}
+
 /**
- * Reads a peer's contract artifact from disk.
+ * Whether a contract file is read. Only `cap-manifest.json`, `enum_*.json` and entity files are:
+ * `view_*`, `capability_*` and `events.json` are not part of a contract, and a file added to one
+ * later is skipped by name, the rule the Java reader applies.
+ */
+function isContractFile(name: string): boolean {
+  return (
+    name.endsWith('.json') &&
+    !name.startsWith('view_') &&
+    !name.startsWith('capability_') &&
+    name !== 'events.json'
+  );
+}
+
+/**
+ * Reads a peer's contract artifact from disk: a directory, or a `.jar` whose entries under
+ * `META-INF/exeris/contract/` are read in memory.
  *
  * Entities are sorted by name. A published artifact is unpacked by different tools onto
  * different filesystems, so peer order is made explicit rather than taken from the directory
  * listing, as the local generation path's `findMetadataFiles` does too.
  *
- * @throws PeerContractError when the directory, the manifest, or the manifest's
+ * @throws PeerContractError when the artifact, the manifest, or the manifest's
  *         `schemaVersion` does not hold up — always naming the peer, since a consumer with
  *         several peers otherwise has to guess which one the build is complaining about.
  */
 export function loadPeerContract(declared: PeerContractRef): PeerContract {
-  if (!existsSync(declared.path) || !statSync(declared.path).isDirectory()) {
+  requireExactlyOne(declared);
+  if (declared.path === undefined) {
     throw new PeerContractError(
-      `peer '${declared.name}': ${declared.path} is not a directory — expected a contract artifact ` +
+      `peer '${declared.name}': ${declared.coordinate} is a coordinate; it is resolved with ` +
+        `resolvePeerContract, which may download it`,
+    );
+  }
+  const path = declared.path;
+  if (existsSync(path) && statSync(path).isFile()) {
+    if (!path.toLowerCase().endsWith('.jar')) {
+      throw new PeerContractError(
+        `peer '${declared.name}': ${path} is a file but not a .jar — expected a contract directory, ` +
+          `a directory holding ${CONTRACT_DIRECTORY}/, or a jar`,
+      );
+    }
+    return contractFromJar(declared.name, readFileSync(path), path);
+  }
+  if (!existsSync(path) || !statSync(path).isDirectory()) {
+    throw new PeerContractError(
+      `peer '${declared.name}': ${path} is not a directory or a .jar — expected a contract artifact ` +
         `(its ${CAP_MANIFEST_NAME} plus the metadata of the entities it provides)`,
     );
   }
 
-  const ref = { name: declared.name, path: contractRoot(declared.path) };
-  const manifestPath = join(ref.path, CAP_MANIFEST_NAME);
-  if (!existsSync(manifestPath)) {
+  const root = contractRoot(path);
+  const files: ContractFile[] = [];
+  const manifestPath = join(root, CAP_MANIFEST_NAME);
+  if (existsSync(manifestPath)) {
+    files.push({ name: CAP_MANIFEST_NAME, content: readFileSync(manifestPath, 'utf-8') });
+  }
+  for (const file of findMetadataFiles(root)) {
+    const name = basename(file);
+    if (name !== CAP_MANIFEST_NAME && isContractFile(name)) {
+      files.push({ name, content: readFileSync(file, 'utf-8') });
+    }
+  }
+  return contractFromFiles(declared.name, root, files);
+}
+
+/**
+ * Reads a peer's contract from a path or a Maven coordinate. A coordinate is looked up in the
+ * local repository, then downloaded over HTTPS from the configured repositories and checked
+ * against the repository's `.sha1`; see {@link resolveCoordinate}.
+ */
+export async function resolvePeerContract(
+  declared: PeerContractRef,
+  options: CoordinateResolutionOptions = {},
+): Promise<PeerContract> {
+  requireExactlyOne(declared);
+  if (declared.coordinate === undefined) {
+    return loadPeerContract(declared);
+  }
+  try {
+    const jar = await resolveCoordinate(parseCoordinate(declared.coordinate), options);
+    return contractFromJar(declared.name, jar.bytes, jar.source);
+  } catch (error) {
+    if (error instanceof CoordinateResolutionError) {
+      throw new PeerContractError(`peer '${declared.name}': ${error.message}`);
+    }
+    throw error;
+  }
+}
+
+/** Resolves every declared peer, sorted by declared name so emission order is deterministic. */
+export async function resolvePeerContracts(
+  refs: PeerContractRef[],
+  options: CoordinateResolutionOptions = {},
+): Promise<PeerContract[]> {
+  const contracts: PeerContract[] = [];
+  for (const ref of [...refs].sort((a, b) => byCodeUnit(a.name, b.name))) {
+    contracts.push(await resolvePeerContract(ref, options));
+  }
+  return contracts;
+}
+
+function requireExactlyOne(declared: PeerContractRef): void {
+  if ((declared.path === undefined) === (declared.coordinate === undefined)) {
+    throw new PeerContractError(`peer '${declared.name}': declare exactly one of a path or a coordinate`);
+  }
+}
+
+/**
+ * Reads the contract of a jar held in memory. Only entries directly under
+ * `META-INF/exeris/contract/` are read; an entry name that is absolute or climbs with `..`
+ * inside the contract directory is refused rather than skipped.
+ */
+function contractFromJar(peer: string, jar: Buffer, source: string): PeerContract {
+  const prefix = `${CONTRACT_DIRECTORY.split(sep).join('/')}/`;
+  const files: ContractFile[] = [];
+  try {
+    for (const entry of listZipEntries(jar).sort(byCodeUnit)) {
+      if (!entry.startsWith(prefix)) {
+        if (entry.includes(prefix)) {
+          throw new PeerContractError(
+            `peer '${peer}': ${source} holds the entry ${entry}, whose path is not a plain jar path`,
+          );
+        }
+        continue;
+      }
+      const name = entry.slice(prefix.length);
+      if (name === '..' || name.startsWith('/') || name.includes('\\') || name.split('/').includes('..')) {
+        throw new PeerContractError(
+          `peer '${peer}': ${source} holds the entry ${entry}, whose path leaves the contract directory`,
+        );
+      }
+      if (!name.includes('/') && (name === CAP_MANIFEST_NAME || isContractFile(name))) {
+        files.push({
+          name,
+          content: readZipEntry(jar, entry, MAX_CONTRACT_FILE_BYTES).toString('utf-8'),
+        });
+      }
+    }
+  } catch (error) {
+    if (error instanceof ZipFormatError) {
+      throw new PeerContractError(`peer '${peer}': cannot read ${source}: ${error.message}`);
+    }
+    throw error;
+  }
+  return contractFromFiles(peer, `${source}!/${prefix}`, files);
+}
+
+/** The manifest check and the family split, shared by every source. */
+function contractFromFiles(peer: string, where: string, files: ContractFile[]): PeerContract {
+  const manifest = files.find((f) => f.name === CAP_MANIFEST_NAME);
+  if (manifest === undefined) {
     throw new PeerContractError(
-      `peer '${ref.name}': no ${CAP_MANIFEST_NAME} in ${ref.path} — a peer's contract is its ` +
+      `peer '${peer}': no ${CAP_MANIFEST_NAME} in ${where} — a peer's contract is its ` +
         `${CAP_MANIFEST_NAME} plus the metadata of the entities it provides; a directory of ` +
         `metadata alone is not a contract, and its trust fields cannot be checked`,
     );
   }
 
-  const schemaVersion = readManifestSchemaVersion(ref.name, manifestPath);
+  const schemaVersion = readManifestSchemaVersion(peer, manifest.content);
   if (schemaVersion < MIN_MANIFEST_SCHEMA_VERSION) {
     throw new PeerContractError(
-      `peer '${ref.name}': ${CAP_MANIFEST_NAME} declares schemaVersion ${schemaVersion}, below ` +
+      `peer '${peer}': ${CAP_MANIFEST_NAME} declares schemaVersion ${schemaVersion}, below ` +
         `the floor of ${MIN_MANIFEST_SCHEMA_VERSION} — v1 manifests carry no composition stamp, ` +
         `so there is nothing to verify the peer's contract against. Rebuild the peer with a ` +
         `current exeris-tooling`,
     );
   }
 
-  // The manifest sits in the same directory as the metadata; it is not one of the families.
-  const files = findMetadataFiles(ref.path)
-    .filter((f) => basename(f) !== CAP_MANIFEST_NAME)
-    .sort();
-  const { domains, enums } = loadMetadataFamilies(files);
-
+  const { domains, enums } = loadMetadataFamiliesFromContents(
+    files.filter((f) => f.name !== CAP_MANIFEST_NAME).sort((a, b) => byCodeUnit(a.name, b.name)),
+  );
   return {
-    name: ref.name,
+    name: peer,
     domains: [...domains].sort((a, b) => byCodeUnit(a.entityName, b.entityName)),
     enums: [...enums].sort((a, b) => byCodeUnit(a.name, b.name)),
   };
@@ -193,17 +356,17 @@ function contractRoot(path: string): string {
   return existsSync(published) && statSync(published).isDirectory() ? published : path;
 }
 
-/** Loads every declared peer, sorted by declared name so emission order is deterministic. */
+/** Loads every declared path peer, sorted by declared name so emission order is deterministic. */
 export function loadPeerContracts(refs: PeerContractRef[]): PeerContract[] {
   return [...refs]
     .sort((a, b) => byCodeUnit(a.name, b.name))
     .map(loadPeerContract);
 }
 
-function readManifestSchemaVersion(peerName: string, manifestPath: string): number {
+function readManifestSchemaVersion(peerName: string, manifest: string): number {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(manifestPath, 'utf-8'));
+    parsed = JSON.parse(manifest);
   } catch (error) {
     throw new PeerContractError(
       `peer '${peerName}': ${CAP_MANIFEST_NAME} is not readable JSON — ` +

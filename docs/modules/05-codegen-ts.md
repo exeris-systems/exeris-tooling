@@ -34,7 +34,7 @@ It is not a module of the Maven reactor. It has its own build (`npm`), its own t
 | `exeris-gen generate` (alias `gen`) | Reads `--input` (default `target/classes/exeris-metadata`) and writes under `--output` (default `src/app/generated`) |
 | `exeris-gen init` | Writes `exeris-codegen.json`; `--views-only` presets a configuration for `@View` pages in an application you own |
 
-`generate` reads `exeris-codegen.json` when present; only the flags typed on the command line override it. The switches are `--api-base`, `--app-name`, `--no-zod`, `--no-services`, `--no-forms`, `--no-lists`, `--no-details`, `--no-stores`, `--no-sagas`, `--no-events`, `--tests`, `--no-scaffold`, `--render csr|ssg`, `--peer <name>=<path>` (repeatable), `--overwrite`, `--dry-run` and `--verbose`. `--framework`, `--styling` and `--backend` are accepted and printed; `--backend` has one value, `KERNEL`, and no generator branches on the other two. What each generator writes and under which flag is the TypeScript section of the [generator catalogue](../generators.md#typescript-generators).
+`generate` reads `exeris-codegen.json` when present; only the flags typed on the command line override it. The switches are `--api-base`, `--app-name`, `--no-zod`, `--no-services`, `--no-forms`, `--no-lists`, `--no-details`, `--no-stores`, `--no-sagas`, `--no-events`, `--tests`, `--no-scaffold`, `--render csr|ssg`, `--peer <name>=<path>` or `--peer <name>=mvn:<groupId>:<artifactId>:<version>` (repeatable), `--overwrite`, `--dry-run` and `--verbose`. `--framework`, `--styling` and `--backend` are accepted and printed; `--backend` has one value, `KERNEL`, and no generator branches on the other two. What each generator writes and under which flag is the TypeScript section of the [generator catalogue](../generators.md#typescript-generators).
 
 ### Reading the metadata
 
@@ -74,7 +74,9 @@ The command line prints its errors without an identifier: the `TS` area of [ADR-
 | `--input` exists and holds no metadata, and no peer is declared | A warning, exit status 0; nothing is generated or deleted |
 | A metadata file does not match `DomainMetadataSchema` | `Error:` with the Zod message, exit status 1 |
 | A declared peer has no manifest or a `schemaVersion` below the floor | The run fails; a peer contract that cannot be verified is not emitted from |
-| A declared peer path is a jar, or a Maven coordinate | Not read as a contract: a peer path is a directory, either the contract directory or one that holds `META-INF/exeris/contract/`; resolving a jar or a coordinate is the Java side's |
+| A declared peer is a `.jar` path or a Maven coordinate | Read: only the entries directly under `META-INF/exeris/contract/` are looked at, in memory, and nothing is extracted. A coordinate (`peers[].coordinate`, or `mvn:` on `--peer`) is looked up in the local Maven repository (`mavenLocalRepository`, default `~/.m2/repository`), then downloaded over HTTPS from `mavenRepositories` in order (default Maven Central). A download is a release only, is checked against the repository's `.sha1` before use and is not cached; a SNAPSHOT resolves from the local repository only; no credential is read |
+| A declared peer's jar entry leaves the contract directory, fails its CRC-32, is not a ZIP, or its download has a missing or mismatching `.sha1` | The run fails naming the peer; the jar is read without Maven or Java and without a runtime dependency |
+| A declared peer path is a directory | Read: either the contract directory or one that holds `META-INF/exeris/contract/` |
 | A generated path would escape the output directory | `Target path escapes output directory`, and the run fails |
 | An existing file is not the tool's | It is left in place and not recorded; rerun with `--overwrite` to replace it |
 | `init` finds `exeris-codegen.json` already present | A warning, exit status 1, unless `--force` |

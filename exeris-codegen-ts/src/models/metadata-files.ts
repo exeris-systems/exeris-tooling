@@ -68,36 +68,55 @@ export function findMetadataFiles(inputPath: string): string[] {
  * `cap-manifest.json` next to its entities.
  */
 export function loadMetadataFamilies(files: string[], onFile?: OnMetadataFile): MetadataFamilies {
-  const domains: DomainMetadata[] = [];
-  const enums: EnumMetadataForGen[] = [];
-  const views: ViewMetadata[] = [];
-
+  const out: MetadataFamilies = { domains: [], enums: [], views: [] };
   for (const file of files) {
-    const name = basename(file);
-    const content = readFileSync(file, 'utf-8');
+    collectMetadataFile(basename(file), readFileSync(file, 'utf-8'), out, (family) =>
+      onFile?.(family, file),
+    );
+  }
+  return out;
+}
 
-    if (name.startsWith('enum_')) {
-      onFile?.('enum', file);
-      enums.push(JSON.parse(content) as EnumMetadataForGen);
-      continue;
-    }
-    if (name.startsWith('view_')) {
-      onFile?.('view', file);
-      views.push(parseViewJson(JSON.parse(content)));
-      continue;
-    }
+/**
+ * The same split as {@link loadMetadataFamilies} over files already held in memory — a peer's
+ * contract read out of a jar, where there is no path to read from. `name` is the file name inside
+ * its directory.
+ */
+export function loadMetadataFamiliesFromContents(
+  files: ReadonlyArray<{ name: string; content: string }>,
+): MetadataFamilies {
+  const out: MetadataFamilies = { domains: [], enums: [], views: [] };
+  for (const file of files) {
+    collectMetadataFile(file.name, file.content, out);
+  }
+  return out;
+}
 
-    onFile?.('domain', file);
-    const json = JSON.parse(content) as unknown;
-    if (typeof json === 'object' && json !== null) {
-      const obj = json as Record<string, unknown>;
-      if (Array.isArray(obj.domains)) {
-        domains.push(...parseExerisMetadata(json).domains);
-      } else if (typeof obj.entityName === 'string') {
-        domains.push(parseDomainMetadata(json));
-      }
-    }
+function collectMetadataFile(
+  name: string,
+  content: string,
+  out: MetadataFamilies,
+  onFamily?: (family: 'domain' | 'enum' | 'view') => void,
+): void {
+  if (name.startsWith('enum_')) {
+    onFamily?.('enum');
+    out.enums.push(JSON.parse(content) as EnumMetadataForGen);
+    return;
+  }
+  if (name.startsWith('view_')) {
+    onFamily?.('view');
+    out.views.push(parseViewJson(JSON.parse(content)));
+    return;
   }
 
-  return { domains, enums, views };
+  onFamily?.('domain');
+  const json = JSON.parse(content) as unknown;
+  if (typeof json === 'object' && json !== null) {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.domains)) {
+      out.domains.push(...parseExerisMetadata(json).domains);
+    } else if (typeof obj.entityName === 'string') {
+      out.domains.push(parseDomainMetadata(json));
+    }
+  }
 }
