@@ -17,6 +17,7 @@ import eu.exeris.tooling.codegen.core.capability.CapabilityGraph;
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
 import eu.exeris.tooling.codegen.core.capability.CapabilityModuleDescriptor;
 import eu.exeris.tooling.codegen.core.capability.CompositionStamp;
+import eu.exeris.tooling.codegen.core.capability.KernelTypeCatalog;
 import eu.exeris.tooling.codegen.core.contract.ContractLayout;
 import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.core.driver.RequiredDrivers;
@@ -63,6 +64,7 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -104,6 +106,13 @@ public final class CodegenPipeline {
     private final GeneratorRegistry registry;
     private final KernelApplicationGenerator applicationGenerator;
     private final ObjectMapper mapper;
+
+    /**
+     * What the build's compile classpath says about kernel SPI types, for the capability graph.
+     * Set once by the caller that owns a classpath; without one every kernel requirement is
+     * reported as unverified. Not constructor-injected for the same reason as the generators below.
+     */
+    private volatile KernelTypeCatalog kernelTypes = KernelTypeCatalog.UNAVAILABLE;
 
     // T2/ADR-058. Not constructor-injected: the public constructor is the seam tests use to swap
     // the registry or the mapper, and widening it for two stateless emitters that the test channel
@@ -158,6 +167,34 @@ public final class CodegenPipeline {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.applicationGenerator = Objects.requireNonNull(applicationGenerator, "applicationGenerator");
         this.mapper = Objects.requireNonNull(mapper, "mapper");
+    }
+
+    /**
+     * Gives the capability graph the compile classpath of the module being built, so a
+     * {@code @Requires} on a kernel SPI type is checked against the pinned kernel. The classpath is
+     * read when the first kernel requirement is resolved, by class-file presence; no class is loaded.
+     *
+     * @param classpath supplies the classpath entries, jars and class directories
+     * @return this pipeline
+     * @since 0.12
+     */
+    public CodegenPipeline kernelClasspath(Supplier<List<Path>> classpath) {
+        this.kernelTypes = KernelTypeCatalog.ofClasspath(classpath);
+        return this;
+    }
+
+    /**
+     * Gives the capability graph the compile classpath of the module being built, together with the
+     * artefacts that could not be resolved. An incomplete classpath never refuses a kernel
+     * requirement: one not found on the resolved entries is reported as unverified.
+     *
+     * @param resolution supplies the classpath; read when the first kernel requirement is resolved
+     * @return this pipeline
+     * @since 0.12
+     */
+    public CodegenPipeline kernelResolution(Supplier<KernelTypeCatalog.Classpath> resolution) {
+        this.kernelTypes = KernelTypeCatalog.ofResolution(resolution);
+        return this;
     }
 
     /**
@@ -963,10 +1000,8 @@ public final class CodegenPipeline {
         // CompositionStamp computed AFTER validation succeeds — the throw path
         // (unsatisfied @Requires / version mismatch / cycle) is identical, and this
         // gate discards the graph without emitting a manifest.
-        CapabilityGraph graph = CapabilityGraph.build(capabilities);
-        for (String warning : graph.warnings()) {
-            LOG.log(Level.WARNING, DiagnosticId.OPTIONAL_REQUIREMENT_UNSATISFIED.format("capability: " + warning));
-        }
+        CapabilityGraph graph = CapabilityGraph.build(capabilities, CompositionStamp.UNVERSIONED, kernelTypes);
+        reportGraph(graph);
         return capabilities.size();
     }
 
@@ -1066,7 +1101,7 @@ public final class CodegenPipeline {
         String compositionVersion = compositionVersion();
         CapabilityGraph graph;
         try {
-            graph = CapabilityGraph.build(capabilities, compositionVersion);
+            graph = CapabilityGraph.build(capabilities, compositionVersion, kernelTypes);
         } catch (CapabilityGraphException e) {
             if (!deferCapabilityFailure) {
                 throw e;
@@ -1089,13 +1124,32 @@ public final class CodegenPipeline {
             }
             return 0;
         }
-        for (String warning : graph.warnings()) {
-            LOG.log(Level.WARNING, DiagnosticId.OPTIONAL_REQUIREMENT_UNSATISFIED.format("capability: " + warning));
-        }
+        reportGraph(graph);
 
         writer.writeResource(CAP_MANIFEST, serializeManifest(graph));
         LOG.log(Level.INFO, "Wrote " + CAP_MANIFEST + " (init order: " + graph.initOrder() + ")");
         return 1;
+    }
+
+    /**
+     * Reports what a resolved graph says beyond its verdict: each unsatisfied optional requirement,
+     * each requirement the kernel provides, and each kernel requirement that could not be checked.
+     * One report for every entry point, so {@code exeris:generate} and
+     * {@code exeris:verify-capabilities} print the same lines for the same graph.
+     */
+    private static void reportGraph(CapabilityGraph graph) {
+        for (String warning : graph.warnings()) {
+            LOG.log(Level.WARNING, DiagnosticId.OPTIONAL_REQUIREMENT_UNSATISFIED.format("capability: " + warning));
+        }
+        for (CapabilityGraph.Resolution r : graph.resolutions()) {
+            if (r.providedByKernel()) {
+                LOG.log(Level.INFO, "capability: module " + r.module() + " @Requires " + r.service()
+                        + " — provided by the kernel");
+            }
+        }
+        for (String line : graph.unverifiedKernelRequirements()) {
+            LOG.log(Level.WARNING, DiagnosticId.CAP_KERNEL_REQUIRES_UNVERIFIED.format("capability: " + line));
+        }
     }
 
     /**
@@ -1150,7 +1204,7 @@ public final class CodegenPipeline {
                     + ", got " + contractDir);
         }
 
-        CapabilityGraph graph = CapabilityGraph.build(loadCapabilities(metadataDir), compositionVersion());
+        CapabilityGraph graph = CapabilityGraph.build(loadCapabilities(metadataDir), compositionVersion(), kernelTypes);
         String manifest = serializeManifest(graph);
 
         // Name -> bytes, in file-name order: the entry set and its order are a function of the

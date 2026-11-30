@@ -14,9 +14,10 @@ import java.util.List;
  * <p>Per ADR-024 obligation 7 (the 2026-06-17 "Validation Stamp Lifecycle" amendment) the
  * stamp carries three things:
  * <ul>
- *   <li>{@link #validated} — the verdict. Always {@code true} in an emitted manifest: a
- *       failed validation throws {@link CapabilityGraphException} and no manifest is
- *       written, so the field's presence (not its value) is what the platform asserts.</li>
+ *   <li>{@link #validated} — the verdict. {@code true} when every requirement resolved. A
+ *       failed validation throws {@link CapabilityGraphException} and no manifest is written;
+ *       {@code false} says that a requirement could not be checked (a kernel SPI type, on a build
+ *       with no complete classpath), and the composition runtime refuses to start on it.</li>
  *   <li>{@link #compositionVersion} — the composition's release identity, a <em>build
  *       input</em> (not derivable from the graph), supplied via the
  *       {@code -Dexeris.composition.version} seam.</li>
@@ -32,7 +33,8 @@ import java.util.List;
  * catches <em>honest</em> mistakes; it is explicitly <b>not</b> a tamper-proof lock or a
  * licence gate (ADR-023 enforcement is contractual, not technical).
  *
- * @param validated          the verdict; {@code true} in every emitted manifest
+ * @param validated          the verdict; {@code false} when a requirement that is not optional
+ *                           could not be checked
  * @param compositionVersion the composition's release identity, {@link #UNVERSIONED} when the
  *                           build supplies none
  * @param contentBinding     {@code "sha256:"} and the hex SHA-256 of the canonical cap-set
@@ -57,9 +59,24 @@ public record CompositionStamp(
      * @return a stamp with {@code validated = true}, the effective version and the content binding
      */
     public static CompositionStamp of(List<CapabilityModuleDescriptor> sortedModules, String compositionVersion) {
+        return of(sortedModules, compositionVersion, true);
+    }
+
+    /**
+     * Builds the stamp for a deterministically-sorted module list whose graph did not fail, with
+     * the verdict given: {@code false} when a requirement that is not optional was left unchecked.
+     *
+     * @param sortedModules      modules sorted by qualified name
+     * @param compositionVersion the composition release identity, or {@code null}/blank → {@link #UNVERSIONED}
+     * @param validated          whether every requirement that is not optional is satisfied
+     * @return a stamp with the verdict, the effective version and the content binding
+     * @since 0.12
+     */
+    static CompositionStamp of(List<CapabilityModuleDescriptor> sortedModules, String compositionVersion,
+                               boolean validated) {
         String version = (compositionVersion == null || compositionVersion.isBlank())
                 ? UNVERSIONED : compositionVersion;
-        return new CompositionStamp(true, version, computeBinding(sortedModules));
+        return new CompositionStamp(validated, version, computeBinding(sortedModules));
     }
 
     /**

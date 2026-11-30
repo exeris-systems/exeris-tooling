@@ -450,6 +450,17 @@ public enum DiagnosticId {
     CAP_TIER_WALL_SCANNED_NOTHING("EXT-PLUG-2206",
             "The build declares capability modules but the cap-tier Wall found no compiled classes to scan."),
 
+    /**
+     * A {@code @Requires} on a type of the kernel SPI namespace that the kernel the build pins does
+     * not have, or that carries a version range.
+     */
+    CAP_KERNEL_REQUIRES_REFUSED("EXT-PLUG-2207",
+            "A @Requires on a kernel SPI type names a type the pinned kernel lacks or carries a range."),
+
+    /** A {@code @Requires} on a kernel SPI type could not be checked: no classpath to read. */
+    CAP_KERNEL_REQUIRES_UNVERIFIED("EXT-PLUG-2208",
+            "A @Requires on a kernel SPI type could not be checked against the pinned kernel."),
+
     // -----------------------------------------------------------------------
     // EXT-PLUG-23xx — exeris:verify-runtime
     // -----------------------------------------------------------------------

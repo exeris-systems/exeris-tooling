@@ -3,16 +3,19 @@ package eu.exeris.tooling.codegen.maven;
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.ResolutionScope;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Set;
 
 /**
  * {@code exeris:contract} — publishes the backend's contract artifact inside its own jar
@@ -29,7 +32,10 @@ import java.nio.file.Path;
  *
  * @since 0.12
  */
-@Mojo(name = ContractMojo.GOAL, defaultPhase = LifecyclePhase.PROCESS_CLASSES, threadSafe = true)
+@Mojo(name = ContractMojo.GOAL,
+        defaultPhase = LifecyclePhase.PROCESS_CLASSES,
+        requiresDependencyResolution = ResolutionScope.COMPILE,
+        threadSafe = true)
 public class ContractMojo extends AbstractMojo {
 
     /** Goal name. */
@@ -52,6 +58,13 @@ public class ContractMojo extends AbstractMojo {
     /** Skip publishing the contract alone. */
     @Parameter(property = "exeris.contract.skip", defaultValue = "false")
     boolean skipContract;
+
+    /**
+     * The main-scope dependencies of the module, where the pinned kernel's SPI jar is; a {@code @Requires}
+     * on a kernel SPI type is checked against it exactly as {@code exeris:verify-capabilities} does.
+     */
+    @Parameter(defaultValue = "${project.artifacts}", readonly = true)
+    Set<Artifact> artifacts;
 
     /** Packaging of the project; a {@code pom} module has no jar to carry a contract. */
     @Parameter(defaultValue = "${project.packaging}", readonly = true)
@@ -92,6 +105,7 @@ public class ContractMojo extends AbstractMojo {
             getLog().info("exeris:contract skipped (packaging pom: no jar carries a contract)");
             return;
         }
+        pipeline.kernelResolution(() -> ClasspathPaths.mainScopeClasspath(artifacts));
         try {
             int files = writer.write(metadataDir.toPath(), contractDir.toPath());
             getLog().info("Contract written: " + contractDir + " (" + files + " file(s))");

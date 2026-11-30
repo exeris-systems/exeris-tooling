@@ -129,5 +129,17 @@
     "since": "0.12",
     "adr": "ADR-113",
     "justification": "A standalone @Saga is a saga flow and not an entity: the processor marks its metadata with standaloneSaga and the generator emits the flow and the flow's test for it, where it emitted every entity file and demanded getId, setId and a .domain package. A metadata file with no key reads as an entity, so an application is recompiled with the 0.12.0 processor to get the new output. The table a removed migration created stays in a deployed database. docs/migration/0.12.0/java-07-standalone-saga-is-a-flow-and-not-an-entity.md carries the steps."
+  },
+  {
+    "signature": "EXT-PLUG-2207 (exeris:generate, exeris:verify-capabilities, exeris:contract, CodegenMain): a @Requires whose service is in eu.exeris.kernel.spi or a subpackage fails the capability graph when the type is not on the module's compile classpath, or when it carries a version range; EXT-PLUG-2208 (warning): such a requirement could not be checked for want of a complete classpath, and unless it is optional cap-manifest.json is stamped validated: false",
+    "since": "0.12",
+    "adr": "ADR-024",
+    "justification": "A requirement on a kernel SPI type was matched against the capabilities' @Provides and so always failed unless it was optional. It is now satisfied by the kernel when the pinned kernel has the type, and refused when it does not or when it names a range, so a capability that declared such a requirement with optional = true to get past the build keeps building, and one that names a type the kernel lacks or a range now fails. docs/migration/0.12.0/java-07-requires-on-a-kernel-spi-type-is-satisfied-by-the-kernel.md carries the steps."
+  },
+  {
+    "signature": "cap-manifest.json: Resolution gains providedByKernel (boolean, true for a kernel-satisfied requirement, omitted when false); schemaVersion stays 2",
+    "since": "0.12",
+    "adr": "ADR-048",
+    "justification": "A requirement the kernel provides is listed in the manifest with no providers and providedByKernel true, so the start-up contract is complete. The member is omitted when false, so a manifest without a kernel requirement is byte-identical to before, and a reader that ignores unknown members, as the composition runtime does, is unaffected. docs/migration/0.12.0/java-07-requires-on-a-kernel-spi-type-is-satisfied-by-the-kernel.md carries the steps."
   }
 ]
