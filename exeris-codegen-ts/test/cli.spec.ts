@@ -301,4 +301,46 @@ describe('exeris-gen generate', () => {
     expect(run.output).toContain('Would skip (not generated here): pages/about.component.ts');
     expect(run.output).toContain('Would create: pages/about.route.ts');
   });
+
+  describe('CUSTOM blocks', () => {
+    function customView(dir: string, customType: string): void {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'view_Home.json'),
+        JSON.stringify({
+          name: 'Home',
+          packageName: 'com.site',
+          qualifiedName: 'com.site.Home',
+          view: { name: 'Home', route: 'home', regions: [{ components: [{ type: 'CUSTOM', customType }] }] },
+        }),
+      );
+    }
+
+    it('imports the component found in the block directory into the generated page', () => {
+      customView(join(work, 'meta'), 'StatTile');
+      const blocks = join(work, 'out', 'src', 'app', 'blocks');
+      mkdirSync(blocks, { recursive: true });
+      writeFileSync(
+        join(blocks, 'tile.ts'),
+        "@Component({ selector: 'stat-tile', template: '' })\nexport class StatTileComponent {}\n",
+      );
+
+      const run = generate('-i', 'meta', '-o', 'out');
+
+      expect(run.status).toBe(0);
+      const page = readFileSync(join(work, 'out', 'src', 'app', 'pages', 'home.component.ts'), 'utf-8');
+      expect(page).toContain("import { StatTileComponent } from '../blocks/tile';");
+    });
+
+    it('fails naming the customType, the selector and the directory when no component declares it', () => {
+      customView(join(work, 'meta'), 'StatTile');
+
+      const run = generate('-i', 'meta', '-o', 'out');
+
+      expect(run.status).not.toBe(0);
+      expect(run.output).toContain("customType 'StatTile'");
+      expect(run.output).toContain("selector 'stat-tile'");
+      expect(run.output).toContain(join(work, 'out', 'src', 'app', 'blocks'));
+    });
+  });
 });

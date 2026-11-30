@@ -93,6 +93,12 @@ describe('GeneratorConfigSchema', () => {
     expect(GeneratorConfigSchema.parse({ customBlocks: { StarRating: entry } }).customBlocks).toEqual({ StarRating: entry });
   });
 
+  it('customBlocksDir defaults to src/app/blocks, keeps a value and rejects an empty one', () => {
+    expect(GeneratorConfigSchema.parse({}).customBlocksDir).toBe('src/app/blocks');
+    expect(GeneratorConfigSchema.parse({ customBlocksDir: 'src/ui' }).customBlocksDir).toBe('src/ui');
+    expect(() => GeneratorConfigSchema.parse({ customBlocksDir: '' })).toThrow();
+  });
+
   it('customBlocks rejects a symbol that is no identifier and an empty module specifier', () => {
     expect(() => GeneratorConfigSchema.parse({ customBlocks: { A: { import: './a', symbol: 'star-rating' } } })).toThrow();
     expect(() => GeneratorConfigSchema.parse({ customBlocks: { A: { import: '', symbol: 'A' } } })).toThrow();

@@ -390,6 +390,9 @@ jobs:
           grep -q '<figure[^>]*data-block="IMAGE"' "$out/home/index.html"
           grep -q '<img[^>]* src="/assets/diagram.svg"' "$out/home/index.html"
           grep -q '<figcaption>From metadata to HTML</figcaption>' "$out/home/index.html"
+          # The two CUSTOM blocks: StatTile resolved by its selector, Callout through customBlocks.
+          grep -q '<p class="exeris-stat-tile">Pages: 3</p>' "$out/home/index.html"
+          grep -q '<aside class="exeris-callout">Mapped by override</aside>' "$out/home/index.html"
           grep -q 'data-block="RICH_TEXT"' "$out/about-us/index.html"
           grep -q '<h2>About this site</h2>' "$out/about-us/index.html"
           grep -q '<strong>metadata</strong>' "$out/about-us/index.html"

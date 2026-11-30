@@ -21,6 +21,7 @@ import { findMetadataFiles, loadMetadataFamilies } from './models/metadata-files
 import { resolvePeerContracts, type PeerContract } from './peers/peer-contract.js';
 import { buildGeneratedFiles, SEED_PATHS } from './orchestrator.js';
 
+import { resolveCustomBlocks } from './custom-blocks.js';
 import { notFoundView, viewReadsEntityData } from './generators/angular/view-gen.js';
 import type { ViewMetadata } from './models/domain-model.js';
 import { getStrategy } from './core/backend-strategy.js';
@@ -356,7 +357,10 @@ async function runGenerate(config: GeneratorConfig): Promise<void> {
   // artefacts + the enum module are emitted by the real generators under src/app
   // (one tree); generateAppStructure adds the scaffold only. The presentation-IR
   // views emit one page component + route each (RFC-2026-06-28).
-  const generatedFiles = buildGeneratedFiles(domains, enums, config, views, peers);
+  // CUSTOM block components are resolved here, from the consumer's block directory, so the
+  // composition below reads no file (ADR-111, obligation 14).
+  const customBlocks = resolveCustomBlocks(views, config, { outputPath, cwd: process.cwd() });
+  const generatedFiles = buildGeneratedFiles(domains, enums, { ...config, customBlocks }, views, peers);
   warnNotFoundViewNotPrerendered(config, views);
 
   // Write files

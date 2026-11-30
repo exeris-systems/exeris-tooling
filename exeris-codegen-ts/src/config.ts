@@ -137,8 +137,8 @@ export const GeneratorConfigSchema = z.object({
    *  A CUSTOM block emits the element its customType names; Angular compiles it only when the
    *  page component imports the class behind it. Each entry names that class (`symbol`) and the
    *  module it is exported from (`import`), written verbatim into the page's import, so a relative
-   *  specifier resolves from `src/app/pages/`. A view with a CUSTOM block that has no entry fails
-   *  generation. The component receives the block's `props` JSON through an input named `props`. */
+   *  specifier resolves from `src/app/pages/`. An entry wins over `customBlocksDir`. A view with a
+   *  CUSTOM block that neither has an entry nor a matching component fails generation. The component receives the block's `props` JSON through an input named `props`. */
   customBlocks: z
     .record(
       z.string(),
@@ -148,6 +148,14 @@ export const GeneratorConfigSchema = z.object({
       }),
     )
     .default({}),
+
+  /** The directory the CLI reads to find the component behind a CUSTOM block that `customBlocks`
+   *  has no entry for, relative to the app root: `outputPath` with the scaffold on, the working
+   *  directory with it off. It must stay inside the app root. The one `*.ts` file (not `*.spec.ts`)
+   *  directly in it whose `selector` string literal is the block's kebab-cased customType supplies
+   *  the component: the first `export class` after the literal. No match, or more than one, fails
+   *  generation. Nothing is written into it. File-only; it has no CLI flag. */
+  customBlocksDir: z.string().min(1).default('src/app/blocks'),
 
   /** What heads a `@View` page component unless `viewHeadings` has an entry for the view.
    *  `'title'` emits the view's title (else its name) as the page's `<h1>`; `'none'` emits no
@@ -239,6 +247,7 @@ export const DEFAULT_CONFIG: GeneratorConfig = {
   peers: [],
   generateTests: false,
   customBlocks: {},
+  customBlocksDir: 'src/app/blocks',
   viewHeading: 'title',
   viewHeadings: {},
   scaffold: true,
