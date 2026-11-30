@@ -511,6 +511,11 @@ export const DomainMetadataSchema = z.object({
   navMenu: NavMenuMetadataSchema.optional(),
   permissions: z.array(z.string()).optional(),
   routeAccess: z.enum(['PUBLIC', 'AUTHENTICATED']).optional(),
+
+  // Tooling's own key, not a member of the SDK record: the processor writes `true` for a `@Saga`
+  // type that carries no `@ExerisDomain`, which is a saga state machine and not an entity. An
+  // absent key reads as `false`, so a file written by an earlier processor describes an entity.
+  standaloneSaga: z.boolean().default(false),
 });
 
 export type DomainMetadata = z.infer<typeof DomainMetadataSchema>;

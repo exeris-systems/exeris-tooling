@@ -40,6 +40,7 @@ import { generateViewMain, generateViewRoutesAggregate, generateViewServerRoutes
 import { generateView, generateViewRoute, isPageView } from './generators/angular/view-gen.js';
 import { generateLayouts } from './generators/angular/layout-gen.js';
 import { servesHttp } from './generators/angular/entity-views.js';
+import { partitionDomains } from './models/standalone-saga.js';
 import { generateHttpErrorHelper, needsHttpErrorHelper } from './generators/angular/http-error-gen.js';
 import { generatePeerTypes } from './generators/api/peer-type-gen.js';
 import type { PeerContract } from './peers/peer-contract.js';
@@ -115,8 +116,14 @@ export function buildGeneratedFiles(
 
   // Every row the server returns carries the entity's key, so every generator sees it among the
   // entity's fields, also where the metadata leaves out a key the entity inherits.
-  const domains = declaredDomains.map(withPrimaryKey);
-  const peers = declaredPeers.map((peer) => ({ ...peer, domains: peer.domains.map(withPrimaryKey) }));
+  // A standalone saga is not an entity: it keeps its state machine and none of the entity surface,
+  // here or in a peer's contract.
+  const { entities, standaloneSagas } = partitionDomains(declaredDomains);
+  const domains = entities.map(withPrimaryKey);
+  const peers = declaredPeers.map((peer) => ({
+    ...peer,
+    domains: partitionDomains(peer.domains).entities.map(withPrimaryKey),
+  }));
 
   // Hoisted above the per-entity loop: the event generator needs a context for BOTH its
   // per-entity handler and its app-wide bus, and building one per entity would be wasteful
@@ -205,6 +212,14 @@ export function buildGeneratedFiles(
     }
   }
 
+  // A standalone saga has its state machine and nothing of an entity's surface.
+  if (config.generateSagas) {
+    for (const standalone of standaloneSagas) {
+      const saga = generateSaga(standalone, config);
+      if (saga) appTree.push(saga);
+    }
+  }
+
   // Real per-entity Zod schemas + type/schema barrels (gated by config.generateZod).
   // These were a stub before (T20); the schemas reference the real enum module above.
   if (hasTypeSurface) {
@@ -213,7 +228,7 @@ export function buildGeneratedFiles(
 
   // The status-to-message helper is app-wide: one file the per-entity components, stores and
   // sagas import. An app with no entity has nothing that imports it and gets none.
-  if (needsHttpErrorHelper(domains, config)) {
+  if (needsHttpErrorHelper(domains, config, standaloneSagas)) {
     appTree.push(generateHttpErrorHelper());
   }
 
@@ -263,7 +278,8 @@ export function buildGeneratedFiles(
   // slice): its consumer need not be an Angular app, so the tree is written at the output root
   // (`peers/<name>/…`) and no app scaffold is emitted. A local enum is part of the app's own type
   // surface (`types/`), which lives under `src/app/` beside the scaffold, so it keeps the app layout.
-  const contractsOnly = peers.length > 0 && domains.length === 0 && enums.length === 0 && views.length === 0;
+  const contractsOnly = peers.length > 0 && domains.length === 0 && enums.length === 0 && views.length === 0
+    && standaloneSagas.length === 0;
 
   // Peer DTOs (T42) and the client of each peer entity that serves an HTTP API (ADR-048 §14).
   // Peers arrive sorted by their consumer-declared name; each tree is self-contained — its own
@@ -279,7 +295,7 @@ export function buildGeneratedFiles(
   // barrel, the view routes as one array for the consumer's routes file, and under `render: 'ssg'`,
   // the view routes' prerender list for the consumer's server routes file.
   if (!contractsOnly && !config.scaffold) {
-    const barrel = generateAppBarrel(domains, enums, config);
+    const barrel = generateAppBarrel(domains, enums, config, standaloneSagas);
     if (barrel) appTree.push(barrel);
     const viewRoutes = generateViewRoutesAggregate(views);
     if (viewRoutes) appTree.push(viewRoutes);
@@ -304,7 +320,7 @@ export function buildGeneratedFiles(
   // tree, so it never carries a backend piece no emitted file uses.
   if (!contractsOnly && config.scaffold) {
     const needs = { ...deriveScaffoldNeeds(domains, appTree), authInterceptor, routeRequirements: rows };
-    generatedFiles.push(...generateAppStructure(domains, enums, config, views, needs));
+    generatedFiles.push(...generateAppStructure(domains, enums, config, views, needs, standaloneSagas));
   }
 
   return generatedFiles;

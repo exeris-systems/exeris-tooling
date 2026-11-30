@@ -424,5 +424,11 @@
     "since": "0.12",
     "adr": "ADR-113",
     "justification": "An API-triggered saga is started by POST {base}/{id}/saga, which the generated frontend did not call. The entity service posts to it and the detail view offers a start control, rendered as the action buttons are, with no permission check of its own: the route guard and the server's route-policy row are the gates. The change is additive for an entity whose saga trigger is not API. Metadata that carries a SCHEDULED trigger was read and ignored, and is now refused by the loader as the processor refuses it. docs/migration/0.12.0/ts-10-saga-start-service-method-and-detail-control.md carries the step."
+  },
+  {
+    "signature": "DomainMetadata: + standaloneSaga (boolean, default false); generated output: a domain with standaloneSaga true gets sagas/<name>.saga.ts and its barrel export, and no types, schemas, service, store, form, list, detail, stream client, route or navigation entry, and no type under peers/<name>/",
+    "since": "0.12",
+    "adr": "ADR-113",
+    "justification": "A standalone @Saga is a state machine and not an entity. The key the processor writes for it is read by the schema and decides which of the domains of a build is an entity; a file with no key reads as an entity, so its output is unchanged. docs/migration/0.12.0/ts-11-standalone-saga-is-a-state-machine-and-not-an-entity.md carries the steps."
   }
 ]

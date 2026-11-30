@@ -9,6 +9,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.EnumMetadata;
 import eu.exeris.tooling.codegen.core.DomainMetadataDefaults;
+import eu.exeris.tooling.codegen.core.LoadedDomains;
 import eu.exeris.tooling.codegen.core.OutputWriter;
 import eu.exeris.tooling.codegen.core.capability.CapTierWall;
 import eu.exeris.tooling.codegen.core.capability.CapTierWallException;
@@ -309,10 +310,12 @@ public final class CodegenPipeline {
         LOG.log(Level.INFO, "target=Exeris Kernel");
         LOG.log(Level.INFO, "base-package=" + (explicitBasePackage != null ? explicitBasePackage : "(auto-detect)"));
 
-        List<DomainMetadata> domains = loadMetadata(metadataDir);
+        LoadedDomains loaded = loadDomains(metadataDir);
+        List<DomainMetadata> domains = loaded.entities();
+        List<DomainMetadata> standaloneSagas = loaded.standaloneSagas();
         List<CapabilityModuleDescriptor> capabilities = loadCapabilities(metadataDir);
 
-        if (domains.isEmpty() && capabilities.isEmpty()) {
+        if (loaded.isEmpty() && capabilities.isEmpty()) {
             LOG.log(Level.WARNING, DiagnosticId.NO_METADATA_FOUND.format(
                     "No domain or capability metadata found in " + metadataDir
                             + " — make sure @ExerisDomain / @CapabilityModule-annotated classes are compiled first"));
@@ -340,15 +343,17 @@ public final class CodegenPipeline {
         // Refused before the first write, so a refused run leaves the generated tree as it was.
         KernelApplicationGenerator.requireDomainPackages(domains);
         KernelRepositoryGenerator.requirePersistableFields(domains);
-        SagaTriggers.require(domains);
+        SagaTriggers.require(loaded.all());
 
         Files.createDirectories(outputDir);
         OutputWriter writer = new OutputWriter(outputDir);
         int filesGenerated = 0;
 
-        if (!domains.isEmpty()) {
-            LOG.log(Level.INFO, "Found " + domains.size() + " domain(s)");
-            for (DomainMetadata domain : domains) {
+        if (!loaded.isEmpty()) {
+            LOG.log(Level.INFO, "Found " + domains.size() + " domain(s)"
+                    + (standaloneSagas.isEmpty()
+                            ? "" : " and " + standaloneSagas.size() + " standalone saga(s)"));
+            for (DomainMetadata domain : loaded.all()) {
                 int fieldCount = domain.fields() != null ? domain.fields().size() : 0;
                 LOG.log(Level.DEBUG, () -> "domain=" + domain.entityName()
                         + " path=" + domain.effectivePath()
@@ -358,7 +363,7 @@ public final class CodegenPipeline {
 
             String basePackage = explicitBasePackage;
             if (basePackage == null) {
-                basePackage = autoDetectBasePackage(domains);
+                basePackage = autoDetectBasePackage(domains, standaloneSagas);
                 LOG.log(Level.INFO, "Auto-detected base-package=" + basePackage);
                 SortedSet<String> packages = entityBasePackages(domains);
                 if (packages.size() > 1) {
@@ -389,6 +394,21 @@ public final class CodegenPipeline {
                     }
                 }
             }
+            // A standalone saga is not an entity: only the generator of its flow runs for it.
+            for (DomainMetadata saga : standaloneSagas) {
+                LOG.log(Level.DEBUG, () -> "generating standalone saga=" + saga.entityName());
+                for (KernelArtifactGenerator generator : generators) {
+                    if (generator.artifactType() != KernelArtifactGenerator.ArtifactType.SAGA) {
+                        continue;
+                    }
+                    for (GeneratedFile file : generator.generateMultiple(saga, domains)) {
+                        if (file != null) {
+                            writeFile(writer, file);
+                            filesGenerated++;
+                        }
+                    }
+                }
+            }
 
             for (PeerModel peer : peerModels) {
                 String peerPackage = PeerPackages.packageName(basePackage, peer.peer());
@@ -411,7 +431,8 @@ public final class CodegenPipeline {
             boolean composed = !capabilities.isEmpty();
             LOG.log(Level.INFO, "Generating application bootstrap"
                     + (composed ? " (with the " + capabilities.size() + "-cap boot conductor)" : ""));
-            for (GeneratedFile file : applicationGenerator.generateAll(domains, basePackage, composed)) {
+            for (GeneratedFile file
+                    : applicationGenerator.generateAll(domains, standaloneSagas, basePackage, composed)) {
                 writeFile(writer, file);
                 LOG.log(Level.DEBUG, () -> "wrote " + file.className()
                         + " (" + applicationGenerator.artifactType() + ")");
@@ -440,7 +461,7 @@ public final class CodegenPipeline {
         // while a prior run owns domain-derived files is the masked-compile-failure
         // signature — the prune below would wipe that committed tree. Refuse unless
         // the teardown is explicit. (Domains present → a normal prune is correct.)
-        if (domains.isEmpty() && !allowEmpty) {
+        if (loaded.isEmpty() && !allowEmpty) {
             int wouldOrphan = writer.countOrphans();
             if (wouldOrphan > 0) {
                 throw new EmptyMetadataException(wouldOrphan, metadataDir, outputDir);
@@ -475,19 +496,38 @@ public final class CodegenPipeline {
      * {@link DomainMetadataDefaults#ABSENT_LIFECYCLE_FLAG} and is left out of that body, as
      * {@link eu.exeris.tooling.codegen.core.MetadataLoader} reads it.
      *
-     * <p>The domains are returned in {@link #DOMAIN_ORDER}, whatever order the directory lists
-     * the files in.
+     * <p>The entities are returned in {@link #DOMAIN_ORDER}, whatever order the directory lists
+     * the files in, followed by the standalone sagas in the same order (see {@link #loadDomains}).
      *
      * @param metadataDir directory holding processor-emitted JSON
-     * @return the domains, sorted by fully-qualified entity name; empty when the directory does
-     *         not exist
+     * @return the entities, then the standalone sagas, each sorted by fully-qualified name; empty
+     *         when the directory does not exist
      * @throws IOException if the metadata cannot be read
      */
     public List<DomainMetadata> loadMetadata(Path metadataDir) throws IOException {
-        List<DomainMetadata> result = new ArrayList<>();
+        return loadDomains(metadataDir).all();
+    }
+
+    /**
+     * Loads the domain metadata as {@link #loadMetadata} reads it, split into the entities and the
+     * standalone sagas. A file is a standalone saga when its tree carries
+     * {@code "standaloneSaga": true}, which only the processor writes, for a {@code @Saga} type
+     * with no {@code @ExerisDomain}; an absent key reads as {@code false}, so a file written by an
+     * earlier processor is an entity. The key is read from the tree and travels
+     * beside the bound record, which has no such component.
+     *
+     * @param metadataDir directory holding processor-emitted JSON
+     * @return both lists, each sorted by fully-qualified name; empty when the directory does not
+     *         exist
+     * @throws IOException if the metadata cannot be read
+     * @since 0.12
+     */
+    public LoadedDomains loadDomains(Path metadataDir) throws IOException {
+        List<DomainMetadata> entities = new ArrayList<>();
+        List<DomainMetadata> standaloneSagas = new ArrayList<>();
 
         if (!Files.exists(metadataDir)) {
-            return result;
+            return new LoadedDomains(entities, standaloneSagas);
         }
 
         List<EnumMetadata> enums = EnumTypes.sorted(loadEnums(metadataDir));
@@ -503,15 +543,17 @@ public final class CodegenPipeline {
                 JsonNode tree = mapper.readTree(jsonFile.toFile());
                 EnumTypes.resolveInto(tree, enums);
                 DomainMetadataDefaults.applyAbsentKeyDefaults(tree);
+                boolean standalone = DomainMetadataDefaults.isStandaloneSaga(tree);
                 DomainMetadata metadata = mapper.treeToValue(tree, DomainMetadata.class);
                 if (metadata.entityName() != null && !metadata.entityName().isBlank()) {
-                    result.add(metadata);
+                    (standalone ? standaloneSagas : entities).add(metadata);
                 }
             }
         }
 
-        result.sort(DOMAIN_ORDER);
-        return result;
+        entities.sort(DOMAIN_ORDER);
+        standaloneSagas.sort(DOMAIN_ORDER);
+        return new LoadedDomains(entities, standaloneSagas);
     }
 
     /**
@@ -531,6 +573,21 @@ public final class CodegenPipeline {
         DomainMetadata first = domains.stream().min(DOMAIN_ORDER)
                 .orElseThrow(() -> new IllegalArgumentException("no domains to detect a base package from"));
         return DomainPackages.basePackage(first);
+    }
+
+    /**
+     * The base package of a build that may have standalone sagas: the entities' as
+     * {@link #autoDetectBasePackage(List)} derives it, and when there is no entity, the package of
+     * the first standalone saga in {@link #DOMAIN_ORDER} with its trailing {@code .domain}, if it
+     * has one, removed.
+     */
+    static String autoDetectBasePackage(List<DomainMetadata> entities, List<DomainMetadata> standaloneSagas) {
+        if (!entities.isEmpty()) {
+            return autoDetectBasePackage(entities);
+        }
+        DomainMetadata first = standaloneSagas.stream().min(DOMAIN_ORDER)
+                .orElseThrow(() -> new IllegalArgumentException("no domains to detect a base package from"));
+        return DomainPackages.lenientBasePackage(first);
     }
 
     /** Each domain's package without its trailing {@code .domain}, sorted, without duplicates. */
@@ -634,8 +691,10 @@ public final class CodegenPipeline {
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(testOutputDir, "testOutputDir");
 
-        List<DomainMetadata> domains = loadMetadata(metadataDir);
-        if (domains.isEmpty()) {
+        LoadedDomains loaded = loadDomains(metadataDir);
+        List<DomainMetadata> domains = loaded.entities();
+        List<DomainMetadata> standaloneSagas = loaded.standaloneSagas();
+        if (loaded.isEmpty()) {
             LOG.log(Level.INFO, "No domain metadata in " + metadataDir
                     + " — no tests to generate (existing generated tests left untouched)");
             return 0;
@@ -643,11 +702,11 @@ public final class CodegenPipeline {
 
         // Refused before the first write, as run(...) refuses it.
         KernelApplicationGenerator.requireDomainPackages(domains);
-        SagaTriggers.require(domains);
+        SagaTriggers.require(loaded.all());
 
         String basePackage = explicitBasePackage;
         if (basePackage == null) {
-            basePackage = autoDetectBasePackage(domains);
+            basePackage = autoDetectBasePackage(domains, standaloneSagas);
         }
 
         Files.createDirectories(testOutputDir);
@@ -655,12 +714,15 @@ public final class CodegenPipeline {
         int filesGenerated = 0;
 
         // Project-wide first: the per-entity tests import their doubles from it.
-        for (GeneratedFile support : testSupportGenerator.generateAll(basePackage, domains)) {
+        for (GeneratedFile support : testSupportGenerator.generateAll(basePackage, loaded.all())) {
             writeFile(writer, support);
             filesGenerated++;
         }
-        writeFile(writer, applicationTestGenerator.generate(domains, basePackage));
-        filesGenerated++;
+        // The application test serves the entities' routes; a build with none has nothing to test.
+        if (!domains.isEmpty()) {
+            writeFile(writer, applicationTestGenerator.generate(domains, basePackage));
+            filesGenerated++;
+        }
 
         for (DomainMetadata domain : domains) {
             // The handler test follows the handler: an entity with restApi = false has neither (ADR-112).
@@ -677,6 +739,11 @@ public final class CodegenPipeline {
                 writeFile(writer, sagaTest);
                 filesGenerated++;
             }
+        }
+        // A standalone saga has its flow's test and no entity test.
+        for (DomainMetadata saga : standaloneSagas) {
+            writeFile(writer, sagaTestGenerator.generate(saga, basePackage, domains));
+            filesGenerated++;
         }
 
         int pruned = writer.pruneOrphansAndWriteManifest();
@@ -718,9 +785,9 @@ public final class CodegenPipeline {
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(itOutputDir, "itOutputDir");
 
-        List<DomainMetadata> domains = loadMetadata(metadataDir);
+        List<DomainMetadata> domains = loadDomains(metadataDir).entities();
         if (domains.isEmpty()) {
-            LOG.log(Level.INFO, "No domain metadata in " + metadataDir
+            LOG.log(Level.INFO, "No entity metadata in " + metadataDir
                     + " — no integration tests to generate (existing ones left untouched)");
             return new IntegrationTestRun(0, null);
         }
@@ -789,7 +856,8 @@ public final class CodegenPipeline {
             throws IOException {
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(runtimeClasspath, "runtimeClasspath");
-        Set<String> required = RequiredDrivers.forDomains(loadMetadata(metadataDir));
+        LoadedDomains loaded = loadDomains(metadataDir);
+        Set<String> required = RequiredDrivers.forDomains(loaded.entities(), loaded.standaloneSagas());
         if (required.isEmpty()) {
             LOG.log(Level.INFO, "No domain metadata in " + metadataDir
                     + " — no emitted application, so no runtime driver to require");
@@ -841,14 +909,20 @@ public final class CodegenPipeline {
                                                                              boolean integrationTests)
             throws IOException {
         Objects.requireNonNull(metadataDir, "metadataDir");
-        List<DomainMetadata> domains = loadMetadata(metadataDir);
+        // A standalone saga's flow imports the same kernel artefacts an entity's code does, so the
+        // main sources and the generated tests are counted over every domain; the integration
+        // tests exist for entities only.
+        LoadedDomains loaded = loadDomains(metadataDir);
+        List<DomainMetadata> domains = loaded.all();
         boolean composed = !loadCapabilities(metadataDir).isEmpty();
         List<RequiredCompileArtifacts.Requirement> required =
                 new ArrayList<>(RequiredCompileArtifacts.forMainSources(domains, composed));
         if (generatedTests) {
             required.addAll(RequiredCompileArtifacts.forGeneratedTests(domains));
         }
-        if (integrationTests && KernelIntegrationScope.withheldReason(domains, composed).isEmpty()) {
+        domains = loaded.entities();
+        if (integrationTests && !domains.isEmpty()
+                && KernelIntegrationScope.withheldReason(domains, composed).isEmpty()) {
             for (RequiredCompileArtifacts.Requirement requirement
                     : RequiredCompileArtifacts.forGeneratedIntegrationTests(domains)) {
                 if (required.stream().noneMatch(r -> r.coordinate().equals(requirement.coordinate()))) {

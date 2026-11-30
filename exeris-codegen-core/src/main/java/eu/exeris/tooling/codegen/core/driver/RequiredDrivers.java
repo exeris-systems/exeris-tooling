@@ -31,7 +31,7 @@ import java.util.Set;
  *   <li>{@code EventProvider} — when some entity declares a {@code @DomainEvent}, which is
  *       what makes an {@code <Entity>EventPublisher} exist.</li>
  *   <li>{@code GraphProvider} — when some entity carries graph metadata.</li>
- *   <li>{@code FlowProvider} — when some entity declares a saga.</li>
+ *   <li>{@code FlowProvider} — when some entity or standalone saga declares a saga.</li>
  *   <li>{@code BlobStorageProvider} — when some entity declares a {@code @Blob} field, which is
  *       what makes a handler take the bound {@code BlobStore}.</li>
  * </ul>
@@ -81,23 +81,38 @@ public final class RequiredDrivers {
      *         application requires no driver to run one
      */
     public static Set<String> forDomains(List<DomainMetadata> domains) {
+        return forDomains(domains, List.of());
+    }
+
+    /**
+     * Returns the SPIs the emitted code needs a provider for when the build also has standalone
+     * sagas, each of which emits a flow and so needs {@link #FLOW_PROVIDER}.
+     *
+     * @param domains         every entity this build emitted code for
+     * @param standaloneSagas every standalone saga of this build
+     * @return the SPIs a provider must be registered for; empty when the build has neither an
+     *         entity nor a standalone saga
+     */
+    public static Set<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
         Set<String> required = new LinkedHashSet<>();
-        if (domains == null || domains.isEmpty()) {
+        boolean noEntities = domains == null || domains.isEmpty();
+        if (noEntities && standaloneSagas.isEmpty()) {
             return required;
         }
+        List<DomainMetadata> entities = noEntities ? List.of() : domains;
         required.add(SUBSYSTEM_PROVIDER);
         required.add(PERSISTENCE_PROVIDER);
         required.add(HTTP_PROVIDER);
-        if (RequiredSubsystems.usesEvents(domains)) {
+        if (RequiredSubsystems.usesEvents(entities)) {
             required.add(EVENT_PROVIDER);
         }
-        if (RequiredSubsystems.usesGraph(domains)) {
+        if (RequiredSubsystems.usesGraph(entities)) {
             required.add(GRAPH_PROVIDER);
         }
-        if (RequiredSubsystems.usesFlow(domains)) {
+        if (RequiredSubsystems.usesFlow(entities, standaloneSagas)) {
             required.add(FLOW_PROVIDER);
         }
-        if (RequiredSubsystems.usesStorage(domains)) {
+        if (RequiredSubsystems.usesStorage(entities)) {
             required.add(BLOB_STORAGE_PROVIDER);
         }
         return required;

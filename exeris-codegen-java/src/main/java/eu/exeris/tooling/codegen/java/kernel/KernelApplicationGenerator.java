@@ -293,14 +293,34 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
      */
     public List<GeneratedFile> generateAll(List<DomainMetadata> domains, String basePackage,
                                            boolean composed) {
+        return generateAll(domains, List.of(), basePackage, composed);
+    }
+
+    /**
+     * Emits the bootstrap skeleton for a project that also declares standalone sagas. A standalone
+     * saga is not an entity: it contributes its saga flow to {@code RuntimeComponents} and its
+     * plan registration to {@code RuntimeLifecycle}, and to nothing else.
+     *
+     * @param domains         the entities of the project; never {@code null}
+     * @param standaloneSagas the standalone sagas of the project; never {@code null}
+     * @param basePackage     the project base package
+     * @param composed        whether this build has a capability composition
+     * @return the four emitted files; always
+     *         {@code [Application, RuntimeComponents, RuntimeLifecycle, GeneratedRoutePolicy]}
+     * @throws EntityPackageLayoutException ({@code EXT-PROC-1033}) if an entity's package does not
+     *         end in {@code .domain}; nothing is emitted
+     * @since 0.12
+     */
+    public List<GeneratedFile> generateAll(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                           String basePackage, boolean composed) {
         requireDomainPackages(domains);
         List<GeneratedFile> files = new ArrayList<>(4);
         // The Jackson 3 sentence is emitted only when a repository in this tree imports it.
         boolean importsJackson = domains.stream().anyMatch(KernelRepositoryGenerator::importsJackson);
         files.add(buildApplication(basePackage, composed, importsJackson,
-                RequiredSubsystems.selector(domains)));
-        files.add(buildRuntimeComponents(domains, basePackage));
-        files.add(buildRuntimeLifecycle(domains, basePackage));
+                RequiredSubsystems.selector(domains, standaloneSagas)));
+        files.add(buildRuntimeComponents(domains, standaloneSagas, basePackage));
+        files.add(buildRuntimeLifecycle(domains, standaloneSagas, basePackage));
         files.add(buildRoutePolicy(domains, basePackage));
         return files;
     }
@@ -910,7 +930,8 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
      * for {@code eu.exeris.kernel.core.http.routing.HttpRouter}) plus the project's own
      * generated types. It adds no requirement to the consumer's build.
      */
-    private GeneratedFile buildRuntimeComponents(List<DomainMetadata> domains, String basePackage) {
+    private GeneratedFile buildRuntimeComponents(List<DomainMetadata> domains,
+                                                 List<DomainMetadata> standaloneSagas, String basePackage) {
         ClassName lifecycleType = ClassName.get(basePackage, "RuntimeLifecycle");
         ClassName applicationType = ClassName.get(basePackage, "Application");
 
@@ -1131,6 +1152,14 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                             component, readers));
                 }
             }
+        }
+
+        // A standalone saga has no repository, service or handler: its flow is the one component.
+        for (DomainMetadata saga : standaloneSagas) {
+            ClassName sagaFlowType = KernelSagaGenerator.sagaFlowType(saga);
+            read(readers, Scope.FLOW_ENGINE, factoryReference(sagaAccessor(sagaFlowType)));
+            addComponent(type, sagaFlowType, sagaAccessor(sagaFlowType),
+                    CodeBlock.of("new $T($T.flowEngine())", sagaFlowType, KERNEL_PROVIDERS));
         }
 
         type.addField(compositionScopesField(readers, applicationType));
@@ -1492,7 +1521,8 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         return routes;
     }
 
-    private GeneratedFile buildRuntimeLifecycle(List<DomainMetadata> domains, String basePackage) {
+    private GeneratedFile buildRuntimeLifecycle(List<DomainMetadata> domains,
+                                                 List<DomainMetadata> standaloneSagas, String basePackage) {
         ClassName selfType = ClassName.get(basePackage, "RuntimeLifecycle");
         ClassName componentsType = ClassName.get(basePackage, COMPONENTS_TYPE_NAME);
         TypeName atomicHttpHandler = ParameterizedTypeName.get(ATOMIC_REFERENCE, HTTP_HANDLER);
@@ -1532,7 +1562,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                 .build());
 
         type.addMethod(buildEdgeHandlerMethod(atomicHttpHandler));
-        type.addMethod(buildRunMethod(domains, streamRoutes));
+        type.addMethod(buildRunMethod(domains, standaloneSagas, streamRoutes));
         if (!streamRoutes.isEmpty()) {
             type.addMethod(buildRequireDecoratedStreamRouteMethod());
         }
@@ -1656,7 +1686,8 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                 .build();
     }
 
-    private MethodSpec buildRunMethod(List<DomainMetadata> domains, List<StreamRoute> streamRoutes) {
+    private MethodSpec buildRunMethod(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                      List<StreamRoute> streamRoutes) {
         MethodSpec.Builder method = MethodSpec.methodBuilder("run")
                 .addModifiers(Modifier.PUBLIC)
                 .returns(TypeName.VOID)
@@ -1722,12 +1753,15 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         // not happen for an instance parked across a restart. Subscribers second, after every
         // publisher has registered its event types (above), since the bus refuses a
         // subscription to an unregistered type.
-        List<String> sagas = sagaAccessors(domains);
+        // Entities first, then standalone sagas: the order the flows are initialised in.
+        List<DomainMetadata> flowDomains = new ArrayList<>(domains);
+        flowDomains.addAll(standaloneSagas);
+        List<String> sagas = sagaAccessors(flowDomains);
         List<String> subscribers = subscriberAccessors(domains);
         if (!sagas.isEmpty()) {
             method.addComment("Saga plans are compiled and registered at boot, not on first schedule():")
                     .addComment("a parked saga resumes only on a registered plan version.");
-            for (DomainMetadata domain : domains) {
+            for (DomainMetadata domain : flowDomains) {
                 ClassName sagaFlowType = KernelSagaGenerator.sagaFlowType(domain);
                 if (sagaFlowType == null) {
                     continue;

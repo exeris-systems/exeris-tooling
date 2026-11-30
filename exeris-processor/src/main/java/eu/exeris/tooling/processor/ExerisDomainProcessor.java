@@ -2272,7 +2272,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             // A standalone @Saga still emits a DomainMetadata JSON, so stamp the
             // ADR-042 baseline-trust fields here too — same treatment as @ExerisDomain,
             // so no exeris-metadata/*.json is left without a trust stamp.
-            writeDomainMetadataWithTrust(sagaName, metadata, element);
+            writeDomainMetadataWithTrust(sagaName, metadata, element, true);
 
             // Under -Aexeris.strict, audit the type-level annotations here too. A standalone
             // @Saga class is where the SDK documents @SagaTransition, and without this call its
@@ -5552,7 +5552,19 @@ public class ExerisDomainProcessor extends AbstractProcessor {
      */
     private void writeDomainMetadataWithTrust(String entityName, DomainMetadata metadata,
                                               TypeElement element) throws IOException {
-        writeMetadata(entityName, buildMetadataNode(objectMapper, metadata, sourceTextOf(element)));
+        writeDomainMetadataWithTrust(entityName, metadata, element, false);
+    }
+
+    /**
+     * As {@link #writeDomainMetadataWithTrust(String, DomainMetadata, TypeElement)}, for a type
+     * whose file may also carry {@code "standaloneSaga": true}.
+     *
+     * @param standaloneSaga whether the type carries {@code @Saga} and not {@code @ExerisDomain}
+     */
+    private void writeDomainMetadataWithTrust(String entityName, DomainMetadata metadata,
+                                              TypeElement element, boolean standaloneSaga) throws IOException {
+        writeMetadata(entityName,
+                buildMetadataNode(objectMapper, metadata, sourceTextOf(element), standaloneSaga));
     }
 
     /**
@@ -5569,11 +5581,29 @@ public class ExerisDomainProcessor extends AbstractProcessor {
      * independent of any {@code @JsonInclude} on the SDK type.
      */
     static ObjectNode buildMetadataNode(ObjectMapper mapper, DomainMetadata metadata, String source) {
+        return buildMetadataNode(mapper, metadata, source, false);
+    }
+
+    /**
+     * Builds the JSON tree as {@link #buildMetadataNode(ObjectMapper, DomainMetadata, String)}
+     * does and, for a standalone saga, adds {@code "standaloneSaga": true} beside
+     * {@code schemaVersion}. The key is tooling's own, not a member of the SDK record, and it is
+     * omitted for every other type, so the file of an entity is byte-identical to one written
+     * without it.
+     *
+     * @param standaloneSaga {@code true} for a type that carries {@code @Saga} and not
+     *                       {@code @ExerisDomain}
+     */
+    static ObjectNode buildMetadataNode(ObjectMapper mapper, DomainMetadata metadata, String source,
+                                        boolean standaloneSaga) {
         ObjectNode node = mapper.valueToTree(metadata);
         BaselineTrust trust = BaselineTrust.current(source != null ? SourceDigest.of(source) : null);
         node.put("schemaVersion", trust.schemaVersion());
         if (trust.sourceDigest() != null) {
             node.put("sourceDigest", trust.sourceDigest());
+        }
+        if (standaloneSaga) {
+            node.put("standaloneSaga", true);
         }
         return node;
     }

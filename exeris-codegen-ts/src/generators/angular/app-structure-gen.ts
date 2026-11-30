@@ -141,7 +141,9 @@ export function generateAppStructure(
   views: ViewMetadata[] = [],
   // What the emitted tree uses (core/scaffold-needs). Defaults to an app with a backend, the
   // scaffold this function emits on its own; the orchestrator passes what it composed.
-  needs: ScaffoldNeeds = BACKEND_SCAFFOLD_NEEDS
+  needs: ScaffoldNeeds = BACKEND_SCAFFOLD_NEEDS,
+  // The standalone sagas of the build: not entities, so they reach the barrel and nothing else.
+  standaloneSagas: DomainMetadata[] = []
 ): GeneratedFile[] {
   const files: GeneratedFile[] = [];
   // Output roots. Project-root files carry no directory prefix: every path is in the
@@ -220,7 +222,7 @@ export function generateAppStructure(
     overwritable: true,
   });
   files.push({ path: `${appRoot}/app.routes.ts`, content: generateAppRoutes(domains, sortedViews), overwritable: false });
-  const barrel = generateAppBarrel(domains, enums, config);
+  const barrel = generateAppBarrel(domains, enums, config, standaloneSagas);
   if (barrel) {
     files.push({ ...barrel, path: `${appRoot}/${barrel.path}` });
   }
@@ -964,9 +966,11 @@ export function generateAppBarrel(
   domains: DomainMetadata[],
   enums: EnumMetadata[],
   config: GeneratorConfig,
+  standaloneSagas: DomainMetadata[] = [],
 ): GeneratedFile | null {
-  if (domains.length === 0 && enums.length === 0) return null;
-  return { path: 'index.ts', content: generateBarrelExport(domains, enums, config), overwritable: true };
+  const sagaMachines = sagaBarrelDomains(domains, config, standaloneSagas);
+  if (domains.length === 0 && enums.length === 0 && sagaMachines.length === 0) return null;
+  return { path: 'index.ts', content: generateBarrelExport(domains, enums, config, sagaMachines), overwritable: true };
 }
 
 /**
@@ -981,17 +985,19 @@ function generateBarrelExport(
   domains: DomainMetadata[],
   enums: EnumMetadata[],
   config: GeneratorConfig,
+  sagaDomains: DomainMetadata[],
 ): string {
-  const exports: string[] = [
-    ...lineHeaderLines('Generated barrel export'),
-    "",
-    "// Enums",
-    "export * from './types/enums';",
-  ];
+  const exports: string[] = [...lineHeaderLines('Generated barrel export')];
+  // The enum module is emitted with the type surface: when the app declares an entity or an enum.
+  if (domains.length > 0 || enums.length > 0) {
+    exports.push("", "// Enums", "export * from './types/enums';");
+  }
 
-  // Every section below re-exports per-entity files; with no entity the enums are all
-  // there is, and empty section headers would advertise surfaces the app does not have.
+  // Every section below re-exports per-entity files; with no entity the enums and the saga state
+  // machines are all there is, and empty section headers would advertise surfaces the app does
+  // not have.
   if (domains.length === 0) {
+    exports.push(...sagaBarrelSection(sagaDomains));
     return exports.join('\n') + '\n';
   }
 
@@ -1100,6 +1106,28 @@ function generateBarrelExport(
     }
   }
 
+  exports.push(...sagaBarrelSection(sagaDomains));
+
+  return exports.join('\n') + '\n';
+}
+
+/**
+ * The domains whose saga state machine the barrel exports: the entities that declare a saga, then
+ * the standalone sagas.
+ */
+function sagaBarrelDomains(
+  domains: DomainMetadata[],
+  config: GeneratorConfig,
+  standaloneSagas: DomainMetadata[],
+): DomainMetadata[] {
+  return config.generateSagas
+    ? [...domains, ...standaloneSagas].filter((d) => sagaMachineName(d) !== null)
+    : [];
+}
+
+/** The barrel lines of the saga state machines; none for no saga. */
+function sagaBarrelSection(sagaDomains: DomainMetadata[]): string[] {
+  const exports: string[] = [];
   // Saga state machines. `providedIn: 'root'` like the event classes, and injected by nothing the
   // pipeline emits — they exist for the consumer's own progress UI, which is the only code that
   // can drive them (the machine carries no transport; see saga-gen's header).
@@ -1109,9 +1137,6 @@ function generateBarrelExport(
   // of those names ambiguous — and an ambiguous star export is dropped silently rather than
   // reported. The shared type names therefore come from the first saga only, exactly as `Page`
   // and `PageRequest` do in the services section above.
-  const sagaDomains = config.generateSagas
-    ? domains.filter((d) => sagaMachineName(d) !== null)
-    : [];
   if (sagaDomains.length > 0) {
     exports.push('', '// Saga state machines');
     let sagaTypesExported = false;
@@ -1127,8 +1152,7 @@ function generateBarrelExport(
       }
     }
   }
-
-  return exports.join('\n') + '\n';
+  return exports;
 }
 
 /**

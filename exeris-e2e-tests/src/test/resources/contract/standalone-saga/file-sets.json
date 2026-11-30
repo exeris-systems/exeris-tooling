@@ -1,0 +1,21 @@
+{
+  "settlement": {
+    "java": {
+      "main": ["eu/exeris/e2e/standalone/billing/saga/SettlementFlow.java"],
+      "test": ["eu/exeris/e2e/standalone/billing/saga/SettlementFlowTest.java"]
+    },
+    "ts": ["src/app/sagas/settlement.saga.ts"]
+  },
+  "order": {
+    "java": [
+      "repository/OrderRepository.java",
+      "service/OrderService.java",
+      "saga/OrderFulfilmentFlow.java"
+    ],
+    "ts": [
+      "src/app/sagas/order.saga.ts",
+      "src/app/services/order.service.ts",
+      "src/app/types/order.types.ts"
+    ]
+  }
+}

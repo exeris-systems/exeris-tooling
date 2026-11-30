@@ -10,7 +10,7 @@ slug: adr/ADR-113
 
 # ADR-113 — `@Saga.trigger` reaches the generated application
 
-- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `EVENT` trigger without a source resolves by its topic)
+- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `EVENT` trigger without a source resolves by its topic) · amended 2026-11-30 (Amendment 2 — a standalone saga is marked in its metadata and emitted as a flow only)
 - **Deciders:** Arkadiusz Przychocki
 - **Repo:** `exeris-tooling` (`exeris-processor`, `exeris-codegen-java`, `exeris-codegen-ts`)
 - **Scope:** tooling / codegen — per-repo
@@ -451,6 +451,50 @@ Both topics are carried at v0.13.3: `DomainEventMetadata.topic` and
 - What a topic means for delivery (another service's events, consumer groups, the broker binding)
   stays with W6 (#553). A trigger that names both a source and a topic is not checked for
   agreement between them.
+
+## Amendment 2 — a standalone saga is marked in its metadata and emitted as a flow only (2026-11-30)
+
+- **Status:** ACCEPTED (2026-11-30).
+- **Amends:** obligation 12 (its sentence that the metadata of a standalone saga carries no marker)
+  and the entry "The standalone-saga shape (B7, #489)" of "What is NOT in scope". Everything else
+  stands, the `EXT-PROC-1037` refusal included.
+
+### Context
+
+A `@Saga` on a type without `@ExerisDomain` was loaded as an entity: its metadata file has the key
+set of an entity's, with an empty `module`, `path` and `fields`, and an `@ExerisDomain` entity that
+declares none of the three writes the same file. Every per-entity generator therefore ran for it, and
+the generated repository asked it for `getId`, `setId` and a `.domain` package (#489).
+
+### Decision
+
+1. **The marker.** The processor writes `"standaloneSaga": true` into the metadata file of a type
+   that carries `@Saga` and not `@ExerisDomain`, beside `schemaVersion` and `sourceDigest`, and
+   writes the key into no other file. The file of an entity is unchanged.
+2. **Reading it.** Both loaders read the key, and an absent key reads as `false`: a file written by
+   an earlier processor describes an entity.
+3. **What a standalone saga is emitted as.** Its saga flow and that flow's generated test on the
+   Java side, and its saga state machine on the TypeScript side. Nothing that belongs to an entity
+   is emitted for it: no repository, service, handler, route, route-policy row, OpenAPI document,
+   migration, client, graph sync, or handler, repository, service or CRUD test, and no TS types,
+   service, store, pages, routes or navigation entry. `RuntimeComponents` builds its flow and
+   `RuntimeLifecycle` initialises it, as for the saga of an entity.
+4. **What the processor asks of it.** Neither accessors nor a package ending in `.domain`. Its flow
+   is written in `saga` under the package with a trailing `.domain` removed, and under the package
+   itself otherwise.
+5. **The contract.** The metadata file of a standalone saga is published in
+   `META-INF/exeris/contract` as before; a consumer emits no peer type for it.
+6. **Triggers.** An `API` trigger on a standalone saga stays refused with `EXT-PROC-1037`. `EVENT`
+   and `MANUAL` are served as for the saga of an entity.
+
+### Consequences
+
+- **[+]** A standalone saga no longer needs the shape of an entity.
+- **[-]** Breaking for emitted output: an application whose standalone saga got a repository,
+  service, handler and migration loses them. The table an applied migration created stays in a
+  deployed database.
+- An application with standalone sagas and no entity still gets `Application`, `RuntimeComponents`,
+  `RuntimeLifecycle` and `GeneratedRoutePolicy`, with the `http` and `persistence` subsystems.
 
 ---
 

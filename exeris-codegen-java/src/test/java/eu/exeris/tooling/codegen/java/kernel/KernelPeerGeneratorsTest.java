@@ -87,6 +87,23 @@ class KernelPeerGeneratorsTest {
     }
 
     @Test
+    @DisplayName("a standalone saga of the contract gets neither a type nor a client")
+    void standaloneSagaIsLeftOut() {
+        PeerContract contract = new PeerContract(PEER, PeerFixtures.tree("{\"schemaVersion\":2}"),
+                List.of(PeerFixtures.entity("Settlement", "{\"entityName\":\"Settlement\","
+                        + "\"packageName\":\"eu.acme.billing\",\"restApi\":true,\"fields\":[],"
+                        + "\"standaloneSaga\":true}")),
+                List.of(), List.of());
+
+        PeerModel model = PeerModel.of(contract);
+
+        assertThat(model.entities()).isEmpty();
+        assertThat(types.generate(model, PEER_PACKAGE)).isEmpty();
+        assertThat(clients.generate(model, PEER_PACKAGE)).extracting(GeneratedFile::className)
+                .doesNotContain("SettlementClient");
+    }
+
+    @Test
     @DisplayName("the client takes the web client and the authority, and defines no resolver")
     void clientTakesAnAuthority() {
         String client = clientSources().get("InvoiceClient");

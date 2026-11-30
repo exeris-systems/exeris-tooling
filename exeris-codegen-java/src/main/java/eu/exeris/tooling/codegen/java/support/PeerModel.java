@@ -9,6 +9,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.EnumMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
+import eu.exeris.tooling.codegen.core.DomainMetadataDefaults;
 import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.core.contract.PeerContractException;
 
@@ -27,6 +28,9 @@ import java.util.Set;
  * <p>An entity is bound the way the local pipeline binds one: each field's {@code enumType} is set
  * to the enum it resolves to ({@link EnumTypes#resolveInto}), and an absent {@code restApi}
  * reads as {@code true} (applied by the contract reader).
+ *
+ * <p>A standalone saga of the contract is not an entity and is left out: it has no type and no
+ * client (ADR-113 Amendment 2).
  *
  * <p>Every entity that serves an HTTP API ({@code restApi = true}) gets a type and a client. An
  * entity with {@code restApi = false} gets a type only when an entity that has a type refers to it
@@ -66,6 +70,9 @@ public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMet
 
         List<DomainMetadata> entities = new ArrayList<>();
         for (PeerContract.File file : contract.entities()) {
+            if (DomainMetadataDefaults.isStandaloneSaga(file.metadata())) {
+                continue;
+            }
             JsonNode tree = file.metadata().deepCopy();
             EnumTypes.resolveInto(tree, sortedEnums);
             DomainMetadata domain = bind(peer, tree, file.fileName(), DomainMetadata.class);

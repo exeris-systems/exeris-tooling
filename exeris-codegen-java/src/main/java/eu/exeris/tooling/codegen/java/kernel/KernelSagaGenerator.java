@@ -439,7 +439,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
             return null;
         }
         String sagaName = definitionName(metadata);
-        return ClassName.get(DomainPackages.sibling(metadata, DomainPackages.SAGA),
+        return ClassName.get(DomainPackages.flowPackage(metadata),
                 sagaName.endsWith("Flow") ? sagaName : sagaName + "Flow");
     }
 

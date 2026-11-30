@@ -26,14 +26,19 @@ export const HTTP_ERROR_PATH = outPath('core', 'http-error.ts');
 
 /**
  * The helper is consumed only by the per-entity detail, list, form, store and saga emitters,
- * so an app with no entity, or with all of those emitters off, gets none. The first four write
+ * so an app with no entity and no standalone saga, or with all of those emitters off, gets none. The first four write
  * nothing for an entity with `restApi = false`, which keeps its saga machine only.
  */
-export function needsHttpErrorHelper(domains: DomainMetadata[], config: GeneratorConfig): boolean {
+export function needsHttpErrorHelper(
+  domains: DomainMetadata[],
+  config: GeneratorConfig,
+  standaloneSagas: DomainMetadata[] = [],
+): boolean {
   const pageConsumerOn = config.generateDetails || config.generateLists || config.generateForms
     || config.generateStores;
   return domains.some((d) => (pageConsumerOn && servesHttp(d))
-    || (config.generateSagas && sagaMachineName(d) !== null));
+    || (config.generateSagas && sagaMachineName(d) !== null))
+    || (config.generateSagas && standaloneSagas.some((d) => sagaMachineName(d) !== null));
 }
 
 export function generateHttpErrorHelper(): { path: string; content: string } {

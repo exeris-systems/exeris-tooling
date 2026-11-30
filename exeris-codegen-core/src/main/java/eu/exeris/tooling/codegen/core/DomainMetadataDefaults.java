@@ -21,12 +21,21 @@ import java.util.List;
  * the create and update bodies offer. The TypeScript loader states the same rule as
  * {@code ABSENT_LIFECYCLE_FLAG} in {@code domain-model.ts}.
  *
+ * <p>The class also holds the reading rule of {@code standaloneSaga}, a key of tooling's own that
+ * is read from the tree beside the bound record: see {@link #isStandaloneSaga}.
+ *
  * @since 0.12
  */
 public final class DomainMetadataDefaults {
 
     /** What an absent {@code inCreate} or {@code inUpdate} key reads as. */
     public static final boolean ABSENT_LIFECYCLE_FLAG = false;
+
+    /**
+     * The key the processor writes into the metadata file of a {@code @Saga} type that carries no
+     * {@code @ExerisDomain}. Tooling's own key, not a member of the SDK record.
+     */
+    public static final String STANDALONE_SAGA = "standaloneSaga";
 
     private static final String REST_API = "restApi";
     private static final String FIELDS = "fields";
@@ -56,5 +65,19 @@ public final class DomainMetadataDefaults {
                 }
             }
         }
+    }
+
+    /**
+     * Reads the {@value #STANDALONE_SAGA} key of a domain metadata tree. An absent key, and any
+     * value but the boolean {@code true}, reads as {@code false}: a file written by a processor
+     * that did not write the key describes an entity.
+     *
+     * @param domain the tree of one metadata file
+     * @return {@code true} when the file describes a standalone saga, which is a saga flow and not
+     *         an entity
+     */
+    public static boolean isStandaloneSaga(JsonNode domain) {
+        return domain != null && domain.path(STANDALONE_SAGA).isBoolean()
+                && domain.path(STANDALONE_SAGA).asBoolean();
     }
 }

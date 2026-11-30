@@ -39,10 +39,12 @@ Every file goes to `StandardLocation.CLASS_OUTPUT` under `exeris-metadata/`, whi
 | File | Written for | Content |
 |---|---|---|
 | `<Entity>.json` | each `@ExerisDomain` type | A serialized `DomainMetadata`, plus the two ADR-042 trust fields `schemaVersion` and `sourceDigest` as siblings in the same object |
-| `<Saga>.json` | each standalone `@Saga` type | A `DomainMetadata` carrying the saga, stamped the same way |
+| `<Saga>.json` | each standalone `@Saga` type, one with no `@ExerisDomain` | A `DomainMetadata` carrying the saga, stamped the same way, and `"standaloneSaga": true` beside the trust fields |
 | `enum_<Name>.json` | each enum type a field references, written in the final round | An `EnumMetadata` |
 | `capability_<Name>.json` | each `@CapabilityModule` type | The module's name, package, qualified name and `CapabilityModuleMetadata` |
 | `view_<Name>.json` | each `@View` type | The view's name, package, qualified name and `ViewMetadata` |
+
+`standaloneSaga` is a key of tooling's own, not a member of the SDK record. The processor writes `true` for a `@Saga` type that carries no `@ExerisDomain`, and omits the key for every other type, so the file of an entity is byte-identical to one written without it. Both loaders read it from the metadata tree beside the bound record: an absent key reads as `false`, so a file written by an earlier processor describes an entity. It marks a saga flow that is not an entity: the generated code holds the flow and its test and no repository, service, handler, route, migration, client, OpenAPI document or graph sync, and the TypeScript output holds its state machine. A standalone saga needs no `getId`/`setId` and no `.domain` package, and the processor asks for neither. Its file is published in `META-INF/exeris/contract` like every entity file ([ADR-048](../adr/ADR-048-cross-app-contract-mesh.md)); the TypeScript generator emits no peer type for it.
 
 `schemaVersion` is read from the SDK's `BaselineTrust.current`, not inlined from a constant. `sourceDigest` is `SourceDigest.of` over the entity's raw source text, read through the compiler tree API; when that text is unavailable (no `javac` tree API, as in some IDE builds) the field is omitted and `EXT-PROC-1902` is noted under `-Aexeris.verbose`. The record shapes and their wire rules belong to `exeris-sdk-source-model`; see the [SDK source model page](https://github.com/exeris-systems/exeris-sdk/blob/main/docs/modules/02-source-model.md).
 

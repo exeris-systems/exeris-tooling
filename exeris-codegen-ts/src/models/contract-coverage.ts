@@ -86,6 +86,7 @@ export const CONTRACT_COVERAGE = {
   navMenu: { state: 'READ' },
   permissions: { state: 'READ', written: true },
   routeAccess: { state: 'READ', written: true },
+  standaloneSaga: { state: 'READ', written: true },
 } as const satisfies { readonly [K in keyof DomainMetadata]-?: ContractCoverageEntry };
 
 export type ContractField = keyof typeof CONTRACT_COVERAGE;
