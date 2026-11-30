@@ -10,8 +10,9 @@
  * `--view-only` generates the backend-less shape instead: no entity, only `@View` pages with
  * authored (STATIC / NONE) content, which is the scaffold without HTTP wiring. It is built
  * separately because nothing in the full sample can show that the scaffold compiles without it.
- * It also carries a CUSTOM block mapped through `customBlocks` to a hand-written component the
- * sample writes beside the generated files.
+ * It also carries two CUSTOM blocks with hand-written components the sample writes beside the
+ * generated files: `StatTile` is resolved by convention, from the selector its component declares
+ * in `src/app/blocks`, and `Callout` through a `customBlocks` override.
  *
  * `--ssg` generates the view-only shape with `render: 'ssg'`, plus a parameterised page, so the
  * build prerenders the param-less pages to HTML and leaves the parameterised one to the browser.
@@ -26,7 +27,8 @@
  * re-runs don't force a reinstall.
  */
 
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -52,6 +54,7 @@ const parseOffered = (o) =>
   });
 const { writeGeneratedFiles } = await import(pathToFileURL(join(dist, 'output/writer.js')).href);
 const { DEFAULT_CONFIG } = await import(pathToFileURL(join(dist, 'config.js')).href);
+const { resolveCustomBlocks } = await import(pathToFileURL(join(dist, 'custom-blocks.js')).href);
 
 const d = (o) => parseOffered({ packageName: 'com.shop', ...o });
 
@@ -508,11 +511,13 @@ const views = [
               loading: 'lazy',
             }),
           },
-          // A CUSTOM block the generator cannot render itself: the page imports StatTileComponent
-          // through customBlocks and binds the props JSON as its `props` input. One with props
-          // and one without, so both the bound and the unbound element compile.
+          // A CUSTOM block the generator cannot render itself: the page imports StatTileComponent,
+          // found by the selector `stat-tile` in src/app/blocks, and binds the props JSON as its
+          // `props` input. One with props and one without, so both the bound and the unbound
+          // element compile. Callout is mapped through the customBlocks override.
           { type: 'CUSTOM', customType: 'StatTile', props: '{"label":"Pages","value":3,"tags":["static"]}' },
           { type: 'CUSTOM', customType: 'StatTile' },
+          { type: 'CUSTOM', customType: 'Callout', props: '{"text":"Mapped by override"}' },
           // A LIST whose items are <li>.
           {
             type: 'LIST',
@@ -573,8 +578,8 @@ const views = [
   }),
 ];
 
-// The hand-written component behind the StatTile CUSTOM block, which the consumer owns. The
-// specifier is relative to the emitted page, src/app/pages/.
+// The hand-written component behind the StatTile CUSTOM block, which the consumer owns. It is
+// found by its selector, so no customBlocks entry names it.
 const statTile = {
   path: 'src/app/blocks/stat-tile.component.ts',
   content: `import { ChangeDetectionStrategy, Component, input } from '@angular/core';
@@ -595,9 +600,43 @@ export class StatTileComponent {
 }
 `,
 };
+
+// The component behind the Callout CUSTOM block. Its file name does not follow the selector and the
+// override names it, so nothing looks for it in the block directory.
+const callout = {
+  path: 'src/app/blocks/callout-box.ts',
+  content: `import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+
+@Component({
+  selector: 'callout',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: \`<aside class="exeris-callout">{{ props().text }}</aside>\`,
+})
+export class CalloutBoxComponent {
+  readonly props = input<{ text?: string }>({});
+}
+`,
+};
+const blockFiles = [statTile, callout];
 const viewOnlyConfig = {
   ...DEFAULT_CONFIG,
-  customBlocks: { StatTile: { import: '../blocks/stat-tile.component', symbol: 'StatTileComponent' } },
+  customBlocks: { Callout: { import: '../blocks/callout-box', symbol: 'CalloutBoxComponent' } },
+};
+
+// The block directory the resolver reads, staged under a scratch directory with the layout the
+// scaffold writes (src/app/blocks beside src/app/pages), so the lookup is the CLI's and the
+// specifiers are the ones the written tree needs.
+const resolveBlocks = (viewList, config) => {
+  const stage = mkdtempSync(join(tmpdir(), 'exeris-v7-custom-blocks-'));
+  try {
+    for (const f of blockFiles) {
+      mkdirSync(dirname(join(stage, f.path)), { recursive: true });
+      writeFileSync(join(stage, f.path), f.content);
+    }
+    return resolveCustomBlocks(viewList, config, { outputPath: stage, cwd: stage });
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
 };
 
 // A page per post: its path has a parameter, so the static build has no value to render it with
@@ -611,8 +650,11 @@ if (ssg) {
 }
 
 // It has no entity, so no spec to run: generated with the default (tests off) shape.
-const viewOnlyFiles = (viewList) =>
-  [...buildGeneratedFiles([], [], ssg ? { ...viewOnlyConfig, render: 'ssg', sitemap: true, siteUrl: 'https://example.com/docs' } : viewOnlyConfig, viewList, []), statTile];
+const viewOnlyFiles = (viewList) => {
+  const base = ssg ? { ...viewOnlyConfig, render: 'ssg', sitemap: true, siteUrl: 'https://example.com/docs' } : viewOnlyConfig;
+  const config = { ...base, customBlocks: resolveBlocks(viewList, base) };
+  return [...buildGeneratedFiles([], [], config, viewList, []), ...blockFiles];
+};
 const files = viewOnly ? viewOnlyFiles(views) : buildGeneratedFiles(domains, enums, config, [], peers);
 
 if (grow) {

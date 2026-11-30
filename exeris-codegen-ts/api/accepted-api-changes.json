@@ -394,5 +394,11 @@
     "since": "0.12",
     "adr": "ADR-111",
     "justification": "The built-in blocks printed their props as text, so a site authored nearly every node as a CUSTOM block. The props of the five blocks are now typed and written into the template at generation time, so the prerendered HTML carries them; the schema is published with the package, derived from the Zod schemas the generator validates with, and the package adds no runtime dependency. An app whose HERO, CARD, IMAGE, RICH_TEXT or NAV block carries free text fails generation until the props are a JSON object; a block with no props renders its wrapper and its children with no typed content and is not validated, and GRID, CONTAINER, LIST, SLOT and FORM are unchanged. docs/migration/0.12.0/ts-08-built-in-blocks-take-typed-props.md carries the step."
+  },
+  {
+    "signature": "GeneratorConfig: + customBlocksDir (string, default 'src/app/blocks' under the app root); a CUSTOM block with no customBlocks entry: fails generation -> resolved from the one *.ts file directly in customBlocksDir whose selector literal is the kebab-cased customType, import relative to pages/; no match or more than one fails naming the customType, the selector, the directory and the matched files; + custom-blocks.ts resolveCustomBlocks",
+    "since": "0.12",
+    "adr": "ADR-111",
+    "justification": "The customBlocks map was kept by hand and went stale whenever a component was added, renamed or moved. The CLI reads customBlocksDir before composition and resolves each customType that has no entry from the component whose selector is the one the page emits; customBlocks stays as an override and wins. A configuration that names every customType in customBlocks generates byte-identical output and reads no directory; a run whose CUSTOM block had no entry still fails, naming the directory it looked in. A customBlocksDir outside the app root is refused. No consumer has to act, so the change is additive; docs/migration/0.12.0/ts-09-custom-blocks-resolved-by-convention.md describes it."
   }
 ]

@@ -25,7 +25,8 @@
  *   IMAGE      → <figure class="exeris-image"> holding an <img>, and a <figcaption> when captioned
  *   SLOT       → <ng-content> (a named host slot)
  *   CUSTOM     → the named customType selector element; the component behind it is imported
- *                through the `customBlocks` config entry for that customType, and its
+ *                through the `customBlocks` config entry for that customType (the CLI fills the
+ *                entries it resolves from `customBlocksDir`), and its
  *                `props` JSON is a class field bound as `[props]`
  *   FORM       → a placeholder block (leaf-field form emission is slice 2, RFC §5)
  * The props of HERO, CARD, IMAGE, RICH_TEXT and NAV are a JSON object checked against their definition
@@ -132,8 +133,13 @@ interface BlockPropsField {
   readonly literal: string;
 }
 
+/** The element a CUSTOM block with this customType emits: its kebab-cased simple name. */
+export function customBlockSelector(customType: string): string {
+  return DslMapper.toKebabCase(simpleRef(customType));
+}
+
 /** A `customBlocks` entry: the module a CUSTOM block's component is imported from, and its class. */
-interface CustomBlockEntry {
+export interface CustomBlockEntry {
   readonly import: string;
   readonly symbol: string;
 }
@@ -410,7 +416,7 @@ function renderNode(
   // --- CUSTOM: the named customType selector element (escape hatch) ---
   if (type === 'CUSTOM') {
     const customType = resolveCustomBlock(node, ctx, where);
-    const selector = DslMapper.toKebabCase(simpleRef(customType));
+    const selector = customBlockSelector(customType);
     const propsAttr = customBlockPropsBinding(node, ctx, where);
     if (node.children.length === 0) {
       lines.push(`${pad}<${selector}${propsAttr}></${selector}>`);
@@ -570,7 +576,9 @@ function resolveCustomBlock(node: ComponentNodeMetadata, ctx: RenderContext, whe
   if (!entry) {
     throw new ViewGenerationError(
       `view '${ctx.viewName}': the CUSTOM block at ${where} has customType '${customType}', and ` +
-        `customBlocks has no entry for it; add "customBlocks": { "${customType}": ` +
+        `customBlocks has no entry for it and no block directory was resolved for it; the CLI ` +
+        `resolves it from a component whose selector is '${customBlockSelector(customType)}' in ` +
+        `customBlocksDir, or add "customBlocks": { "${customType}": ` +
         `{ "import": "<module specifier>", "symbol": "<exported component class>" } } to the config`,
     );
   }

@@ -162,8 +162,9 @@ put settings you want to keep.
 ### `customBlocks`: the components behind `@View` CUSTOM blocks
 
 A CUSTOM block renders the element its `customType` names, kebab-cased (`StarRating` →
-`<star-rating>`). The emitted page imports the component behind it from the `customBlocks` entry
-keyed by that `customType`, exactly as the IR writes it, and lists the class in its `imports`.
+`<star-rating>`). The emitted page imports the component behind it, from the `customBlocks` entry keyed by that
+`customType` exactly as the IR writes it or, when there is no entry, from the component in
+`customBlocksDir` whose selector matches (below), and lists the class in its `imports`.
 `import` is written verbatim into the page, which is emitted at `src/app/pages/<view>.component.ts`,
 so a relative specifier resolves from there. The component's selector must be the kebab-cased
 `customType`.
@@ -174,10 +175,44 @@ component declares an input named `props`. Emitting `as const` preserves literal
 union-typed inputs type-check under strict templates. A block without props gets no binding.
 
 Generation fails when a view uses a CUSTOM block that declares no `customType`, whose `customType`
-has no entry, or whose props are not valid JSON; the message names the view and the block's place
-in it. It also fails when `customBlocks` maps one class name (`symbol`) from two different modules;
+has no entry and no single component in `customBlocksDir` declaring its selector, or whose props are
+not valid JSON. A missing `customType` or invalid props fail with a message that names the view and
+the block's place in it. A `customType` that no component in `customBlocksDir` resolves fails with a
+message that names the `customType`, the expected selector and the directory read. Generation also fails when `customBlocks` maps one class name (`symbol`) from two different modules;
 that message names the view, the class and both modules. This option is file-only; it has no CLI
 flag.
+
+### `customBlocksDir`: CUSTOM blocks found by their selector
+
+Since 0.12 a CUSTOM block needs no `customBlocks` entry. The CLI reads `customBlocksDir` before it
+composes the run and resolves each `customType` without an entry from a component in it. `customBlocks`
+stays as an override: an entry wins, and its `customType` is not looked up.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `customBlocksDir` | `src/app/blocks` | The directory of the block components, relative to the app root: `outputPath` with the scaffold on (the pages are written to `src/app/pages/`, so the default is a sibling of them), the working directory with `scaffold: false` |
+
+For a `customType` `T`, the component is the one `*.ts` file directly in the directory (not
+`*.spec.ts`, not a sub-directory) that contains a `selector` string literal equal to the kebab-cased
+`T`, the element the page emits. Its class is the first `export class` after that literal, and the
+import is the relative path from the emitted `pages/` directory to the file, without `.ts`. The
+file's name does not matter. A `customType` written with a package (`com.shop.PriceTag`) matches the
+selector of its simple name (`price-tag`).
+
+Generation fails when no file declares the selector, or more than one does. The message names the
+`customType`, the expected selector, the directory it read, and the files that matched. A run whose
+working directory has no block directory, a preview in a scratch directory for one, fails on every
+CUSTOM block without an entry.
+
+The lookup is a text search over the code of each file: a `selector: '…'` literal inside a comment
+or inside another string does not count, and a regular-expression literal is not recognised as
+such. It is case-exact: a selector `Stat-Tile` is not `stat-tile`. A symbolic link in the directory
+counts when it resolves to a regular file inside the app root; any other link is ignored. Files are read in code-unit order of name, so the same
+metadata, config and directory give the same output. On a case-insensitive file system two names that
+differ only by case cannot both exist; where they do (a case-sensitive one), each is read and two
+matches fail the run. `customBlocksDir` must stay inside the app root: an absolute path, a `..` that
+climbs out and a symbolic link that resolves outside are refused. The directory is only read; nothing
+is written into it. The key is file-only; it has no CLI flag.
 
 ### Built-in blocks: typed props
 
