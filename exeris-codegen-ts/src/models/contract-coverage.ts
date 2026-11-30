@@ -237,6 +237,7 @@ export const RELATIONSHIP_CONTRACT_COVERAGE = {
 
 export const SAGA_STEP_CONTRACT_COVERAGE = {
   name: { state: 'READ', written: true },
+  description: { state: 'READ', written: true },
   service: {
     state: 'RESERVED',
     written: true,

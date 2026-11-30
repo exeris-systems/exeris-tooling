@@ -17,6 +17,19 @@ export function tsSingleQuoted(s: string): string {
 }
 
 /**
+ * Author text as one line of a TSDoc comment. Whitespace collapses to single spaces, so no line of
+ * it can begin a block tag. A backslash, `@`, braces and angle brackets take TSDoc's backslash
+ * escape, so the text opens no tag and no markup, and a comment terminator is split.
+ */
+export function tsDocText(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\*\//g, '* /')
+    .replace(/[\\@{}<>]/g, (c) => `\\${c}`);
+}
+
+/**
  * Text placed between tags of a component template that is itself a TypeScript template literal:
  * the characters that would close the literal, open an interpolation or a tag are dropped.
  */

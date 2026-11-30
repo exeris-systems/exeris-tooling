@@ -4728,7 +4728,7 @@ class ExerisDomainProcessorTest {
             // The registry is a list; the warnings come from warnInertAttributes call
             // sites. An entry whose annotation has no call site is unreachable and reads
             // as coverage while producing nothing — which is what @Action.path and
-            // @ExerisDomain.apiVersion did. This fixture sets eight registered attributes
+            // @ExerisDomain.apiVersion did. This fixture sets six registered attributes
             // at once — the saga ones on an @ExerisDomain entity carrying @Saga — so a
             // future entry added without its call site fails here rather than going quiet.
             Compilation compilation = javac()
@@ -4741,13 +4741,13 @@ class ExerisDomainProcessorTest {
             assertThat(hasInertWarningFor(compilation, "@Action.httpMethod")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@ExerisDomain.apiVersion")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@ActionParam.helpText")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@Saga.description")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@SagaStep.description")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@Saga.description")).isFalse();
+            assertThat(hasInertWarningFor(compilation, "@SagaStep.description")).isFalse();
             assertThat(hasInertWarningFor(compilation, "@SagaStep.service")).isTrue();
             assertThat(hasInertWarningFor(compilation, "@SagaStep.command")).isTrue();
             assertThat(inertWarnings(compilation))
                     .as("one warning per registered inert attribute, no more")
-                    .isEqualTo(8);
+                    .isEqualTo(6);
         }
 
         @Test
@@ -4759,8 +4759,8 @@ class ExerisDomainProcessorTest {
                     .compile(standaloneSagaWithInertAttributes());
 
             assertThat(compilation).succeeded();
-            assertThat(hasInertWarningFor(compilation, "@Saga.description")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@SagaStep.description")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@Saga.description")).isFalse();
+            assertThat(hasInertWarningFor(compilation, "@SagaStep.description")).isFalse();
             List<String> serviceWarnings = compilation.warnings().stream()
                     .map(d -> d.getMessage(null))
                     .filter(m -> m != null && m.contains("@SagaStep.service"))
@@ -4772,8 +4772,8 @@ class ExerisDomainProcessorTest {
                     .contains("no code generator consumes it")
                     .contains("logs and returns CONTINUE")
                     .contains("nothing dispatches to the named service");
-            // @Saga.description + @SagaStep.description + 2 × (service, command).
-            assertThat(inertWarnings(compilation)).isEqualTo(6);
+            // 2 × (service, command).
+            assertThat(inertWarnings(compilation)).isEqualTo(4);
         }
 
         @Test

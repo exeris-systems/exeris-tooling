@@ -252,9 +252,11 @@ const MAXIMAL = {
   graphMetadata: { label: 'Order', edges: [{ name: 'contains', targetLabel: 'Product', relationType: 'CONTAINS' }] },
   sagaMetadata: {
     name: 'OrderFulfilment',
+    description: 'Takes an order to dispatch',
     steps: [
       {
         name: 'reserveStock',
+        description: 'Holds the stock',
         service: 'stock',
         command: 'reserve',
         compensation: 'releaseStock',

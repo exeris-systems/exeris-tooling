@@ -102,6 +102,39 @@ public final class KernelScaffold {
     }
 
     /**
+     * Author text as one line of Javadoc prose.
+     *
+     * <p>Whitespace collapses to single spaces, so no line of the text can begin a block tag.
+     * {@code &}, {@code <}, {@code >}, {@code @}, &#123;, &#125;, {@code \} and a {@code /} that
+     * follows {@code *} become character references: the text can then
+     * neither end the comment, start an inline or block tag, open markup, nor form a Unicode
+     * escape that the compiler translates before it reads the comment.
+     *
+     * @param text must not be null
+     * @return the escaped text, trimmed
+     */
+    public static String javadocText(String text) {
+        Objects.requireNonNull(text, "text must not be null");
+        StringBuilder out = new StringBuilder(text.length());
+        char previous = 0;
+        for (char c : text.replaceAll("\\s+", " ").trim().toCharArray()) {
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '@' -> out.append("&#64;");
+                case '{' -> out.append("&#123;");
+                case '}' -> out.append("&#125;");
+                case '\\' -> out.append("&#92;");
+                case '/' -> out.append(previous == '*' ? "&#47;" : "/");
+                default -> out.append(c);
+            }
+            previous = c;
+        }
+        return out.toString();
+    }
+
+    /**
      * Renders a {@link TypeSpec} to its canonical Exeris-Kernel source form:
      * 4-space indent, {@code java.lang} imports skipped.
      *
