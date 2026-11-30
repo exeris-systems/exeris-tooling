@@ -30,6 +30,8 @@ import org.eclipse.aether.RepositorySystemSession;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -51,6 +53,14 @@ import java.util.Set;
  * per the L1/L2 detachment story, so the compile source root carries content
  * even on a from-scratch checkout.) A run that finds no metadata logs a warning
  * and writes nothing — it is not an error.
+ *
+ * <p>The same rule holds for every later build in which an entity source changed. The metadata
+ * is the previous compile's, so the tree written from it would be the old shape. This goal
+ * recomputes the {@code sourceDigest} each metadata file carries ({@link StaleMetadata}) and,
+ * when an entity's source no longer matches, fails with {@code EXT-PLUG-2008} before writing
+ * anything: run {@code mvn compile -Dexeris.codegen.skip=true}, then the build again. A build
+ * with no metadata, an entity whose source cannot be found unambiguously, or a metadata file
+ * without a digest is not refused.
  *
  * <p><b>Capability validation.</b> The same two-pass reality means the
  * {@code capability_*.json} this goal reads is always the <em>previous</em>
@@ -309,6 +319,8 @@ public class GenerateMojo extends AbstractMojo {
 
         readPeers();
 
+        refuseMetadataOlderThanSources();
+
         // Defer a capability-graph failure to the post-compile gate ONLY when that gate
         // is provably bound in this project — leniency on the stale generate-sources
         // input is sound exactly when the fresh-input hard-fail is guaranteed to run
@@ -352,6 +364,53 @@ public class GenerateMojo extends AbstractMojo {
         generateIntegrationTests();
 
         checkCompileClasspath();
+    }
+
+    /**
+     * Refuses to generate from metadata the entity sources have since outgrown. The metadata is
+     * the previous {@code compile}'s output, so after an entity changes, the tree written from it
+     * is the old shape and {@code javac} then fails inside generated code with no hint of why.
+     * The comparison is {@link StaleMetadata}'s; an absent or ambiguous signal is no refusal, and
+     * the build proceeds as it always did.
+     */
+    private void refuseMetadataOlderThanSources() throws MojoFailureException {
+        if (project == null || project.getCompileSourceRoots() == null) {
+            return;
+        }
+        Path generated = outputDir.toPath().toAbsolutePath().normalize();
+        List<Path> roots = new ArrayList<>();
+        for (String root : project.getCompileSourceRoots()) {
+            Path path = Path.of(root).toAbsolutePath().normalize();
+            if (!path.startsWith(generated)) {
+                roots.add(path);
+            }
+        }
+        List<String> stale;
+        try {
+            stale = StaleMetadata.staleEntities(metadataDir.toPath(), roots, sourceCharset());
+        } catch (IOException e) {
+            getLog().debug("Could not compare metadata with sources: " + e);
+            return;
+        }
+        if (!stale.isEmpty()) {
+            throw new MojoFailureException(DiagnosticId.METADATA_OLDER_THAN_SOURCES.format(
+                    "the metadata in " + metadataDir + " was written before " + String.join(", ", stale)
+                            + " last changed, and generating from it would write the old shape. "
+                            + "Refresh it with `mvn compile -Dexeris.codegen.skip=true` (that compile "
+                            + "may fail in the old generated code; the metadata is written regardless), "
+                            + "then run the build again."));
+        }
+    }
+
+    /** The charset the compiler reads the sources with: the build's source encoding, else UTF-8. */
+    private Charset sourceCharset() {
+        String name = project.getProperties() == null
+                ? null : project.getProperties().getProperty("project.build.sourceEncoding");
+        try {
+            return name == null ? StandardCharsets.UTF_8 : Charset.forName(name);
+        } catch (IllegalArgumentException e) {
+            return StandardCharsets.UTF_8;
+        }
     }
 
     /**

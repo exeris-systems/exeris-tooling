@@ -84,7 +84,7 @@ mvn compile -Dexeris.codegen.skip=true
 mvn verify
 ```
 
-Do not `clean` between the two. The reason, and when every build becomes a single pass, are in the README's [two-pass section](../../README.md#the-first-build-takes-two-passes).
+Do not `clean` between the two. The reason, and why the same two passes follow every change to an entity source, are in the README's [two-pass section](../../README.md#the-first-build-takes-two-passes).
 
 ## Verify
 

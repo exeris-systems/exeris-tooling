@@ -291,8 +291,17 @@ mvn compile -Dexeris.codegen.skip=true   # pass 1: compile your entities; the pr
 mvn verify                               # pass 2: generate, compile, verify-capabilities, verify-runtime, contract, test
 ```
 
-Do not `clean` between the passes: it deletes the metadata pass 1 wrote. Once the generated tree under
-`src/main/generated/java` is committed, every build is a single pass.
+Do not `clean` between the passes: it deletes the metadata pass 1 wrote.
+
+The same two passes follow every change to an entity source, not only the first build, because the
+metadata `exeris:generate` reads is the previous `compile`'s. A committed generated tree makes a build
+with no entity change a single pass; it does not make the metadata current. `exeris:generate` compares
+the `sourceDigest` each metadata file carries with the entity's source file, and when they differ it
+stops with `EXT-PLUG-2008` before writing anything, naming the entity and this pair of commands.
+Without that stop, `javac` would fail inside the old generated tree, or, where the old tree still
+compiles, the build would pass on output that is a build behind. A comment or whitespace-only edit to an
+entity file changes the text the digest covers, so it takes the two passes as well, apart from trailing
+whitespace and line endings, which the digest ignores.
 
 ### Commit the generated tree once your own code depends on it
 

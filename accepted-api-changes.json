@@ -75,5 +75,11 @@
     "since": "0.12",
     "adr": "ADR-015",
     "justification": "@Field.indexed was extracted and read by no emitter, while every List column was indexed although the generated repository runs no finder, filter, sort or search on it and a B-tree entry over 2,704 bytes is refused, which capped an indexed List<UUID> at 69 keys. The migration indexes a field that sets indexed, once per column and named like the other indexes, and indexes no List column; a unique List keeps its UNIQUE constraint. The regenerated migration of an affected entity differs from one a database has applied; docs/migration/0.12.0/java-04-index-for-an-indexed-field.md carries the steps."
+  },
+  {
+    "signature": "exeris:generate (exeris-codegen-maven-plugin): + EXT-PLUG-2008 when an entity's source file no longer matches the sourceDigest in the metadata it would generate from; nothing is written",
+    "since": "0.12",
+    "adr": "ADR-042",
+    "justification": "The metadata is the previous compile's, so after an entity changes the generated tree was written in its old shape and javac failed inside it, or, where the old tree still compiled, the build passed on output a build behind. The goal recomputes SourceDigest over the entity's source file, the input the processor stamped, and refuses with the two passes named. Metadata without a digest, of another schemaVersion, or whose source is not found in exactly one root is not refused. docs/migration/0.12.0/java-05-generate-refuses-metadata-older-than-the-sources.md carries the step."
   }
 ]
