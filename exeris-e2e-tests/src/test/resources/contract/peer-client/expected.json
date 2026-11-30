@@ -1,0 +1,15 @@
+{
+  "peer": "billing",
+  "clients": {
+    "Invoice": "/invoices"
+  },
+  "withoutClient": [
+    "Customer"
+  ],
+  "verbs": {
+    "findById": "get",
+    "create": "post",
+    "update": "put",
+    "delete": "delete"
+  }
+}

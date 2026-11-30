@@ -107,12 +107,24 @@ function check(label, domains, fixtureEnums, peers = [], consumer = null, withSe
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, consumer);
   }
-  if (withServices) {
+  // A peer client binds `HttpClient`, and a stream client `@angular/core` and `rxjs`; the data layer
+  // is checked without an Angular install, so ambient declarations stand in for them.
+  if (withServices || peers.length > 0) {
     const stubs = join(tmp, 'src/app/stubs/ambient.d.ts');
     mkdirSync(dirname(stubs), { recursive: true });
     writeFileSync(stubs, [
       "declare module '@angular/core' {",
       '  export function Injectable(options?: { providedIn?: string }): (value: unknown, context?: unknown) => void;',
+      '}',
+      "declare module '@angular/common/http' {",
+      "  import type { Observable } from 'rxjs';",
+      '  export class HttpParams { set(name: string, value: string): HttpParams }',
+      '  export class HttpClient {',
+      '    get<T>(url: string, options?: { params?: HttpParams }): Observable<T>;',
+      '    post<T>(url: string, body: unknown): Observable<T>;',
+      '    put<T>(url: string, body: unknown): Observable<T>;',
+      '    delete<T>(url: string): Observable<T>;',
+      '  }',
       '}',
       "declare module 'rxjs' {",
       '  export interface Subscription { unsubscribe(): void }',
@@ -200,10 +212,22 @@ check(
     "import type { Order, OrderStatus } from './types';",
     "import type { Order as BillingOrder, OrderStatus as BillingOrderStatus } from './peers/billing';",
     "import type { Order as ShippingOrder } from './peers/shipping';",
+    "import { OrderClient as BillingOrderClient, type PeerPage } from './peers/billing';",
+    "import { OrderClient as ShippingOrderClient } from './peers/shipping';",
+    "import type { HttpClient } from '@angular/common/http';",
+    "import type { Observable } from 'rxjs';",
     '',
     '// Each peer keeps its own field set — a merged namespace would have collapsed these.',
     'export function fields(a: Order, b: BillingOrder, c: ShippingOrder): string {',
     '  return `${a.total} ${b.invoiceNo} ${c.trackingCode}`;',
+    '}',
+    '',
+    "// Each peer's client reads and writes its own peer's Order, and neither is the app's.",
+    'export function clients(http: HttpClient): [Observable<PeerPage<BillingOrder>>, Observable<ShippingOrder>] {',
+    "  const billing = new BillingOrderClient(http, 'https://billing.example.com');",
+    "  const shipping = new ShippingOrderClient(http, 'https://shipping.example.com');",
+    "  billing.update('1', { invoiceNo: 'A-1', lines: 2 });",
+    '  return [billing.findAll({ page: 0, size: 10 }), shipping.create({ trackingCode: \'T-1\' })];',
     '}',
     '',
     "// Two enums of the same name, from two modules, held side by side.",

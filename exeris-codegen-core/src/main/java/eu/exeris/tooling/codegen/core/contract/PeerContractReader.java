@@ -3,6 +3,7 @@ package eu.exeris.tooling.codegen.core.contract;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.exeris.sdk.sourcemodel.mutation.SchemaVersion;
+import eu.exeris.tooling.codegen.core.DomainMetadataDefaults;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +25,8 @@ import java.util.zip.ZipFile;
  *
  * <p>The rules are the same for both sources: the manifest is required and its
  * {@code schemaVersion} is at least {@link #MIN_MANIFEST_SCHEMA_VERSION}; members of the manifest
- * this reader does not know are ignored; only {@code cap-manifest.json}, {@code enum_*.json} and
+ * this reader does not know are ignored; an entity file with no {@code restApi} key reads as
+ * {@code restApi = true}, the annotation's default; only {@code cap-manifest.json}, {@code enum_*.json} and
  * entity files are read, so a file added to the contract later is skipped by name; entities and
  * enums are sorted by qualified name in {@code String.compareTo} order. A jar is read in memory
  * and only entries under {@link ContractLayout#DIRECTORY} are looked at.
@@ -206,6 +208,7 @@ public final class PeerContractReader {
             warnings.add("peer '" + peer + "': entity " + entityName + " has schemaVersion " + schema
                     + ", this build reads " + currentSchemaVersion);
         }
+        DomainMetadataDefaults.applyAbsentKeyDefaults(node);
         String pkg = text(node.path("packageName"));
         entities.add(new PeerContract.File(name, pkg == null ? entityName : pkg + "." + entityName, node));
     }

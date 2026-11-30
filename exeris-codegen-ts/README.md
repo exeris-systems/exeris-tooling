@@ -493,8 +493,12 @@ Three things to know:
   fails, naming the peer, rather than importing something it cannot check.
 
 Peers in one build are the same shape supplied from a local path — the degenerate case, not a
-second mode. What is emitted is DTOs only: the peer **client** and the capability registry are
-the next slice.
+second mode. What is emitted is the peer's DTOs and, for each entity that serves an HTTP API
+(`restApi`, which defaults to true), a **client**: `new OrderClient(http, origin)`, with the app's
+`HttpClient` and the peer's scheme and authority, requesting the path your own `OrderService` would
+and exported from that peer's barrel only. An entity with `restApi = false` keeps its types and has
+no client. A run with no local entity, enum or view writes no client, since its consumer need not be
+an Angular app, and neither does a run with `--no-services`. The capability registry is the next slice.
 
 ## Generated Structure
 
@@ -526,6 +530,9 @@ src/app/generated/
         │   └── order.types.ts
         ├── schemas/
         │   └── order.schema.ts
+        ├── client/           # one client per entity that serves an HTTP API
+        │   ├── page.ts
+        │   └── order.client.ts
         └── index.ts          # the peer's own barrel
 ```
 

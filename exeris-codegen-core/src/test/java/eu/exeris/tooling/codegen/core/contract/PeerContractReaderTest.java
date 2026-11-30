@@ -79,6 +79,20 @@ class PeerContractReaderTest {
     }
 
     @Test
+    @DisplayName("an entity with no restApi key reads as restApi true; a stated value is kept")
+    void absentRestApiReadsAsTrue(@TempDir Path tmp) throws IOException {
+        Map<String, String> files = contract();
+        files.put("Hidden.json", "{\"entityName\":\"Hidden\",\"packageName\":\"com.b.domain\","
+                + "\"schemaVersion\":\"1\",\"restApi\":false}");
+        write(tmp, files);
+
+        PeerContract c = reader.read("billing", tmp);
+
+        assertThat(c.entities()).extracting(f -> f.qualifiedName() + "=" + f.metadata().path("restApi").asText())
+                .containsExactly("com.b.domain.Hidden=false", "com.b.domain.Order=true", "com.b.domain.Zeta=true");
+    }
+
+    @Test
     @DisplayName("a directory that holds META-INF/exeris/contract/ is the same contract")
     void readsClassOutputRoot(@TempDir Path tmp) throws IOException {
         write(tmp.resolve("META-INF/exeris/contract"), contract());

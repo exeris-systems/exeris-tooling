@@ -97,7 +97,7 @@ class PeerContractsTest {
         mojo.metadataDir = tmp.resolve("m").toFile();
         mojo.outputDir = tmp.resolve("o").toFile();
         mojo.project = new MavenProject();
-        mojo.pipeline = (m, o, b, e, d) -> calls.add(m);
+        mojo.pipeline = (m, o, b, e, d, p) -> calls.add(m);
         mojo.peers = List.of(byPath("billing", tmp.resolve("missing")));
 
         assertThatThrownBy(mojo::execute)
@@ -125,13 +125,67 @@ class PeerContractsTest {
         mojo.metadataDir = tmp.resolve("m").toFile();
         mojo.outputDir = tmp.resolve("o").toFile();
         mojo.project = new MavenProject();
-        mojo.pipeline = (m, o, b, e, d) -> calls.add(m);
+        mojo.pipeline = (m, o, b, e, d, p) -> calls.add(m);
         mojo.peers = List.of(byPath("billing", peer));
 
         mojo.execute();
 
         assertThat(calls).hasSize(1);
         assertThat(warnings).anySatisfy(w -> assertThat(w).contains("EXT-PLUG-2007").contains("Order"));
+    }
+
+    @Test
+    @DisplayName("GenerateMojo hands the contracts it read to the pipeline, sorted by name")
+    void generatePassesPeersToThePipeline(@TempDir Path tmp) throws Exception {
+        List<List<PeerContract>> handed = new ArrayList<>();
+        GenerateMojo mojo = new GenerateMojo();
+        mojo.metadataDir = tmp.resolve("m").toFile();
+        mojo.outputDir = tmp.resolve("o").toFile();
+        mojo.project = new MavenProject();
+        mojo.pipeline = (m, o, b, e, d, p) -> handed.add(p);
+        mojo.peers = List.of(byPath("shipping", contract(tmp.resolve("s"))),
+                byPath("billing", contract(tmp.resolve("b"))));
+
+        mojo.execute();
+
+        assertThat(handed).singleElement().satisfies(peers ->
+                assertThat(peers).extracting(PeerContract::name).containsExactly("billing", "shipping"));
+    }
+
+    @Test
+    @DisplayName("GenerateMojo refuses a peer whose package segment is a keyword, before it generates")
+    void generateRefusesKeywordSegment(@TempDir Path tmp) throws Exception {
+        List<Object> calls = new ArrayList<>();
+        GenerateMojo mojo = new GenerateMojo();
+        mojo.metadataDir = tmp.resolve("m").toFile();
+        mojo.outputDir = tmp.resolve("o").toFile();
+        mojo.project = new MavenProject();
+        mojo.pipeline = (m, o, b, e, d, p) -> calls.add(m);
+        mojo.peers = List.of(byPath("Class", contract(tmp.resolve("c"))));
+
+        assertThatThrownBy(mojo::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageContaining("EXT-PLUG-2006")
+                .hasMessageContaining("peer 'Class'")
+                .hasMessageContaining("'class'");
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    @DisplayName("GenerateMojo refuses two peers whose package segments are equal")
+    void generateRefusesEqualSegments(@TempDir Path tmp) throws Exception {
+        GenerateMojo mojo = new GenerateMojo();
+        mojo.metadataDir = tmp.resolve("m").toFile();
+        mojo.outputDir = tmp.resolve("o").toFile();
+        mojo.project = new MavenProject();
+        mojo.pipeline = (m, o, b, e, d, p) -> { };
+        mojo.peers = List.of(byPath("my-peer", contract(tmp.resolve("a"))),
+                byPath("mypeer", contract(tmp.resolve("b"))));
+
+        assertThatThrownBy(mojo::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageContaining("EXT-PLUG-2006")
+                .hasMessageContaining("segment 'mypeer'");
     }
 
     @Test
@@ -151,7 +205,7 @@ class PeerContractsTest {
         mojo.outputDir = tmp.resolve("o").toFile();
         mojo.project = new MavenProject();
         mojo.session = session;
-        mojo.pipeline = (m, o, b, e, d) -> { };
+        mojo.pipeline = (m, o, b, e, d, p) -> { };
         mojo.peers = List.of(byPath("billing", inside));
 
         assertThatThrownBy(mojo::execute)

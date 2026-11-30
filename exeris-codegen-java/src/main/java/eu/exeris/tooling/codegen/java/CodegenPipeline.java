@@ -5,7 +5,6 @@ import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.EnumMetadata;
@@ -18,6 +17,7 @@ import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
 import eu.exeris.tooling.codegen.core.capability.CapabilityModuleDescriptor;
 import eu.exeris.tooling.codegen.core.capability.CompositionStamp;
 import eu.exeris.tooling.codegen.core.contract.ContractLayout;
+import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.core.driver.RequiredDrivers;
 import eu.exeris.tooling.codegen.core.driver.RuntimeDriverCheck;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
@@ -30,6 +30,8 @@ import eu.exeris.tooling.codegen.java.kernel.KernelGeneratorStrategy;
 import eu.exeris.tooling.codegen.java.kernel.KernelHandlerTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationScope;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationSupportGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerClientGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRoutePolicyIntegrationTestGenerator;
@@ -39,6 +41,8 @@ import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts;
 import eu.exeris.tooling.codegen.java.kernel.KernelTestSupportGenerator;
 import eu.exeris.tooling.codegen.java.support.DomainPackages;
 import eu.exeris.tooling.codegen.java.support.EnumTypes;
+import eu.exeris.tooling.codegen.java.support.PeerModel;
+import eu.exeris.tooling.codegen.java.support.PeerPackages;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
 
 import java.io.IOException;
@@ -114,6 +118,8 @@ public final class CodegenPipeline {
             new KernelCrudIntegrationTestGenerator();
     private final KernelRoutePolicyIntegrationTestGenerator routePolicyIntegrationTestGenerator =
             new KernelRoutePolicyIntegrationTestGenerator();
+    private final KernelPeerTypeGenerator peerTypeGenerator = new KernelPeerTypeGenerator();
+    private final KernelPeerClientGenerator peerClientGenerator = new KernelPeerClientGenerator();
 
     /**
      * The outcome of {@link #runIntegrationTests}: how many files it wrote, or why it wrote none.
@@ -263,6 +269,37 @@ public final class CodegenPipeline {
      */
     public int run(Path metadataDir, Path outputDir, String explicitBasePackage, boolean allowEmpty,
                    boolean deferCapabilityFailure) throws IOException {
+        return run(metadataDir, outputDir, explicitBasePackage, allowEmpty, deferCapabilityFailure, List.of());
+    }
+
+    /**
+     * Runs the pipeline for a build that declares peers: everything {@link #run(Path, Path, String,
+     * boolean, boolean)} writes, and in the generated tree the peer types and peer clients of each
+     * peer's contract, in {@code <basePackage>.peers.<segment>} (ADR-048 Amendment 3, section 14).
+     * With no peers the run is the same run, byte for byte.
+     *
+     * <p>The peers are written only when the build has {@code @ExerisDomain} entities, since the
+     * base package of the build is what places them. The segments of the peers are checked, and
+     * the contracts bound, before the first file is written.
+     *
+     * @param metadataDir            directory holding processor-emitted JSON
+     * @param outputDir              target for generated sources (created if absent)
+     * @param explicitBasePackage    caller-supplied base package, or {@code null} to auto-detect it
+     * @param allowEmpty             see {@link #run(Path, Path, String, boolean, boolean)}
+     * @param deferCapabilityFailure see {@link #run(Path, Path, String, boolean, boolean)}
+     * @param peers                  the contracts of the declared peers; empty writes nothing for peers
+     * @return the number of files written
+     * @throws IOException if metadata or output cannot be read/written
+     * @throws eu.exeris.tooling.codegen.core.contract.PeerContractException
+     *         (unchecked, {@code EXT-PLUG-2006}) if a peer's package segment is refused, two peers
+     *         share a segment, or a peer's types cannot be written from its contract; nothing is written
+     * @since 0.12
+     */
+    public int run(Path metadataDir, Path outputDir, String explicitBasePackage, boolean allowEmpty,
+                   boolean deferCapabilityFailure, List<PeerContract> peers) throws IOException {
+        Objects.requireNonNull(peers, "peers");
+        PeerPackages.requireDistinctSegments(peers);
+        List<PeerModel> peerModels = peers.stream().map(PeerModel::of).toList();
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(outputDir, "outputDir");
 
@@ -349,6 +386,18 @@ public final class CodegenPipeline {
                         }
                     }
                 }
+            }
+
+            for (PeerModel peer : peerModels) {
+                String peerPackage = PeerPackages.packageName(basePackage, peer.peer());
+                List<GeneratedFile> peerFiles = new ArrayList<>(peerTypeGenerator.generate(peer, peerPackage));
+                peerFiles.addAll(peerClientGenerator.generate(peer, peerPackage));
+                for (GeneratedFile file : peerFiles) {
+                    writeFile(writer, file);
+                    filesGenerated++;
+                }
+                LOG.log(Level.INFO, "Peer '" + peer.peer() + "': " + peerFiles.size() + " file(s) in "
+                        + peerPackage);
             }
 
             // A build that carries capability metadata gets the boot-conductor call
@@ -449,7 +498,7 @@ public final class CodegenPipeline {
 
             for (Path jsonFile : jsonFiles) {
                 JsonNode tree = mapper.readTree(jsonFile.toFile());
-                resolveEnumTypes(tree, enums);
+                EnumTypes.resolveInto(tree, enums);
                 DomainMetadataDefaults.applyAbsentKeyDefaults(tree);
                 DomainMetadata metadata = mapper.treeToValue(tree, DomainMetadata.class);
                 if (metadata.entityName() != null && !metadata.entityName().isBlank()) {
@@ -510,29 +559,6 @@ public final class CodegenPipeline {
             }
         }
         return result;
-    }
-
-    private static void resolveEnumTypes(JsonNode domain, List<EnumMetadata> enums) {
-        JsonNode fields = domain.get("fields");
-        if (fields == null || !fields.isArray()) {
-            return;
-        }
-        for (JsonNode field : fields) {
-            if (!(field instanceof ObjectNode object)) {
-                continue;
-            }
-            EnumMetadata resolved = EnumTypes.resolve(text(object.get("enumType")),
-                    text(object.get("type")), enums);
-            if (resolved != null) {
-                object.put("enumType", resolved.qualifiedName());
-            } else {
-                object.remove("enumType");
-            }
-        }
-    }
-
-    private static String text(JsonNode node) {
-        return node == null || !node.isTextual() ? null : node.asText();
     }
 
     /**

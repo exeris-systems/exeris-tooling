@@ -1,9 +1,7 @@
 package eu.exeris.tooling.codegen.java.kernel;
 
 import com.palantir.javapoet.ClassName;
-import com.palantir.javapoet.FieldSpec;
 import com.palantir.javapoet.MethodSpec;
-import com.palantir.javapoet.ParameterizedTypeName;
 import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator;
@@ -62,13 +60,7 @@ import javax.lang.model.element.Modifier;
  */
 public class KernelClientGenerator implements KernelArtifactGenerator {
 
-    private static final ClassName WEB_CLIENT =
-            ClassName.get("eu.exeris.kernel.core.http.client", "KernelWebClient");
-    private static final ClassName WEB_CLIENT_EXCEPTION =
-            ClassName.get("eu.exeris.kernel.core.http.client", "KernelWebClient", "WebClientException");
-    private static final ClassName UUID = ClassName.get("java.util", "UUID");
-    private static final ClassName OPTIONAL = ClassName.get("java.util", "Optional");
-    private static final ClassName VOID = ClassName.get("java.lang", "Void");
+    private static final ClassName WEB_CLIENT = ClientRoutes.WEB_CLIENT;
 
     /**
      * Creates the generator. It keeps no per-domain state, so one instance serves every domain
@@ -97,10 +89,8 @@ public class KernelClientGenerator implements KernelArtifactGenerator {
         String packageName = DomainPackages.sibling(metadata, DomainPackages.CLIENT);
         String entity = metadata.entityName();
         String className = entity + "Client";
-        String apiPath = buildApiPath(metadata);
 
         ClassName entityType = ClassName.get(metadata.packageName(), entity);
-        TypeName optionalOfEntity = ParameterizedTypeName.get(OPTIONAL, entityType);
 
         TypeSpec client = KernelScaffold.publicClass(className)
                 .addJavadoc("Generated client for the $L API.\n", entity)
@@ -113,18 +103,15 @@ public class KernelClientGenerator implements KernelArtifactGenerator {
                 .addJavadoc("class never names (kernel ADR-074) — see the constructor.\n")
                 .addJavadoc("\n")
                 .addJavadoc("@see $T\n", WEB_CLIENT)
-                .addField(FieldSpec.builder(String.class, "BASE_PATH",
-                                Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-                        .initializer("$S", apiPath)
-                        .build())
-                .addField(FieldSpec.builder(WEB_CLIENT, "client", Modifier.PRIVATE, Modifier.FINAL).build())
+                .addField(ClientRoutes.basePathField(metadata))
+                .addField(ClientRoutes.clientField())
                 .addMethod(buildConstructor(className))
-                .addMethod(buildFindById(entity, entityType, optionalOfEntity))
+                .addMethod(ClientRoutes.findById(entity, entityType))
                 .addMethod(buildFindAllPaged(entity, metadata))
                 .addMethod(buildFindAll(entity, metadata))
-                .addMethod(buildCreate(entity, entityType))
-                .addMethod(buildUpdate(entity, entityType))
-                .addMethod(buildDelete(entity))
+                .addMethod(ClientRoutes.create(entity, entityType))
+                .addMethod(ClientRoutes.update(entity, entityType))
+                .addMethod(ClientRoutes.delete(entity))
                 .build();
 
         return new GeneratedFile(packageName, className,
@@ -183,27 +170,6 @@ public class KernelClientGenerator implements KernelArtifactGenerator {
                 .build();
     }
 
-    private MethodSpec buildFindById(String entity, ClassName entityType, TypeName optionalOfEntity) {
-        return MethodSpec.methodBuilder("findById")
-                .addJavadoc("Finds a $L by ID.\n", entity)
-                .addJavadoc("\n")
-                .addJavadoc("@param id the entity ID\n")
-                .addJavadoc("@return the entity or empty if not found\n")
-                .addModifiers(Modifier.PUBLIC)
-                .returns(optionalOfEntity)
-                .addParameter(UUID, "id")
-                .beginControlFlow("try")
-                .addStatement("return $T.ofNullable(client.get(BASE_PATH + $S + id, $T.class))",
-                        OPTIONAL, "/", entityType)
-                .nextControlFlow("catch ($T e)", WEB_CLIENT_EXCEPTION)
-                .beginControlFlow("if (e.isNotFound())")
-                .addStatement("return $T.empty()", OPTIONAL)
-                .endControlFlow()
-                .addStatement("throw e")
-                .endControlFlow()
-                .build();
-    }
-
     /**
      * {@code findAll(page, size)} — the first {@code size}-row page at {@code page}, unsorted and
      * unfiltered. A convenience over {@link #buildFindAll}; it makes no request of its own.
@@ -242,68 +208,8 @@ public class KernelClientGenerator implements KernelArtifactGenerator {
                 .addModifiers(Modifier.PUBLIC)
                 .returns(pageType)
                 .addParameter(queryType, "query")
-                .addStatement("return client.get(BASE_PATH + $S + query.toQueryString(), $T.class)", "?", pageType)
+                .addStatement("return $L", ClientRoutes.listRequest("query.toQueryString()", pageType))
                 .build();
-    }
-
-    private MethodSpec buildCreate(String entity, ClassName entityType) {
-        return MethodSpec.methodBuilder("create")
-                .addJavadoc("Creates a new $L.\n", entity)
-                .addJavadoc("\n")
-                .addJavadoc("@param entity the entity to create\n")
-                .addJavadoc("@return the created entity\n")
-                .addModifiers(Modifier.PUBLIC)
-                .returns(entityType)
-                .addParameter(entityType, "entity")
-                .addStatement("return client.post(BASE_PATH, entity, $T.class)", entityType)
-                .build();
-    }
-
-    private MethodSpec buildUpdate(String entity, ClassName entityType) {
-        return MethodSpec.methodBuilder("update")
-                .addJavadoc("Updates an existing $L.\n", entity)
-                .addJavadoc("\n")
-                .addJavadoc("@param id the entity ID\n")
-                .addJavadoc("@param entity the entity with updated data\n")
-                .addJavadoc("@return the updated entity\n")
-                .addModifiers(Modifier.PUBLIC)
-                .returns(entityType)
-                .addParameter(UUID, "id")
-                .addParameter(entityType, "entity")
-                .addStatement("return client.put(BASE_PATH + $S + id, entity, $T.class)", "/", entityType)
-                .build();
-    }
-
-    private MethodSpec buildDelete(String entity) {
-        return MethodSpec.methodBuilder("delete")
-                .addJavadoc("Deletes a $L by ID.\n", entity)
-                .addJavadoc("\n")
-                .addJavadoc("@param id the entity ID\n")
-                .addModifiers(Modifier.PUBLIC)
-                .returns(TypeName.VOID)
-                .addParameter(UUID, "id")
-                .addStatement("client.delete(BASE_PATH + $S + id, $T.class)", "/", VOID)
-                .build();
-    }
-
-    /**
-     * The base path the generated client requests — which must be the path the generated
-     * <em>server</em> serves, because these two are the only pair in the suite that talk to each other.
-     *
-     * <p><b>Open design question:</b> {@code @ExerisDomain.apiVersion} reaches no emitted artifact.
-     * The server serves routes at {@link DomainMetadata#effectivePath()}, and this client requests
-     * the same, aligning with the OpenAPI document. Serving {@code /api/<version>/…} instead would
-     * change every emitted route. Until the design is settled, {@code apiVersion} is inert and
-     * declared in {@code ExerisDomainProcessor.INERT_ATTRIBUTES}.
-     *
-     * <p>The TypeScript stream clients ({@code stream-client-gen}, {@code action-stream-client-gen})
-     * request the same unversioned routes, which is what keeps that registry entry from being a
-     * false "no effect" warning.
-     */
-    private String buildApiPath(DomainMetadata metadata) {
-        // effectivePath() is the SDK-canonical derivation shared by every other generator (OpenAPI,
-        // Application): explicit path, else "/" + the kebab-cased pluralName().
-        return metadata.effectivePath();
     }
 
     @Override

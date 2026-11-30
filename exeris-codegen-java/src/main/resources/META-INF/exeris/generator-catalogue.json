@@ -339,7 +339,9 @@
       "scope": "entity",
       "cardinality": "zero-or-one",
       "condition": "`@ExerisDomain(internalClient = true)`; refused with `restApi = false` (`EXT-PROC-1035`)",
-      "ambiguousWith": [],
+      "ambiguousWith": [
+        "peer-client"
+      ],
       "adr": "ADR-034",
       "since": "0.10.0"
     },
@@ -426,6 +428,39 @@
       "ambiguousWith": [],
       "adr": "ADR-024",
       "since": "0.10.0"
+    },
+    {
+      "id": "peer-client",
+      "generator": "KernelPeerClientGenerator",
+      "artefact": "The typed HTTP client of one entity a peer's contract publishes, which takes the peer's authority and names no resolver.",
+      "outputRoot": "main",
+      "pathPattern": "^(?:[^/]+/)*peers/[^/]+/[^/]+Client\\.java$",
+      "pathTemplate": "{app}/peers/{peer}/{E}Client.java",
+      "scope": "project",
+      "cardinality": "fixed-set",
+      "condition": "a peer declared in `peers`, once per entity of its contract with `restApi = true`, whatever the producer's `internalClient` is",
+      "ambiguousWith": [
+        "client",
+        "peer-type"
+      ],
+      "adr": "ADR-048",
+      "since": "0.12.0"
+    },
+    {
+      "id": "peer-type",
+      "generator": "KernelPeerTypeGenerator",
+      "artefact": "The record of one entity, and the enum, of a peer's contract.",
+      "outputRoot": "main",
+      "pathPattern": "^(?:[^/]+/)*peers/[^/]+/[^/]+\\.java$",
+      "pathTemplate": "{app}/peers/{peer}/{E}.java",
+      "scope": "project",
+      "cardinality": "fixed-set",
+      "condition": "a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract",
+      "ambiguousWith": [
+        "peer-client"
+      ],
+      "adr": "ADR-048",
+      "since": "0.12.0"
     },
     {
       "id": "test-support",

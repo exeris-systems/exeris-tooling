@@ -10,6 +10,7 @@ import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts.Classpath;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts.Requirement;
 import eu.exeris.tooling.codegen.java.kernel.EntityPackageLayoutException;
 import eu.exeris.tooling.codegen.java.kernel.UnpersistableFieldTypeException;
+import eu.exeris.tooling.codegen.java.support.PeerPackages;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.model.Plugin;
@@ -246,7 +247,7 @@ public class GenerateMojo extends AbstractMojo {
     @FunctionalInterface
     interface PipelineRunner {
         void run(Path metadataDir, Path outputDir, String basePackage, boolean allowEmpty,
-                 boolean deferCapabilityFailure) throws IOException;
+                 boolean deferCapabilityFailure, List<PeerContract> peers) throws IOException;
     }
 
     /**
@@ -317,7 +318,7 @@ public class GenerateMojo extends AbstractMojo {
             return;
         }
 
-        readPeers();
+        List<PeerContract> peerContracts = readPeers();
 
         refuseMetadataOlderThanSources();
 
@@ -335,7 +336,7 @@ public class GenerateMojo extends AbstractMojo {
             getLog().info("Generating kernel-target sources: metadata="
                     + metadataDir + " → output=" + outputDir);
             pipeline.run(metadataDir.toPath(), outputDir.toPath(), basePackage, allowEmpty,
-                    deferCapabilityFailure);
+                    deferCapabilityFailure, peerContracts);
         } catch (CapabilityGraphException e) {
             // A user-side condition (unsatisfied @Requires / version mismatch / cycle) — not a
             // plugin bug. Surface the actionable message as a build FAILURE, not an
@@ -352,6 +353,9 @@ public class GenerateMojo extends AbstractMojo {
         } catch (EntityPackageLayoutException e) {
             // An entity outside a .domain package — user-side; the message carries EXT-PROC-1033.
             throw new MojoFailureException(e.getMessage(), e);
+        } catch (PeerContractException e) {
+            // A peer whose contract cannot be written as types (two types of one name) — user-side.
+            throw new MojoFailureException(DiagnosticId.PEER_CONTRACT_REFUSED.format(e.getMessage()), e);
         } catch (IOException e) {
             throw new MojoExecutionException(DiagnosticId.GENERATION_FAILED.format(
                     "Code generation failed (metadataDir=" + metadataDir + "): " + e), e);
@@ -414,12 +418,15 @@ public class GenerateMojo extends AbstractMojo {
     }
 
     /**
-     * Reads the contract of every declared peer, before anything is generated: a refused peer fails
-     * the build with {@code EXT-PLUG-2006} and nothing is written.
+     * Reads the contract of every declared peer, before anything is generated: a refused peer, or a
+     * peer whose package segment is refused or shared, fails the build with {@code EXT-PLUG-2006}
+     * and nothing is written.
+     *
+     * @return the contracts, sorted by name; empty when no peer is declared
      */
-    private void readPeers() throws MojoFailureException {
+    private List<PeerContract> readPeers() throws MojoFailureException {
         if (peers == null || peers.isEmpty()) {
-            return;
+            return List.of();
         }
         Set<Path> reactorRoots = new HashSet<>();
         if (session != null && session.getProjects() != null) {
@@ -439,6 +446,8 @@ public class GenerateMojo extends AbstractMojo {
                         + " enum file(s))");
                 contract.warnings().forEach(w -> getLog().warn(DiagnosticId.PEER_ENTITY_SCHEMA_SKEW.format(w)));
             }
+            PeerPackages.requireDistinctSegments(contracts);
+            return contracts;
         } catch (PeerContractException e) {
             throw new MojoFailureException(DiagnosticId.PEER_CONTRACT_REFUSED.format(e.getMessage()), e);
         }

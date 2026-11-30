@@ -412,5 +412,11 @@
     "since": "0.12",
     "adr": "ADR-112",
     "justification": "restApi = false was read by no emitter, so the front emitted a service, a store and pages for an entity the kernel application no longer serves. Its types, schemas, event handler and saga machine are unchanged. A hand-written import of the removed service or store fails tsc, and a view that binds the entity fails generation; docs/migration/0.12.0/ts-10-rest-api-false-has-no-service-or-pages.md carries the steps."
+  },
+  {
+    "signature": "peers/<peer>/client/page.ts and client/<kebab>.client.ts, and the peer barrel peers/<peer>/index.ts (exeris-codegen-ts): + PeerPage, PeerPageRequest and <E>Client exported from the barrel of a peer, for each peer entity with restApi true, under generateServices and when the run has a local entity, enum or view",
+    "since": "0.12",
+    "adr": "ADR-048",
+    "justification": "The barrel of a peer exported types only. It now also exports a client per entity that serves an HTTP API, which binds Angular's HttpClient, and the two page types the clients share. A peer entity whose type is named PeerPage, PeerPageRequest or <Other>Client for another entity <Other> would now collide with the export, and the barrel fails to compile; such an entity is renamed in the peer. A run with no local entity, enum or view, and a run with --no-services, write no client. docs/migration/0.12.0/ts-11-peer-client.md carries the step."
   }
 ]
