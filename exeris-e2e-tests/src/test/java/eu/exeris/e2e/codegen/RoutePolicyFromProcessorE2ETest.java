@@ -213,6 +213,7 @@ class RoutePolicyFromProcessorE2ETest {
                 .containsEntry("Order POST /orders/{id}/actions/approve", "anyScope[order:approve]")
                 .containsEntry("Order POST /orders/{id}/actions/cancel", "anyScope[order:read, order:write]")
                 .containsEntry("Invoice POST /invoices/{id}/actions/export", NONE)
+                .containsEntry("Invoice POST /invoices/{id}/saga", "authenticated")
                 .containsEntry("Invoice GET /invoices/{id}", "authenticated")
                 .containsEntry("Tag GET /tags", NONE);
     }
@@ -314,11 +315,14 @@ class RoutePolicyFromProcessorE2ETest {
                         import eu.exeris.sdk.annotation.Action;
                         import eu.exeris.sdk.annotation.ExerisDomain;
                         import eu.exeris.sdk.annotation.RouteAccess;
+                        import eu.exeris.sdk.annotation.Saga;
 
                         import java.util.UUID;
 
                         @ExerisDomain(module = "invoices", path = "/invoices", realTimeApi = true)
                         @RouteAccess(RouteAccess.Level.AUTHENTICATED)
+                        @Saga(name = "InvoiceDunning", trigger = @Saga.SagaTrigger(
+                                type = Saga.SagaTrigger.TriggerType.API))
                         public class Invoice {
                             private UUID id;
                             public UUID getId() { return id; }

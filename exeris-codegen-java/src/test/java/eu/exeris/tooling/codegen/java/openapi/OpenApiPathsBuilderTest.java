@@ -417,4 +417,41 @@ class OpenApiPathsBuilderTest {
                 .containsExactly("placedAt,asc", "placedAt,desc", "status,asc", "status,desc");
         assertThat(list.getParameters().get(3).getSchema().getType()).isEqualTo("string");
     }
+
+    private static DomainMetadata orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType type) {
+        return DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .sagaMetadata(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.builder("OrderFulfilment")
+                        .trigger(new eu.exeris.sdk.sourcemodel.ast.SagaMetadata.SagaTrigger(
+                                type, null, null, null, null))
+                        .build())
+                .build();
+    }
+
+    @Test
+    @DisplayName("An API saga adds POST {base}/{id}/saga: 202 with the SagaStart component, no body, and the handler's other statuses")
+    void apiSagaStartOperation() {
+        Operation start = OpenApiPathsBuilder.buildPaths(
+                orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.API))
+                .get("/orders/{id}/saga").getPost();
+
+        assertThat(start.getOperationId()).isEqualTo("startOrderFulfilment");
+        assertThat(start.getTags()).containsExactly("Order");
+        assertThat(start.getRequestBody()).isNull();
+        assertThat(start.getParameters()).extracting(Parameter::getName).containsExactly("id");
+        assertThat(start.getResponses().keySet()).containsExactly("202", "400", "404", "500", "503");
+        assertThat(start.getResponses().get("202").getContent().get("application/json").getSchema().get$ref())
+                .isEqualTo("#/components/schemas/OrderSagaStart");
+    }
+
+    @Test
+    @DisplayName("A saga that no request starts adds no path")
+    void otherTriggersAddNoPath() {
+        for (eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType type : List.of(
+                eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.MANUAL,
+                eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.EVENT)) {
+            assertThat(OpenApiPathsBuilder.buildPaths(orderWithSaga(type)).keySet())
+                    .containsExactlyInAnyOrder("/orders", "/orders/{id}");
+        }
+    }
 }

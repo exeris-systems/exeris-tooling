@@ -15,6 +15,7 @@ import {
   type DomainMetadata,
   type ViewMetadata,
 } from './domain-model.js';
+import { refuseScheduledSagas } from './saga-trigger.js';
 import type { EnumMetadataForGen } from '../generators/api/enum-module-gen.js';
 
 /** The three parallel JSON families the processor writes into one directory. */
@@ -114,9 +115,13 @@ function collectMetadataFile(
   if (typeof json === 'object' && json !== null) {
     const obj = json as Record<string, unknown>;
     if (Array.isArray(obj.domains)) {
-      out.domains.push(...parseExerisMetadata(json).domains);
+      const parsed = parseExerisMetadata(json).domains;
+      refuseScheduledSagas(parsed);
+      out.domains.push(...parsed);
     } else if (typeof obj.entityName === 'string') {
-      out.domains.push(parseDomainMetadata(json));
+      const parsed = parseDomainMetadata(json);
+      refuseScheduledSagas([parsed]);
+      out.domains.push(parsed);
     }
   }
 }

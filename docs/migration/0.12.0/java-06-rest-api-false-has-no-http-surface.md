@@ -42,7 +42,7 @@ hand-written file, or one read by `exeris-codegen-cli`) was read as `false` by t
 as `true` by the TypeScript side. Both now read `true`, the annotation's default, so such a file
 gets the handler and the routes it always had on the TypeScript side.
 
-**What is now refused.** Five declarations are honoured only by the generated handler and its
+**What is now refused.** Six declarations are honoured only by the generated handler and its
 routes. On an entity with `restApi = false` each one fails the build, once per declaration, at its
 own source line with [`EXT-PROC-1035`](../../diagnostics.md):
 
@@ -56,6 +56,7 @@ own source line with [`EXT-PROC-1035`](../../diagnostics.md):
 | `realTimeApi = true` | Drop one of the two. |
 | a `@Blob` field | Set `restApi = true`, or remove `@Blob`. |
 | `internalClient = true` | Drop one of the two. |
+| a `@Saga` trigger of type `API` | Set `restApi = true`, or start the saga from an event (`EVENT`) or from your own code (`MANUAL`). |
 | a `@DomainEvent` with trigger `CREATE`, `UPDATE`, `DELETE` or `ACTION` | Declare `trigger = MANUAL` and publish through `<Entity>EventPublisher`, or set `restApi = true`. |
 
 A `@RouteAccess`, a non-empty `permissions` or a `@NavMenu` on such an entity is reported as a

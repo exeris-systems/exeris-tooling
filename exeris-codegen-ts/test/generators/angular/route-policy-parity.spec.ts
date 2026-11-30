@@ -55,6 +55,7 @@ const domains = [
     realTimeApi: true,
     routeAccess: 'AUTHENTICATED',
     actions: [{ name: 'export', methodName: 'export', routeAccess: 'PUBLIC' }],
+    sagaMetadata: { name: 'InvoiceDunning', trigger: { type: 'API' } },
   }),
   DomainMetadataSchema.parse({
     packageName: pkg,

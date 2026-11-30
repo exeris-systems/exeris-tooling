@@ -6,6 +6,7 @@
 import { outPath } from '../../core/paths.js';
 import type { DomainMetadata } from '../../models/index.js';
 import { DslMapper, modelTypeName } from '../../models/index.js';
+import { SAGA_START_SEGMENT, sagaDefinitionName, startsSagaFromApi } from '../../models/saga-trigger.js';
 import type { GeneratorConfig } from '../../config.js';
  import type { CodeGenerator, GeneratedFile, GeneratorContext } from '../../core/generator-registry.js';
 import type { BackendType } from '../../core/backend-strategy.js';
@@ -153,11 +154,12 @@ export class ServiceGenerator implements CodeGenerator {
       enumTypes,
       entityImports,
       blobFields,
+      sagaStart: startsSagaFromApi(metadata) ? { definitionName: sagaDefinitionName(metadata) } : null,
     });
   }
 
   private renderService(data: Record<string, unknown>): string {
-    const { entityName, apiBasePath, apiPath, softDelete, filterableFields, sortFields, searchFields, actions, enumTypes, entityImports, blobFields } = data as {
+    const { entityName, apiBasePath, apiPath, softDelete, filterableFields, sortFields, searchFields, actions, enumTypes, entityImports, blobFields, sagaStart } = data as {
       entityName: string;
       apiBasePath: string;
       apiPath: string;
@@ -177,6 +179,7 @@ export class ServiceGenerator implements CodeGenerator {
       enumTypes: string[];
       entityImports: string[];
       blobFields: Array<{ name: string }>;
+      sagaStart: { definitionName: string } | null;
     };
 
     const modelName = modelTypeName(entityName);
@@ -261,6 +264,15 @@ export class ServiceGenerator implements CodeGenerator {
     }
     lines.push(`}`);
     lines.push(``);
+
+    if (sagaStart) {
+      lines.push(`/** What a saga start answers: the instance it started and the ${entityName} the instance belongs to. */`);
+      lines.push(`export interface ${entityName}SagaStart {`);
+      lines.push(`  instanceId: string;`);
+      lines.push(`  correlationId: string;`);
+      lines.push(`}`);
+      lines.push(``);
+    }
 
     // Service
     lines.push(`// ============================================================================`);
@@ -400,6 +412,20 @@ export class ServiceGenerator implements CodeGenerator {
       } else {
         lines.push(`    return this.http.post<${modelName}>(\`\${this.baseUrl}/\${${pathIdName}}/actions/${action.kebabName}\`, ${bodyParamsStr});`);
       }
+      lines.push(`  }`);
+    }
+
+    // ADR-113: POST {baseUrl}/{id}/saga starts the saga for the record and answers 202 with the
+    // instance and the record's ids; a repeated start names the same instance.
+    if (sagaStart) {
+      lines.push(``);
+      lines.push(`  /**`);
+      lines.push(`   * Starts the ${docText(sagaStart.definitionName)} saga for a record. A repeated start names the same instance.`);
+      lines.push(`   *`);
+      lines.push(`   * @param id - the id of the record the saga runs for`);
+      lines.push(`   */`);
+      lines.push(`  startSaga(id: string): Observable<${entityName}SagaStart> {`);
+      lines.push(`    return this.http.post<${entityName}SagaStart>(\`\${this.baseUrl}/\${id}/${SAGA_START_SEGMENT}\`, null);`);
       lines.push(`  }`);
     }
 

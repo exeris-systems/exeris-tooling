@@ -38,6 +38,7 @@ import {
   tabPanelOpen,
 } from './tab-strip.js';
 import { actionLabel } from './action-label.js';
+import { sagaDefinitionName, startsSagaFromApi } from '../../models/saga-trigger.js';
 
 function renderDetailSection(params: {
   isCollapsible: boolean;
@@ -111,6 +112,10 @@ export class DetailGenerator implements CodeGenerator {
     const related = relatedRecords(domain, context);
     const relatedServices = relatedServiceMembers(domain, related);
     const actions = detailActions(domain);
+    // ADR-113: an entity whose saga an API trigger starts offers a start control.
+    const sagaStart = startsSagaFromApi(domain)
+      ? { label: tsTemplateText(`Start ${toTitleCase(DslMapper.toMethodName(sagaDefinitionName(domain)))}`) }
+      : null;
     // Every field's enum is imported, a hidden or system one included, in declaration order.
     const enumTypes = [...new Set(renders.flatMap((r) => (r.detail.enumType ? [r.detail.enumType] : [])))];
     const hasLinks = renders.some((r) => r.link !== undefined);
@@ -141,7 +146,9 @@ export class DetailGenerator implements CodeGenerator {
       ? `import { CommonModule, DatePipe } from '@angular/common';`
       : `import { CommonModule } from '@angular/common';`);
     lines.push(`import { RouterModule, Router } from '@angular/router';`);
-    lines.push(`import { ${entityName}Service } from '../services/${kebab}.service';`);
+    lines.push(sagaStart
+      ? `import { ${entityName}Service, type ${entityName}SagaStart } from '../services/${kebab}.service';`
+      : `import { ${entityName}Service } from '../services/${kebab}.service';`);
     for (const target of [...relatedServices.keys()].filter((t) => t !== entityName)) {
       lines.push(`import { ${target}Service } from '../services/${DslMapper.toKebabCase(target)}.service';`);
     }
@@ -326,11 +333,22 @@ export class DetailGenerator implements CodeGenerator {
       lines.push(`          <div role="alert" data-testid="action-error" class="exeris-alert exeris-alert-danger mb-6 text-sm">{{ actionError() }}</div>`);
       lines.push(`        }`);
     }
+    if (sagaStart) {
+      lines.push(`        @if (sagaError()) {`);
+      lines.push(`          <div role="alert" data-testid="saga-start-error" class="exeris-alert exeris-alert-danger mb-6 text-sm">{{ sagaError() }}</div>`);
+      lines.push(`        }`);
+      lines.push(`        @if (sagaStarted(); as started) {`);
+      lines.push(`          <div role="status" data-testid="saga-started" class="exeris-alert exeris-alert-success mb-6 text-sm">Started: {{ started.instanceId }}</div>`);
+      lines.push(`        }`);
+    }
     lines.push(`        <header class="mb-8 flex items-center justify-between">`);
     lines.push(`          <h1 id="detail-title" class="text-2xl font-bold text-gray-900 dark:text-white">{{ getTitle() }}</h1>`);
     lines.push(`          <nav class="flex gap-3">`);
     for (const action of actions) {
       lines.push(`            <button type="button" (click)="runAction('${action.methodName}')" [disabled]="actionPending()" data-testid="action-${action.kebabName}" class="exeris-btn exeris-btn-secondary">${action.label}</button>`);
+    }
+    if (sagaStart) {
+      lines.push(`            <button type="button" (click)="startSaga()" [disabled]="sagaPending()" data-testid="saga-start" class="exeris-btn exeris-btn-secondary">${sagaStart.label}</button>`);
     }
     if (views.edit) {
       lines.push(`            <a [routerLink]="['edit']" class="exeris-btn exeris-btn-primary">Edit</a>`);
@@ -639,6 +657,11 @@ export class DetailGenerator implements CodeGenerator {
     }
     if (related.some((rel) => rel.fetch)) lines.push(``);
     lines.push(`  readonly deleteError = signal<string | null>(null);`);
+    if (sagaStart) {
+      lines.push(`  readonly sagaError = signal<string | null>(null);`);
+      lines.push(`  readonly sagaPending = signal(false);`);
+      lines.push(`  readonly sagaStarted = signal<${entityName}SagaStart | null>(null);`);
+    }
     if (actions.length > 0) {
       lines.push(`  readonly actionError = signal<string | null>(null);`);
       lines.push(`  readonly actionPending = signal(false);`);
@@ -744,6 +767,25 @@ export class DetailGenerator implements CodeGenerator {
       lines.push(`      error: (err) => {`);
       lines.push(`        this.actionPending.set(false);`);
       lines.push(`        this.actionError.set(httpErrorMessage(err, { entity: '${noun}' }));`);
+      lines.push(`      },`);
+      lines.push(`    });`);
+      lines.push(`  }`);
+      lines.push(``);
+    }
+
+    if (sagaStart) {
+      lines.push(`  startSaga(): void {`);
+      lines.push(`    this.sagaError.set(null);`);
+      lines.push(`    this.sagaStarted.set(null);`);
+      lines.push(`    this.sagaPending.set(true);`);
+      lines.push(`    this.service.startSaga(this.id()).subscribe({`);
+      lines.push(`      next: (started) => {`);
+      lines.push(`        this.sagaPending.set(false);`);
+      lines.push(`        this.sagaStarted.set(started);`);
+      lines.push(`      },`);
+      lines.push(`      error: (err) => {`);
+      lines.push(`        this.sagaPending.set(false);`);
+      lines.push(`        this.sagaError.set(httpErrorMessage(err, { entity: '${noun}' }));`);
       lines.push(`      },`);
       lines.push(`    });`);
       lines.push(`  }`);
