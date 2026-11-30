@@ -724,7 +724,7 @@ describe('generateView — viewHeading', () => {
 
   it("'title' heads the page with the view title as its h1", () => {
     const file = generateView(productLanding(), { ...DEFAULT_CONFIG, viewHeading: 'title' });
-    expect(file.content).toContain(`<main class="exeris-page" data-view="ProductLanding">\n${heading}`);
+    expect(file.content).toContain(`<div class="exeris-page" data-view="ProductLanding">\n${heading}`);
   });
 
   it('the default config emits the title heading', () => {

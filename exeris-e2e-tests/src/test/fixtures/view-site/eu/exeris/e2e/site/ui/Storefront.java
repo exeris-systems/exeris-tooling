@@ -6,7 +6,7 @@ import eu.exeris.sdk.annotation.Region;
 import eu.exeris.sdk.annotation.View;
 
 /** A page with authored built-in blocks, a form leaf and a list bound to the Order entity. */
-@View(name = "Storefront", kind = View.Kind.PAGE, route = "/storefront", title = "Storefront")
+@View(name = "Storefront", kind = View.Kind.PAGE, route = "/storefront", title = "Storefront", layout = "Site")
 public final class Storefront {
 
     @Region(slot = "header")

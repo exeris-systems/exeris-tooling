@@ -5550,12 +5550,12 @@ class ExerisDomainProcessorTest {
         }
 
         @Test
-        @DisplayName("@View: titleKey and layout warn under strict, the consumed attributes do not")
+        @DisplayName("@View: titleKey warns under strict, the consumed attributes (layout included) do not")
         void strictReportsInertViewAttributes() {
             Compilation compilation = strictCompileOf("Landing",
                     view(", titleKey = \"landing.title\", layout = \"wide\""));
             assertThat(hasInertWarningFor(compilation, "@View.titleKey")).isTrue();
-            assertThat(hasInertWarningFor(compilation, "@View.layout")).isTrue();
+            assertThat(hasInertWarningFor(compilation, "@View.layout")).isFalse();
             assertThat(inertWarnings(strictCompileOf("Landing", view("")))).isZero();
         }
 

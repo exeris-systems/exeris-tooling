@@ -36,8 +36,9 @@ import { generateStore } from './generators/angular/store-gen.js';
 import { generateAppBarrel, generateAppStructure, RETIRED_SCAFFOLD_SEED_PATHS, SCAFFOLD_SEED_PATHS, sidebarUsesPermissions } from './generators/angular/app-structure-gen.js';
 import { AUTH_SERVICE_PATH, GuardGenerator, generateRouteGuards } from './generators/angular/guard-gen.js';
 import { generateAuthInterceptor } from './generators/angular/auth-interceptor-gen.js';
-import { generateViewRoutesAggregate, generateViewServerRoutesAggregate } from './generators/angular/view-routes-gen.js';
-import { generateView, generateViewRoute } from './generators/angular/view-gen.js';
+import { generateViewMain, generateViewRoutesAggregate, generateViewServerRoutesAggregate } from './generators/angular/view-routes-gen.js';
+import { generateView, generateViewRoute, isPageView } from './generators/angular/view-gen.js';
+import { generateLayouts } from './generators/angular/layout-gen.js';
 import { generateHttpErrorHelper, needsHttpErrorHelper } from './generators/angular/http-error-gen.js';
 import { generatePeerTypes } from './generators/api/peer-type-gen.js';
 import type { PeerContract } from './peers/peer-contract.js';
@@ -248,8 +249,11 @@ export function buildGeneratedFiles(
   // from index.ts; the per-view output itself is order-stable).
   for (const view of views) {
     appTree.push(generateView(view, config, domains));
-    appTree.push(generateViewRoute(view, config));
+    // Only a PAGE view is routed (ADR-111); the other kinds are components a layout or a page places.
+    if (isPageView(view)) appTree.push(generateViewRoute(view, config));
   }
+  // The layouts holding the document's `<main>`, from every layout the views declare.
+  appTree.push(...generateLayouts(views));
 
   // Peer DTOs (T42). Peers arrive sorted by their consumer-declared name; each tree is
   // self-contained — its own enum module, its own barrel, no edge to the app's own types.
@@ -273,6 +277,8 @@ export function buildGeneratedFiles(
     if (barrel) appTree.push(barrel);
     const viewRoutes = generateViewRoutesAggregate(views);
     if (viewRoutes) appTree.push(viewRoutes);
+    const viewMain = generateViewMain(views);
+    if (viewMain) appTree.push(viewMain);
     if (config.render === 'ssg') {
       const viewServerRoutes = generateViewServerRoutesAggregate(views);
       if (viewServerRoutes) appTree.push(viewServerRoutes);

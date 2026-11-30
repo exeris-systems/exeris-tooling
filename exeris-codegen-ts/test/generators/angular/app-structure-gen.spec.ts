@@ -576,7 +576,7 @@ describe('generateAppStructure — @View route assembly', () => {
     expect(fileAt(files, 'src/app/app.routes.ts')!.content).not.toContain("redirectTo: 'orders'");
   });
 
-  it('keeps the entity-based default redirect when no PAGE view exists (non-PAGE views still route)', () => {
+  it('keeps the entity-based default redirect when no PAGE view exists (a SECTION view has no route)', () => {
     const files = generateAppStructure(
       [domain({ entityName: 'Order' })],
       [],
@@ -586,9 +586,9 @@ describe('generateAppStructure — @View route assembly', () => {
     const routes = fileAt(files, 'src/app/app.routes.generated.ts')!;
     // SECTION is not a top-level destination → redirect stays on the first entity.
     expect(fileAt(files, 'src/app/app.routes.ts')!.content).toContain("redirectTo: 'orders'");
-    // …but the view route is still imported + spread (it is routable on its own).
-    expect(routes.content).toContain("import { sidePanelRoutes } from './pages/side-panel.route';");
-    expect(routes.content).toContain('...sidePanelRoutes,');
+    // …and the SECTION view is neither imported nor routed.
+    expect(routes.content).not.toContain('side-panel');
+    expect(routes.content).not.toContain('sidePanelRoutes');
   });
 
   it('adds a sidebar nav link per PAGE view; non-PAGE views get no top-level link', () => {

@@ -3,7 +3,8 @@
  * `Routes` array, and under `render: 'ssg'`, `view.routes.server.ts` exporting the prerenderable
  * view routes as a `ServerRoute[]` array.
  *
- * Emitted when the scaffold is off. With the scaffold on, the owned `app.routes.generated.ts` and
+ * Emitted when the scaffold is off, with `layouts/<kebab>.layout.ts` per layout and
+ * `view-main.component.ts` for the pages that declare no layout. With the scaffold on, the owned `app.routes.generated.ts` and
  * `app.routes.server.generated.ts` spread each per-view route const, and the seeds `app.routes.ts`
  * and `app.routes.server.ts` spread those; without the scaffold the routes files belong to the
  * consumer, which imports one array instead of one const per view and keeps no list of its own in
@@ -21,7 +22,16 @@ import type { OutputFile } from '../../orchestrator.js';
 import { fileHeaderLines } from '../file-header.js';
 import { prerenderedViewPaths, sortViews } from './app-structure-gen.js';
 import { tsSingleQuoted } from './ts-literal.js';
-import { notFoundView, notFoundViewRoute, viewRouteConstName, viewRouteImportPath } from './view-gen.js';
+import {
+  layoutClassName,
+  layoutOf,
+  layoutRouteParents,
+  pagesWithoutLayout,
+  generateViewMainComponent,
+  VIEW_MAIN_CLASS,
+  VIEW_MAIN_PATH,
+} from './layout-gen.js';
+import { isPageView, notFoundView, notFoundViewRoute, viewRouteConstName, viewRouteImportPath } from './view-gen.js';
 
 /** Path of the aggregate, relative to the generated tree's root. */
 export const VIEW_ROUTES_PATH = 'view.routes.ts';
@@ -42,34 +52,55 @@ export const NOT_FOUND_ROUTES_CONST = 'notFoundRoutes';
 export function generateViewRoutesAggregate(views: ViewMetadata[]): OutputFile | null {
   if (views.length === 0) return null;
   const sorted = sortViews(views);
+  const pages = sorted.filter(isPageView);
   const notFound = notFoundView(sorted);
+  const layouts = layoutRouteParents(pages, viewRouteConstName, '  ');
+  const mainPages = pagesWithoutLayout(pages);
+  const notFoundLayout = notFound === undefined ? undefined : layoutOf(notFound);
+  const needsMain = mainPages.length > 0 || (notFound !== undefined && notFoundLayout === undefined);
 
   const lines: string[] = [
     ...fileHeaderLines({
       title: 'Routes of every generated @View page, as one array.',
       notes: [
         `Spread into the application's routes: \`...${VIEW_ROUTES_CONST}\`, then, after the application's own`,
-        `routes, \`...${NOT_FOUND_ROUTES_CONST}\`, which routes \`**\` to the not-found page.`,
+        `routes, \`...${NOT_FOUND_ROUTES_CONST}\`, which routes \`**\` to the not-found page. A page that declares`,
+        `a layout renders in that layout; the others render in ${VIEW_MAIN_CLASS}, which holds the document's main element.`,
       ],
       doNotEdit: 'on-provenance',
     }),
     '',
     "import { Routes } from '@angular/router';",
+    ...layouts.imports,
   ];
-  for (const view of sorted) {
+  if (needsMain) lines.push(`import { ${VIEW_MAIN_CLASS} } from './${VIEW_MAIN_PATH.replace(/\.ts$/, '')}';`);
+  for (const view of pages) {
     lines.push(`import { ${viewRouteConstName(view)} } from '${viewRouteImportPath(view)}';`);
   }
-  lines.push('', `export const ${VIEW_ROUTES_CONST}: Routes = [`);
-  for (const view of sorted) {
-    lines.push(`  ...${viewRouteConstName(view)},`);
+  lines.push('', `export const ${VIEW_ROUTES_CONST}: Routes = [`, ...layouts.routes);
+  if (mainPages.length > 0) {
+    lines.push('  {', "    path: '',", `    component: ${VIEW_MAIN_CLASS},`, '    children: [');
+    for (const view of mainPages) lines.push(`      ...${viewRouteConstName(view)},`);
+    lines.push('    ],', '  },');
   }
   lines.push('];', '');
   // The not-found view is the PAGE view routed at `404`; without one there is no route to name.
   lines.push(`export const ${NOT_FOUND_ROUTES_CONST}: Routes = [`);
-  if (notFound !== undefined) lines.push(...notFoundViewRoute(notFound, '  '));
+  if (notFound !== undefined) {
+    const component = notFoundLayout === undefined ? VIEW_MAIN_CLASS : layoutClassName(notFoundLayout);
+    lines.push('  {', "    path: '',", `    component: ${component},`, '    children: [', ...notFoundViewRoute(notFound, '      '), '    ],', '  },');
+  }
   lines.push('];', '');
 
   return { path: VIEW_ROUTES_PATH, content: lines.join('\n') };
+}
+
+/** `view-main.component.ts` when `viewRoutes` routes a page into `ViewMainComponent`, else null. */
+export function generateViewMain(views: ViewMetadata[]): OutputFile | null {
+  const pages = views.filter(isPageView);
+  const notFound = notFoundView(pages);
+  const needsMain = pagesWithoutLayout(pages).length > 0 || (notFound !== undefined && layoutOf(notFound) === undefined);
+  return needsMain ? generateViewMainComponent() : null;
 }
 
 /**

@@ -1050,7 +1050,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             new InertAttribute(VALIDATION, "positiveOrZero", VALIDATION_NOT_EXTRACTED),
             new InertAttribute(VALIDATION, "url", VALIDATION_NOT_EXTRACTED),
             new InertAttribute(VALIDATION, "uuid", VALIDATION_NOT_EXTRACTED),
-            new InertAttribute("View", "layout", VIEW_ATTRIBUTE_NOT_EMITTED),
             new InertAttribute("View", "titleKey", VIEW_ATTRIBUTE_NOT_EMITTED),
             new InertAttribute("PrimaryKey", STRATEGY_ATTRIBUTE,
                     "the processor reads it only to refuse SEQUENCE, IDENTITY and NONE, which the "

@@ -30,6 +30,7 @@ import {
   NOT_FOUND_ROUTE_PATH,
   viewReadsEntityData,
 } from './view-gen.js';
+import { layoutClassName, layoutOf, layoutRouteParents } from './layout-gen.js';
 import { testIdSegment, tsSingleQuoted, tsTemplateText } from './ts-literal.js';
 import { declaredIconSpan } from './declared-icon.js';
 import { sagaMachineName } from './saga-gen.js';
@@ -183,7 +184,7 @@ export function generateAppStructure(
   files.push({ path: `${srcRoot}/styles.css`, content: generateStylesCss(needs.typography, materialSymbols), overwritable: false });
   files.push({ path: `${srcRoot}/index.html`, content: generateIndexHtml(appName), overwritable: false });
   files.push({ path: `${srcRoot}/favicon.ico`, content: generateFavicon(), overwritable: true });
-  files.push(...generateSitemapFiles(prerenderedViewPaths(sortedViews.filter(isPageView)), config));
+  files.push(...generateSitemapFiles(prerenderedViewPaths(sortedViews), config));
   // main.ts under src/
   files.push({ path: `${srcRoot}/main.ts`, content: generateMainTs(), overwritable: false });
   if (ssg) {
@@ -337,13 +338,15 @@ function isStaticRoutePath(path: string): boolean {
 
 /**
  * The route paths of the `@View` pages a static build prerenders, once each and in the order of
- * `views`: a path that names one page, of a view that reads no entity data. The scaffold's server
+ * `views`: the path of a PAGE view (a SECTION, COMPONENT or FRAGMENT view has no page) that names one
+ * page, of a view that reads no entity data. The scaffold's server
  * routes and the pages-only prerender list both take it, so the two cannot select differently.
  */
 export function prerenderedViewPaths(views: ViewMetadata[]): string[] {
-  return views
+  const pages = views.filter(isPageView);
+  return pages
     .map(viewRoutePath)
-    .filter((path, i) => isStaticRoutePath(path) && !viewReadsEntityData(views[i]))
+    .filter((path, i) => isStaticRoutePath(path) && !viewReadsEntityData(pages[i]))
     .filter((path, i, all) => all.indexOf(path) === i);
 }
 
@@ -518,6 +521,11 @@ export function sidebarUsesPermissions(domains: readonly DomainMetadata[]): bool
   );
 }
 
+/** The PAGE views the scaffold's navigation lists: no layout (a layout's navigation is its NAV section) and not the not-found view. */
+function inShellNavigation(view: ViewMetadata): boolean {
+  return isPageView(view) && !isNotFoundView(view) && layoutOf(view) === undefined;
+}
+
 function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]): string {
   const hasNavMenu = domains.some((d) => d.navMenu !== undefined && d.navMenu !== null);
   if (!hasNavMenu) {
@@ -527,7 +535,7 @@ function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]):
     });
 
     for (const v of views) {
-      if (isPageView(v) && !isNotFoundView(v)) {
+      if (inShellNavigation(v)) {
         navItems.push({ path: viewRoutePath(v), label: v.title ?? v.name, iconHtml: glyphSpan('🧩') });
       }
     }
@@ -574,7 +582,7 @@ function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]):
   }
 
   const ungrouped = sectionEntries(items.filter((i) => i.group === ''));
-  const pageViews = views.filter((v) => isPageView(v) && !isNotFoundView(v)).map((v) => ({
+  const pageViews = views.filter(inShellNavigation).map((v) => ({
     path: viewRoutePath(v),
     label: v.title ?? v.name,
     iconHtml: glyphSpan('🧩'),
@@ -780,14 +788,18 @@ function generateGeneratedRoutes(
     }
   }
 
-  // Presentation-IR views: each emits a `pages/<kebab>.route.ts` exporting a Routes array const.
-  // The generated routes import each const and spread it into the shell's children (lazy-load is
-  // internal to each view route file, consistent with the entity routes' loadComponent style).
-  // Views land after the entity routes, in the deterministic order the caller sorted them into.
-  const viewImports = views
+  // Presentation-IR views: each PAGE view emits a `pages/<kebab>.route.ts` exporting a Routes array
+  // const (lazy-load is internal to it, consistent with the entity routes' loadComponent style).
+  // A PAGE view that declares a layout is a child of that layout's parent route; the others are
+  // children of the shell, after the entity routes. A SECTION, COMPONENT or FRAGMENT view has no
+  // route. Views arrive in the deterministic order the caller sorted them into.
+  const pages = views.filter(isPageView);
+  const layouts = layoutRouteParents(pages, viewRouteConstName, '  ');
+  const shellPages = pages.filter((v) => layoutOf(v) === undefined);
+  const viewImports = pages
     .map((v) => `import { ${viewRouteConstName(v)} } from '${viewRouteImportPath(v)}';`)
     .join('\n');
-  const viewSpreads = views.map((v) => `\n  ...${viewRouteConstName(v)},`).join('');
+  const viewSpreads = shellPages.map((v) => `\n  ...${viewRouteConstName(v)},`).join('');
 
   // A guard import exists only beside a guarded page, so an app with no guarded page keeps the same
   // import block. Names sort by code unit, so the line does not follow page order.
@@ -795,8 +807,22 @@ function generateGeneratedRoutes(
   const guardImport = guardNames.length > 0
     ? `\nimport { ${guardNames.join(', ')} } from './${ROUTE_GUARDS_PATH.replace(/\.ts$/, '')}';`
     : '';
-  const importBlock = `${guardImport}${viewImports ? `\n${viewImports}` : ''}`;
+  const notFoundLayout = notFound === undefined ? undefined : layoutOf(notFound);
+  const importBlock = `${guardImport}${layouts.imports.length ? `\n${layouts.imports.join('\n')}` : ''}${viewImports ? `\n${viewImports}` : ''}`;
   const children = `${routes.join('')}${viewSpreads}`.replace(/\n(?=.)/g, '\n    ');
+  const layoutParents = layouts.routes.length > 0 ? `\n${layouts.routes.join('\n')}` : '';
+
+  const notFoundParent = notFound !== undefined && notFoundLayout !== undefined
+    ? [
+        '  {',
+        "    path: '',",
+        `    component: ${layoutClassName(notFoundLayout)},`,
+        '    children: [',
+        notFoundChildren(notFound),
+        '    ],',
+        '  },',
+      ].join('\n')
+    : ['  {', "    path: '',", '    component: AppShellComponent,', '    children: [', notFoundChildren(notFound), '    ],', '  },'].join('\n');
 
   return `${fileHeader({ title: 'Generated Application Routes', adr: 'ADR-111' })}
 
@@ -804,7 +830,7 @@ import { Routes } from '@angular/router';
 
 import { AppShellComponent } from './shell/app-shell.component';${importBlock}
 
-export const generatedRoutes: Routes = [
+export const generatedRoutes: Routes = [${layoutParents}
   {
     path: '',
     component: AppShellComponent,
@@ -814,13 +840,7 @@ export const generatedRoutes: Routes = [
 ];
 
 export const notFoundRoutes: Routes = [
-  {
-    path: '',
-    component: AppShellComponent,
-    children: [
-${notFoundChildren(notFound)}
-    ],
-  },
+${notFoundParent}
 ];
 `;
 }

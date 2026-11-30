@@ -43,7 +43,7 @@ Generated: `src/app/pages/employee-directory.component.ts`, the `template` and t
 
 ```ts
   template: `
-    <main class="exeris-page" data-view="EmployeeDirectory">
+    <div class="exeris-page" data-view="EmployeeDirectory">
       <h1 class="text-2xl font-bold font-exeris mb-6">Employees</h1>
       <section data-region="header">
         <section class="exeris-hero bg-exeris-primary text-white p-8 rounded-md" data-block="HERO"></section>
@@ -58,7 +58,7 @@ Generated: `src/app/pages/employee-directory.component.ts`, the `template` and t
         </ul>
         <article class="exeris-card p-4" data-block="CARD" (click)="invite()"></article>
       </section>
-    </main>
+    </div>
   `,
 })
 export class EmployeeDirectoryPageComponent implements OnInit {

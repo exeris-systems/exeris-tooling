@@ -2,8 +2,9 @@
  * Angular View (Presentation IR) Generator — RFC-2026-06-28 §3.
  *
  * Emits ONE standalone, signal-first Angular 22 component per `@View`
- * (`view_*.json` → ViewMetadata), under `pages/<kebab>.component.ts`, plus a
- * paired lazy route (`pages/<kebab>.route.ts`) so the page is routable. This is
+ * (`view_*.json` → ViewMetadata), under `pages/<kebab>.component.ts`, plus, for a PAGE view only, a
+ * paired lazy route (`pages/<kebab>.route.ts`) so the page is routable. The component's root is a
+ * `<div>`: the document's `<main>` belongs to the shell that holds the router outlet (layout-gen). This is
  * the codegen-ts half of the build gate the SDK presentation IR opens: the SDK
  * names no Angular type (framework-neutral IR in, Angular out); the ui-kit stays
  * a consumer: its `exeris-*` design-token utilities and, where the kit defines one
@@ -249,8 +250,8 @@ export function effectiveViewKind(view: ViewMetadata): string {
   return view.kind ?? 'PAGE';
 }
 
-/** Whether a view is a PAGE (a top-level routable destination, eligible for the
- *  default redirect + a sidebar nav link). Non-PAGE kinds still get a route. */
+/** Whether a view is a PAGE: the only kind that is routed, prerendered and listed in a sitemap or in
+ *  the navigation. A SECTION, COMPONENT or FRAGMENT view is emitted as a component only. */
 export function isPageView(view: ViewMetadata): boolean {
   return effectiveViewKind(view) === 'PAGE';
 }
@@ -741,15 +742,16 @@ export function generateView(
   lines.push(`  imports: [${componentImports.join(', ')}],`);
   lines.push('  changeDetection: ChangeDetectionStrategy.OnPush,');
   lines.push('  template: `');
-  lines.push(`    <main class="exeris-page" data-view="${escapeAttr(view.name)}">`);
+  lines.push(`    <div class="exeris-page" data-view="${escapeAttr(view.name)}">`);
   // Own keys only: a view named like an Object.prototype member must not read it as an entry.
   const viewHeadings = config.viewHeadings ?? {};
   const heading = Object.hasOwn(viewHeadings, view.name) ? viewHeadings[view.name] : config.viewHeading;
-  if (heading !== 'none') {
+  // A SECTION view fills a slot of the shell: its title names the section, not a page.
+  if (heading !== 'none' && effectiveViewKind(view) !== 'SECTION') {
     lines.push(inTemplateLiteral(`      <h1 class="text-2xl font-bold font-exeris mb-6">${escapeText(title)}</h1>`));
   }
   lines.push(...templateLines.map(inTemplateLiteral));
-  lines.push('    </main>');
+  lines.push('    </div>');
   lines.push('  `,');
   lines.push('})');
   const implementsClause = entityRefs.length > 0 ? ' implements OnInit' : '';

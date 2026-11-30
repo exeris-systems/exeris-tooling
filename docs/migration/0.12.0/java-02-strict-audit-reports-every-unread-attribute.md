@@ -21,7 +21,7 @@ build now says so.
 | `@Relationship` | `allowCreate`, `allowInlineCreate`, `allowInlineEdit`, `autocompleteThreshold`, `cascadeUpdate`, `dependsOn`, `dependsOnField`, `display`, `displayFields`, `displayTemplate`, `fetchType`, `filter`, `icon`, `labelField`, `orderBy`, `required`, `searchFields`, `searchable` |
 | `@Graph` | the attributes the disposition registry holds as unread, among them `idProperty`, `syncToGraph`, `similarityAlgorithm` and `graphName`; `nodeClass` is read |
 | `@GraphEdge` | `description`, `inverseType`, `properties`, `propertyMappings`, `staticProperties`, `upsert`, `weighted` |
-| `@View` | `titleKey`, `layout` |
+| `@View` | `titleKey` |
 | `@Action`, `@ActionParam`, `@GraphProperty`, `@ExerisDomain`, `@Saga`, `@SagaStep`, `@UIGroup`, `@PrimaryKey` | the attributes the disposition registry holds as unread, for example `@Action.timeout`, `@ExerisDomain.cacheable`, `@SagaStep.parallel` and `@PrimaryKey.strategy` |
 
 A warning reads, for example:
