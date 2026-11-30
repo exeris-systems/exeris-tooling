@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-11-30
 ---
 
 # Codegen TS
@@ -47,7 +47,8 @@ It is not a module of the Maven reactor. It has its own build (`npm`), its own t
 | Angular | Major 22 throughout the emitted `package.json` (`^22.0.0`), `provideZonelessChangeDetection`, standalone components |
 | Forms | Signal Forms from `@angular/forms/signals` ([ADR-093](../adr/ADR-093-emitted-forms-are-signal-forms.md)) |
 | Stores | An injectable class per entity holding its state in `signal` and `computed` |
-| Guards | `core/route-guards.ts` with `requireAuthenticated` and `requireAnyPermission(...permissions)`, emitted only when some route demands identity; `app.routes.ts` attaches them per page from the route-requirement row of the backend route the page calls first ([ADR-105](../adr/ADR-105-generated-route-policy-emission.md) obligations 20 to 22). No permission name is invented |
+| Guards | `core/route-guards.ts` with `requireAuthenticated` and `requireAnyPermission(...permissions)`, emitted only when some route demands identity; the owned `app.routes.generated.ts` attaches them per page from the route-requirement row of the backend route the page calls first ([ADR-105](../adr/ADR-105-generated-route-policy-emission.md) obligations 20 to 22). No permission name is invented |
+| Routes and shell | `app.routes.generated.ts` (`generatedRoutes`, `notFoundRoutes`), `shell/app-shell.component.ts` (`AppShellComponent`, the sidebar and the `<main>` around the entity and view routes) and, under `render: 'ssg'`, `app.routes.server.generated.ts` (`generatedServerRoutes`) are rewritten on every run. The seeds `app.routes.ts`, `app.component.ts` and `app.routes.server.ts` import and compose them ([ADR-111](../adr/ADR-111-view-emitter-shape-owned-routes-and-site-shell-typed-built-in-blocks-convention-resolved-custom-blocks.md)). `generate` warns when a kept `app.routes.ts` does not import `app.routes.generated` |
 | Styling | Tailwind v4 through `@exeris/ui-kit`. A declared `@NavMenu` or `@Tab` icon that is a Material icon name renders through the Material Symbols font, which the scaffold adds (`material-symbols`) only when a template uses it |
 | Relationships | A `MANY_TO_ONE` key links to the target's detail page and is picked from its records in the form, through a search box over the target's list route when the target has a searchable field. A `ONE_TO_MANY` is a related-records panel of the detail view, read through the target's service filtered by the back-reference's key. A `List` field that a `ONE_TO_MANY` with `mappedBy` declares is held by the target's rows, so the record type, its Zod schema and both request types leave it out, as they leave out a `@Blob` field (`src/core/relationships.ts`). A `MANY_TO_MANY` has no panel |
 
@@ -90,6 +91,7 @@ Trade-off: no TypeScript generator shares a line of code with its Java counterpa
 | [ADR-044](../adr/ADR-044-tooling-sse-stream-emitter-shape.md) | The stream clients' routes and frames |
 | [ADR-076](../adr/ADR-076-write-rejection-status.md) | The write-rejection statuses the emitted error display maps |
 | [ADR-048](../adr/ADR-048-cross-app-contract-mesh.md) | Peer contracts and the types generated from them |
+| [ADR-111](../adr/ADR-111-view-emitter-shape-owned-routes-and-site-shell-typed-built-in-blocks-convention-resolved-custom-blocks.md) | Which emitted files are rewritten on every run and which are seeds that compose them |
 | [ADR-047](../adr/ADR-047-view-leaf-field-facet-and-ui-subsumption.md) | The `@View` facet the page generator reads |
 
 ## Where this does not apply
