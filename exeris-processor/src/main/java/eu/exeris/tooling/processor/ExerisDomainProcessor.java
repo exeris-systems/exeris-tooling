@@ -693,11 +693,6 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             new InertAttribute("Field", "compositeUnique",
                     FIELD_NOT_EXTRACTED + "The emitted schema creates no multi-column unique "
                             + "constraint; a single-column unique = true is honoured"),
-            new InertAttribute("Field", "indexed",
-                    "it is extracted into FieldMetadata.indexed and no generator reads it: the "
-                            + "emitted schema indexes a field that is searchable, filterable or "
-                            + "unique and no other, so indexed = true on a field that is none of "
-                            + "those yields no index"),
             new InertAttribute("Saga", "description",
                     "the value reaches SagaMetadata.description in the JSON, and the TypeScript "
                             + "schema declares the field, but no emitter renders it — the emitted "

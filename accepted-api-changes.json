@@ -69,5 +69,11 @@
     "since": "0.12",
     "adr": "ADR-015",
     "justification": "@ActionParam.required and description were extracted and rendered by no emitter, so a body that omitted a required parameter reached the service with null. The handler refuses it through the IllegalArgumentException the body decode answers with 400, and the request schema lists the same members as required. A client that omitted a parameter its entity did not mark required = false is answered 400. A parameter of a primitive type, one with a defaultValue, and a query parameter are unchanged. docs/migration/0.12.0/java-03-action-param-required-and-description.md carries the step."
+    },
+  {
+    "signature": "V{tier}{nnnnnn}__create_{table}.sql (exeris-codegen-java): + CREATE INDEX IF NOT EXISTS idx_{table}_{column} for a field with @Field(indexed = true); - the index of a List<X> column (idx_{table}_{column}), which a searchable, filterable or unique List field and a List field without @Field carried",
+    "since": "0.12",
+    "adr": "ADR-015",
+    "justification": "@Field.indexed was extracted and read by no emitter, while every List column was indexed although the generated repository runs no finder, filter, sort or search on it and a B-tree entry over 2,704 bytes is refused, which capped an indexed List<UUID> at 69 keys. The migration indexes a field that sets indexed, once per column and named like the other indexes, and indexes no List column; a unique List keeps its UNIQUE constraint. The regenerated migration of an affected entity differs from one a database has applied; docs/migration/0.12.0/java-04-index-for-an-indexed-field.md carries the steps."
   }
 ]

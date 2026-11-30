@@ -4,6 +4,7 @@ import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator.ArtifactType;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
+import eu.exeris.tooling.codegen.java.support.DomainTypeKind;
 import eu.exeris.tooling.codegen.java.support.PrimaryKeys;
 import eu.exeris.tooling.codegen.java.support.ServerOwnedFields;
 import eu.exeris.tooling.codegen.java.support.SqlColumnTypes;
@@ -27,7 +28,8 @@ import java.util.Set;
  * <ul>
  *   <li>{@code CREATE TABLE} with id + per-domain columns + system columns
  *       (tenant, audit, soft-delete, version) gated by metadata flags</li>
- *   <li>Indexes for {@code searchable}/{@code unique} fields and the tenant FK</li>
+ *   <li>Indexes for {@code searchable}, {@code unique}, {@code filterable} and {@code indexed}
+ *       fields (none on a {@code List} column) and the tenant and foreign-key columns</li>
  *   <li>{@code CHECK} constraints mirroring the field-validation the handler
  *       already enforces at request time (T10, defense in depth)</li>
  *   <li>Row-Level-Security policy for tenant isolation (when the entity's
@@ -272,6 +274,20 @@ public class KernelFlywayGenerator implements KernelArtifactGenerator {
         return SystemColumns.column(metadata, role);
     }
 
+    /**
+     * Whether a field's column gets an index. A {@code List} column holds one JSON text value
+     * and the generated repository runs no finder, filter, sort or search on it, so an index
+     * on it serves no query; a B-tree entry over 2,704 bytes is refused, so it would only cap
+     * how many elements the list may hold. A {@code unique} {@code List} keeps its
+     * {@code UNIQUE} column constraint, which carries its own index.
+     */
+    private static boolean isIndexed(FieldMetadata field) {
+        if (DomainTypeKind.of(field) == DomainTypeKind.LIST) {
+            return false;
+        }
+        return field.searchable() || field.unique() || field.filterable() || field.indexed();
+    }
+
     private List<String> buildIndexes(DomainMetadata metadata, String tableName) {
         List<String> indexes = new ArrayList<>();
         Set<String> indexedColumns = new HashSet<>();
@@ -280,15 +296,14 @@ public class KernelFlywayGenerator implements KernelArtifactGenerator {
                     + tableName + "(" + tenantColumn(metadata) + ");\n");
             indexedColumns.add(tenantColumn(metadata));
         }
-        // T8: also index filterable fields (joined with the existing searchable /
-        // unique condition so a column that is e.g. both searchable and filterable
-        // still yields a single index). Source order preserved, matching the prior
-        // behaviour for searchable/unique fields.
+        // A field is indexed when it is searchable, unique, filterable or marked
+        // indexed; a column that meets several of these still yields a single index.
+        // Source order is preserved.
         for (FieldMetadata field : metadata.fields()) {
             if (isSystemField(metadata, field.name()) || !StoredFields.isColumn(metadata, field)) {
                 continue;
             }
-            if (field.searchable() || field.unique() || field.filterable()) {
+            if (isIndexed(field)) {
                 String col = toSnakeCase(field.name());
                 if (indexedColumns.add(col)) {
                     indexes.add("CREATE INDEX IF NOT EXISTS idx_" + tableName + "_" + col + " ON "
