@@ -31,7 +31,15 @@ assert expected.any { it.name == 'enum_InvoiceStatus.json' }
 expected.each { f ->
     assert Arrays.equals(new File(contract, f.name).bytes, f.bytes) : "${f.name} differs from the processor's output"
 }
-assert contract.list().sort() == (expected*.name + 'cap-manifest.json').sort()
+def contractFiles = (expected*.name + ['cap-manifest.json', 'events.json']).sort()
+assert contract.list().sort() == contractFiles
+
+// ADR-115: the declared event reaches the contract as events.json, schemaVersion 1.
+def events = new groovy.json.JsonSlurper().parse(new File(contract, 'events.json'))
+assert events.schemaVersion == 1
+assert events.events*.name == ['InvoiceIssuedEvent']
+assert events.events[0].entity == 'eu.exeris.fixture.billing.domain.Invoice'
+assert events.events[0].topic == 'billing.invoices.issued'
 
 // The jar carries the same entries under META-INF/exeris/contract/.
 def jar = new File(basedir, 'target/contract-producer-1.0.0.jar')
@@ -39,9 +47,13 @@ assert jar.isFile()
 def zip = new ZipFile(jar)
 try {
     def entries = zip.entries().toList()*.name.findAll { it.startsWith('META-INF/exeris/contract/') && !it.endsWith('/') }
-    assert entries.sort() == (expected*.name + 'cap-manifest.json').collect { "META-INF/exeris/contract/${it}".toString() }.sort()
+    assert entries.sort() == contractFiles.collect { "META-INF/exeris/contract/${it}".toString() }.sort()
     def inJar = zip.getInputStream(zip.getEntry('META-INF/exeris/contract/cap-manifest.json')).bytes
     assert Arrays.equals(inJar, new File(contract, 'cap-manifest.json').bytes)
+    def eventsInJar = zip.getEntry('META-INF/exeris/contract/events.json')
+    assert eventsInJar != null : 'events.json is not in the jar'
+    assert Arrays.equals(zip.getInputStream(eventsInJar).bytes, new File(contract, 'events.json').bytes)
+    assert new groovy.json.JsonSlurper().parse(zip.getInputStream(eventsInJar)).schemaVersion == 1
 } finally {
     zip.close()
 }

@@ -1,6 +1,7 @@
 package eu.exeris.tooling.codegen.maven;
 
 import java.io.File;
+import java.util.List;
 
 /**
  * One entry of the {@code peers} parameter: a name the consumer chooses, and exactly one of a
@@ -8,7 +9,10 @@ import java.io.File;
  *
  * {@snippet lang="xml" :
  * <peers>
- *   <peer><name>billing</name><coordinate>com.acme:billing-service:1.4.0</coordinate></peer>
+ *   <peer>
+ *     <name>billing</name><coordinate>com.acme:billing-service:1.4.0</coordinate>
+ *     <events><event>InvoicePaidEvent</event></events>
+ *   </peer>
  *   <peer><name>legacy</name><path>/contracts/legacy.jar</path></peer>
  * </peers>
  * }
@@ -25,6 +29,9 @@ public class PeerDeclaration {
 
     /** {@code groupId:artifactId:version} of the backend's main jar. */
     private String coordinate;
+
+    /** Names of the peer's events the consumer lists, as the peer's {@code events.json} writes them. */
+    private List<String> events;
 
     /**
      * Creates an empty declaration; Maven fills the fields from the plugin configuration.
@@ -44,6 +51,19 @@ public class PeerDeclaration {
         this.name = name;
         this.path = path;
         this.coordinate = coordinate;
+    }
+
+    /**
+     * Creates a declaration that lists events.
+     *
+     * @param name       the peer name
+     * @param path       the path, or {@code null}
+     * @param coordinate the coordinate, or {@code null}
+     * @param events     the event names, or {@code null} for none
+     */
+    public PeerDeclaration(String name, File path, String coordinate, List<String> events) {
+        this(name, path, coordinate);
+        this.events = events;
     }
 
     /**
@@ -71,5 +91,14 @@ public class PeerDeclaration {
      */
     public String getCoordinate() {
         return coordinate;
+    }
+
+    /**
+     * Returns the events the peer's declaration lists.
+     *
+     * @return the event names; empty when none is listed
+     */
+    public List<String> getEvents() {
+        return events == null ? List.of() : events;
     }
 }

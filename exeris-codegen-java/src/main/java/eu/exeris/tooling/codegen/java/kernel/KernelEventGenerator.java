@@ -183,7 +183,7 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
                 publisher.addMethod(buildPublishMethod(event, metadata));
             } else {
                 anyPayload = true;
-                publisher.addType(buildPayloadRecord(event, metadata, payload));
+                publisher.addType(buildPayloadRecord(event, metadata));
                 publisher.addMethod(buildPublishMethodWithPayload(event, metadata, selfType, payload));
             }
         }
@@ -266,7 +266,7 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
 
     private FieldSpec buildEventTypeSpec(String entity, DomainEventMetadata event) {
         String eventName = KernelEventSupport.eventName(event, entity);
-        int ordinal = (entity + "." + eventName).hashCode() & 0x7FFFFFFF;
+        int ordinal = KernelEventSupport.ordinal(entity, eventName);
         String constantName = KernelEventSupport.toConstantCase(eventName);
         FieldSpec.Builder field = FieldSpec.builder(EVENT_TYPE_SPEC, constantName,
                 Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL);
@@ -338,13 +338,40 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
         return out;
     }
 
+    /**
+     * One component of an event's {@code <Event>Payload} record: its name and the Java type the
+     * metadata records for it.
+     *
+     * @param name     the component name
+     * @param javaType the type string of the entity field it carries
+     */
+    public record PayloadComponent(String name, String javaType) {
+    }
+
+    /**
+     * The components of an event's {@code <Event>Payload} record, in component order. The
+     * publisher's record and the contract's {@code events.json} both read their payload from this
+     * list, so the two cannot differ.
+     *
+     * @param event    the declared event
+     * @param metadata the owning entity
+     * @return the components; empty when the event has no payload record
+     */
+    public static List<PayloadComponent> payloadComponents(DomainEventMetadata event, DomainMetadata metadata) {
+        List<PayloadComponent> out = new ArrayList<>();
+        for (FieldMetadata field : payloadFields(event, metadata)) {
+            out.add(new PayloadComponent(field.name(), field.type()));
+        }
+        return List.copyOf(out);
+    }
+
     /** A nested {@code <Event>Payload} record carrying the redacted payload fields. */
-    private TypeSpec buildPayloadRecord(DomainEventMetadata event, DomainMetadata metadata,
-                                        List<FieldMetadata> fields) {
+    private TypeSpec buildPayloadRecord(DomainEventMetadata event, DomainMetadata metadata) {
         String eventName = KernelEventSupport.eventName(event, metadata.entityName());
         MethodSpec.Builder ctor = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
-        for (FieldMetadata f : fields) {
-            ctor.addParameter(ParameterSpec.builder(KernelTypeMapping.typeNameOf(f.type()), f.name()).build());
+        for (PayloadComponent component : payloadComponents(event, metadata)) {
+            ctor.addParameter(ParameterSpec.builder(KernelTypeMapping.typeNameOf(component.javaType()),
+                    component.name()).build());
         }
         return TypeSpec.recordBuilder(eventName + "Payload")
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)

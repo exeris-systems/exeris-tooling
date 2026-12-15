@@ -166,8 +166,8 @@ interface ContractFile {
 
 /**
  * Whether a contract file is read. Only `cap-manifest.json`, `enum_*.json` and entity files are:
- * `view_*`, `capability_*` and `events.json` are not part of a contract, and a file added to one
- * later is skipped by name, the rule the Java reader applies.
+ * `view_*` and `capability_*` are not part of a contract, `events.json` is a part no TypeScript output
+ * is made from, and any other file is skipped by name, the rule the Java reader applies.
  */
 function isContractFile(name: string): boolean {
   return (

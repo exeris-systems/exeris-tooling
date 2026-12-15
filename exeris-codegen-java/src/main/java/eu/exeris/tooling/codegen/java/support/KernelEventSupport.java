@@ -52,6 +52,30 @@ public final class KernelEventSupport {
     }
 
     /**
+     * The ordinal an event travels under: the hash of {@code entityName + "." + eventName}, masked
+     * to 31 bits. The publisher registers it and the contract's {@code events.json} records it, so
+     * both read it from here.
+     *
+     * @param entityName the owning entity's simple name
+     * @param eventName  the name {@link #eventName(DomainEventMetadata, String)} returns
+     * @return the non-negative ordinal
+     */
+    public static int ordinal(String entityName, String eventName) {
+        return (entityName + "." + eventName).hashCode() & 0x7FFFFFFF;
+    }
+
+    /**
+     * The topic an event declares.
+     *
+     * @param event the declared event
+     * @return the declared topic, or {@code null} when it declares none or a blank one
+     */
+    public static String declaredTopic(DomainEventMetadata event) {
+        String topic = event.topic();
+        return topic == null || topic.isBlank() ? null : topic;
+    }
+
+    /**
      * Converts a {@code CamelCase} or {@code camelCase} identifier into
      * {@code UPPER_SNAKE_CASE} suitable for use as a {@code static final}
      * constant name in emitted code.

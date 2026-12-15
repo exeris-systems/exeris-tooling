@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
@@ -25,6 +26,7 @@ import eu.exeris.tooling.codegen.core.driver.RuntimeDriverCheck;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.core.generator.GeneratorRegistry;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator;
+import eu.exeris.tooling.codegen.java.kernel.EventsContract;
 import eu.exeris.tooling.codegen.java.kernel.KernelApplicationGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelApplicationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelCrudIntegrationTestGenerator;
@@ -1168,19 +1170,26 @@ public final class CodegenPipeline {
 
     /** The one serialization of {@code cap-manifest.json}, shared by the generated tree and the contract. */
     private String serializeManifest(CapabilityGraph graph) throws IOException {
+        return serializePretty(graph);
+    }
+
+    /** The printer both contract JSON files share: two-space indent, one trailing newline. */
+    private String serializePretty(Object value) throws IOException {
         DefaultPrettyPrinter printer = new DefaultPrettyPrinter();
         DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
         printer.indentObjectsWith(indenter);
         printer.indentArraysWith(indenter);
-        return mapper.writer(printer).writeValueAsString(graph) + "\n";
+        return mapper.writer(printer).writeValueAsString(value) + "\n";
     }
 
     /**
      * Writes the backend's contract artifact (ADR-048 Amendment 3): the resolved capability graph of
      * the build as {@code cap-manifest.json}, one file per entity and each {@code enum_*.json}, byte
      * for byte as the processor wrote them. A build with no capability module writes the graph of the
-     * empty composition. An existing contract directory is deleted first, so the result holds only
-     * what this call wrote.
+     * empty composition. A build that declares at least one {@code @DomainEvent} also gets
+     * {@code events.json} (ADR-115), serialized from the same metadata the publishers are generated
+     * from; a build with none writes no such file. An existing contract directory is deleted first,
+     * so the result holds only what this call wrote.
      *
      * <p>The graph is resolved before anything is touched: one that does not resolve throws and
      * leaves the previous contract in place. The manifest is the one {@code exeris:generate} writes
@@ -1190,7 +1199,7 @@ public final class CodegenPipeline {
      *                     composition with no entities
      * @param contractDir  the contract directory to replace ({@code META-INF/exeris/contract} under
      *                     the class output); a path that does not end in that is refused
-     * @return the number of files written, the manifest included
+     * @return the number of files written, the manifest and any {@code events.json} included
      * @throws IOException if the metadata cannot be read, the contract cannot be written, or
      *         {@code contractDir} is not a contract location
      * @throws eu.exeris.tooling.codegen.core.capability.CapabilityGraphException (unchecked) if the
@@ -1213,33 +1222,58 @@ public final class CodegenPipeline {
         // Name -> bytes, in file-name order: the entry set and its order are a function of the
         // metadata directory's content, not of the filesystem's listing order.
         Map<String, byte[]> files = new TreeMap<>();
-        if (Files.isDirectory(metadataDir)) {
-            try (Stream<Path> listing = Files.list(metadataDir)) {
-                List<Path> sorted = listing.filter(Files::isRegularFile).sorted(FILE_NAME_ORDER).toList();
-                for (Path file : sorted) {
-                    String name = file.getFileName().toString();
-                    if (ContractLayout.isEnum(name)
-                            || (ContractLayout.isEntityCandidate(name) && declaresEntity(file))) {
-                        files.put(name, Files.readAllBytes(file));
-                    }
+        // Only the entities' events are listed. Enums are not parsed: no event payload type
+        // depends on an enum's metadata.
+        List<DomainMetadata> entities = new ArrayList<>();
+        for (Path file : metadataFiles(metadataDir)) {
+            String name = file.getFileName().toString();
+            if (ContractLayout.isEnum(name)) {
+                files.put(name, Files.readAllBytes(file));
+            } else if (ContractLayout.isEntityCandidate(name)) {
+                JsonNode tree = mapper.readTree(file.toFile());
+                JsonNode entityName = tree.path("entityName");
+                if (entityName.isTextual() && !entityName.asText().isBlank()) {
+                    files.put(name, Files.readAllBytes(file));
+                    addEntity(tree, entities);
                 }
             }
         }
+        entities.sort(DOMAIN_ORDER);
+
+        Optional<ObjectNode> events = EventsContract.build(mapper, entities);
+        String eventsJson = events.isPresent() ? serializePretty(events.get()) : null;
 
         deleteTree(contractDir);
         Files.createDirectories(contractDir);
         Files.writeString(contractDir.resolve(ContractLayout.MANIFEST), manifest, StandardCharsets.UTF_8);
+        int written = files.size() + 1;
+        if (eventsJson != null) {
+            Files.writeString(contractDir.resolve(ContractLayout.EVENTS), eventsJson, StandardCharsets.UTF_8);
+            written++;
+        }
         for (Map.Entry<String, byte[]> file : files.entrySet()) {
             Files.write(contractDir.resolve(file.getKey()), file.getValue());
         }
-        LOG.log(Level.INFO, "Wrote contract " + contractDir + " (" + (files.size() + 1) + " file(s))");
-        return files.size() + 1;
+        LOG.log(Level.INFO, "Wrote contract " + contractDir + " (" + written + " file(s))");
+        return written;
     }
 
-    /** Whether the JSON file is an entity's metadata: it names an entity. */
-    private boolean declaresEntity(Path file) throws IOException {
-        JsonNode name = mapper.readTree(file.toFile()).path("entityName");
-        return name.isTextual() && !name.asText().isBlank();
+    /** The regular files of the metadata directory in file-name order; none when it is absent. */
+    private static List<Path> metadataFiles(Path metadataDir) throws IOException {
+        if (!Files.isDirectory(metadataDir)) {
+            return List.of();
+        }
+        try (Stream<Path> listing = Files.list(metadataDir)) {
+            return listing.filter(Files::isRegularFile).sorted(FILE_NAME_ORDER).toList();
+        }
+    }
+
+    /** Adds the entity a metadata file holds; a standalone saga is no entity. */
+    private void addEntity(JsonNode tree, List<DomainMetadata> entities) throws IOException {
+        if (!DomainMetadataDefaults.isStandaloneSaga(tree)) {
+            DomainMetadataDefaults.applyAbsentKeyDefaults(tree);
+            entities.add(mapper.treeToValue(tree, DomainMetadata.class));
+        }
     }
 
     private static void deleteTree(Path root) throws IOException {

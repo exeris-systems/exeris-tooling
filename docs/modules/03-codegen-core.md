@@ -70,11 +70,11 @@ The `contract` package reads what another backend publishes under `META-INF/exer
 
 | Type | Guarantee |
 |---|---|
-| `contract.ContractLayout` | The location, `META-INF/exeris/contract`, and which file names carry which meaning: `cap-manifest.json` is the manifest, `enum_*.json` an enum, and any other `*.json` an entity candidate unless it is a `capability_`, `view_` or `events.json` file |
-| `contract.PeerReference` | A peer the consumer declares: a name and exactly one of a path or a `groupId:artifactId:version` coordinate. The name is an ASCII letter followed by letters, digits and single hyphens, because it lands in generated source |
-| `contract.PeerContractReader` | Reads one contract from a contract directory, a directory holding `META-INF/exeris/contract/`, or a `.jar`. The manifest is required and its `schemaVersion` must be at least `2`. Only the manifest, `enum_*.json` and entity files are read, each at most 16 MiB; entities and enums are sorted by qualified name. An entity whose `schemaVersion` differs from the SDK's current one is kept and adds a warning; an entity with none is refused |
+| `contract.ContractLayout` | The location, `META-INF/exeris/contract`, and which file names carry which meaning: `cap-manifest.json` is the manifest, `enum_*.json` an enum, `events.json` the per-event specification, and any other `*.json` an entity candidate unless it is a `capability_`, `view_` or `events.json` file |
+| `contract.PeerReference` | A peer the consumer declares: a name, exactly one of a path or a `groupId:artifactId:version` coordinate, and the names of the peer's events it lists, none by default. The name is an ASCII letter followed by letters, digits and single hyphens, because it lands in generated source |
+| `contract.PeerContractReader` | Reads one contract from a contract directory, a directory holding `META-INF/exeris/contract/`, or a `.jar`. The manifest is required and its `schemaVersion` must be at least `2`. Only the manifest, `enum_*.json` and entity files are read, and `events.json` for a peer whose declaration lists events, each at most 16 MiB; `events.json` must carry `schemaVersion` 1, members it does not know are ignored, and every listed event must be one of its entries; entities and enums are sorted by qualified name. An entity whose `schemaVersion` differs from the SDK's current one is kept and adds a warning; an entity with none is refused |
 | `contract.PeerContractResolver` | Reads every declared peer, sorted by name. A coordinate goes to a `CoordinateResolver` the caller supplies, which keeps the Maven resolver out of this module. A name declared twice, and a path that lies inside a module of the current reactor, are refused |
-| `contract.PeerContract` | The result: the parsed manifest, the entity and enum files, and the warnings |
+| `contract.PeerContract` | The result: the parsed manifest, the entity and enum files, the warnings, and the parsed `events.json` (`null` when the peer lists no event) |
 | `contract.PeerContractException` | A refusal; its message begins `peer '<name>'` |
 
 ### Also in the module

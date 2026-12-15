@@ -118,6 +118,37 @@ class PeerContractResolverTest {
     }
 
     @Test
+    @DisplayName("a reference that lists events reads events.json; one that lists none does not")
+    void readsEventsOnlyForListingPeers(@TempDir Path tmp) throws IOException {
+        Path listing = contract(tmp.resolve("a"));
+        Files.writeString(listing.resolve("events.json"),
+                "{\"schemaVersion\":1,\"events\":[{\"name\":\"OrderPlacedEvent\"}]}");
+        Path silent = contract(tmp.resolve("b"));
+        Files.writeString(silent.resolve("events.json"), "{not json");
+
+        List<PeerContract> contracts = resolver(c -> {
+            throw new IOException("unused");
+        }).resolve(List.of(
+                new PeerReference("alpha", listing, null, List.of("OrderPlacedEvent")),
+                new PeerReference("beta", silent, null)));
+
+        assertThat(contracts.get(0).events()).isNotNull();
+        assertThat(contracts.get(1).events()).isNull();
+    }
+
+    @Test
+    @DisplayName("a listed event name must not be blank")
+    void blankEventName() {
+        Path path = Path.of("x");
+        List<String> blank = List.of(" ");
+        assertThatThrownBy(() -> new PeerReference("ok", path, null, blank))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'ok'")
+                .hasMessageContaining("event name must not be blank");
+        assertThat(new PeerReference("ok", Path.of("x"), null, null).events()).isEmpty();
+    }
+
+    @Test
     @DisplayName("a coordinate has exactly three non-blank parts")
     void coordinateParsing() {
         assertThat(Coordinate.parse("p", " g:a:1.0 ")).hasToString("g:a:1.0");
