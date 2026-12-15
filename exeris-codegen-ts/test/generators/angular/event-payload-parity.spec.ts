@@ -22,7 +22,7 @@ interface Component {
 interface Contract {
   entity: string;
   fields: { name: string; type: string }[];
-  events: { name: string; payloadFields: string[]; sensitiveFields: string[]; components: Component[] }[];
+  events: { name: string; payloadRecord: string | null; payloadFields: string[]; sensitiveFields: string[]; components: Component[] }[];
 }
 
 // A missing file must fail the suite, not skip it.
@@ -64,7 +64,7 @@ function members(source: string, name: string): string[] {
   return body![1]
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith('//'))
+    .filter((line) => line.length > 0 && !/^(\/\/|\/\*|\*)/.test(line))
     .map((line) => line.replace(/;$/, ''));
 }
 
@@ -90,6 +90,39 @@ describe('event payload parity: the TypeScript interface declares the Java paylo
       expect(events).not.toContain(`${absent}?:`);
     }
     expect(content('events/event-bus.service.ts')).not.toMatch(/\b(occurredAt|userId|correlationId)\??:/);
+  });
+
+  it('the TSDoc of each event interface and member names where its value comes from', () => {
+    for (const event of contract.events) {
+      const payload = `${contract.entity}${event.name}Payload`;
+      const frame = `${contract.entity}${event.name}Event`;
+      const doc = (name: string): string =>
+        new RegExp(`/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\s*export interface ${name} \\{`).exec(events)?.[0].replace(/\s*\n\s*\*\s*/g, ' ') ?? '';
+      if (event.payloadRecord === null) {
+        expect(doc(payload), `${payload} doc`).toContain('sends an empty payload');
+        expect(doc(payload), `${payload} doc`).toContain('declares no Java payload record');
+        expect(doc(payload), `${payload} doc`).not.toContain('Java record');
+      } else {
+        expect(doc(payload), `${payload} doc`).toContain(`Java record \`${event.payloadRecord}\``);
+      }
+      expect(doc(frame), `${frame} doc`).toContain('feed the application connects to the event bus');
+      expect(doc(frame), `${frame} doc`).toContain('event descriptor');
+      for (const c of event.components) {
+        expect(events).toContain(`/** Component \`${c.name}\` of the JSON payload the generated publisher sends. */`);
+      }
+    }
+    expect(events).toContain('taken from `EventDescriptor.toEventUuid()`');
+    expect(events).toContain('taken from `EventDescriptor.toStreamUuid()`');
+    expect(events).toContain('the name of the entity');
+    const bus = content('events/event-bus.service.ts');
+    expect(bus).toContain('/** The event ID, taken from `EventDescriptor.toEventUuid()`. */');
+    expect(bus).toContain('/** The aggregate ID (entity ID), taken from `EventDescriptor.toStreamUuid()`. */');
+    expect(bus).toContain('/** The payload bytes the generated publisher sends, parsed as JSON. */');
+    expect(bus).toContain('sends unnamed frames, because the bus reads `onmessage`');
+    expect(bus).toContain('@param aggregateType - matched against');
+    expect(bus).toContain('@param aggregateId - matched against');
+    expect(bus).toContain('@param eventType - matched against');
+    expect(bus).toContain('from the `eventBusEndpoint` generator setting');
   });
 
   it('a sensitive field is declared by no payload interface', () => {

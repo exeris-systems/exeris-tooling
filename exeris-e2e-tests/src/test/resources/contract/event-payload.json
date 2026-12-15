@@ -1,5 +1,5 @@
 {
-  "description": "The payload an entity's domain event carries, as the components of the Java <Event>EventPayload record and the members of the generated TypeScript <Entity><Event>Payload interface. A component is a field of the event's payloadFields that the entity declares and the event does not list in sensitiveFields, in payloadFields order; an event with none sends an empty payload. EventPayloadParityE2ETest (exeris-e2e-tests) proves the generated publisher declares exactly components; event-payload-parity.spec.ts (exeris-codegen-ts) proves the generated TypeScript interface declares exactly components, with the type in tsType. Change it only together with the event publisher generator.",
+  "description": "The payload an entity's domain event carries, as the components of the Java <Event>EventPayload record and the members of the generated TypeScript <Entity><Event>Payload interface. A component is a field of the event's payloadFields that the entity declares and the event does not list in sensitiveFields, in payloadFields order; an event with none sends an empty payload and has no record, so its payloadRecord is null. payloadRecord is the name of the nested record, the event name with Event appended unless it already ends in Event, followed by Payload. EventPayloadParityE2ETest (exeris-e2e-tests) proves the generated publisher declares exactly components; event-payload-parity.spec.ts (exeris-codegen-ts) proves the generated TypeScript interface declares exactly components, with the type in tsType, and that its TSDoc names payloadRecord, or says the payload is empty. The processor-compiled run in EventPayloadParityE2ETest proves the processor reads these events and fields from entity source. Change it only together with the event publisher generator.",
   "entity": "Order",
   "fields": [
     { "name": "orderId", "type": "UUID" },
@@ -10,6 +10,7 @@
   "events": [
     {
       "name": "Created",
+      "payloadRecord": "CreatedEventPayload",
       "payloadFields": ["orderId", "total", "active"],
       "sensitiveFields": [],
       "components": [
@@ -20,6 +21,7 @@
     },
     {
       "name": "Placed",
+      "payloadRecord": "PlacedEventPayload",
       "payloadFields": ["orderId", "customerEmail", "systemDerived", "total"],
       "sensitiveFields": ["customerEmail"],
       "components": [
@@ -28,7 +30,17 @@
       ]
     },
     {
+      "name": "ShippedEvent",
+      "payloadRecord": "ShippedEventPayload",
+      "payloadFields": ["orderId"],
+      "sensitiveFields": [],
+      "components": [
+        { "name": "orderId", "javaType": "UUID", "tsType": "string" }
+      ]
+    },
+    {
       "name": "Cancelled",
+      "payloadRecord": null,
       "payloadFields": [],
       "sensitiveFields": [],
       "components": []
