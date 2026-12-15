@@ -9,7 +9,7 @@ slug: adr/ADR-015
 
 # ADR-015 — Codegen Emission Strategy: JavaPoet for Java, Text Blocks for SQL/YAML
 
-**Status:** Accepted *(merged 2026-05-09 in #12)*
+**Status:** Accepted *(merged 2026-05-09 in #12)* · amended 2026-05-09 (Amendment 1 — Palantir's JavaPoet fork) · amended 2026-12-15 (Amendment 2 — the OpenAPI YAML is written from the swagger-core model)
 **Date:** 2026-05-06
 **Deciders:** @arkstack-dev
 **Scope:** `exeris-tooling` (codegen-core + codegen-java)
@@ -247,6 +247,39 @@ Backing out the swap is a `git revert` of the migration PR. No on-disk artifact,
 - Whether to upgrade Palantir versions on a schedule, or by need. Default: by need, pinned in BOM.
 - Whether to publish a maven-relocation pom. N/A — `exeris-codegen-java` is internal tooling; no downstream Maven consumers.
 - Anything about `KotlinPoet`. Out of scope per the original ADR §Notes.
+
+---
+
+## Amendment 2 — the OpenAPI YAML is written from the swagger-core model (2026-12-15)
+
+**Status:** ACCEPTED (2026-12-15).
+
+### Context
+
+Decision 3 names text blocks for YAML emission. `KernelOpenApiGenerator` does not build the document
+from text blocks. It delegates to `OpenApiGenerator`, which assembles an `io.swagger.v3.oas.models.OpenAPI`
+model and serialises it to YAML with `io.swagger.v3.core.util.Yaml31.mapper()`.
+
+### Decision
+
+- **Amends:** decision 3. The OpenAPI document is emitted from the swagger-core 2.2 object model
+  (`swagger-core` and `swagger-models`, versions pinned in `exeris-tooling-bom`) and written by
+  swagger's Jackson YAML mapper for OpenAPI 3.1. Text blocks remain the emission idiom for SQL
+  (decision 2). Decisions 1, 2 and 4 are unchanged.
+- The model is the only emission path for the OpenAPI YAML; a text-block template is not mixed in.
+- Determinism is kept by ordered containers: the builders fill insertion-ordered maps
+  (`LinkedHashMap`, and swagger's `ApiResponses` and `Paths`) from metadata in declaration order; an
+  operation that demands identity has its responses re-ordered by status through a `TreeMap` when
+  `401` and `403` are merged in. The order of properties inside a swagger model class is fixed by
+  the serializer. `KernelOpenApiGoldenDocumentTest` compares the document with
+  `openapi/order-api.golden.yaml` byte for byte on every JDK of the build matrix.
+
+### Consequences
+
+- `exeris-codegen-java` depends on `swagger-core`, `swagger-models` and `swagger-parser`, the
+  self-contained jar of `exeris-codegen-cli` carries them, and the tests of `exeris-e2e-tests` read
+  the document back. These are build-time dependencies of the tooling; generated application code does not depend on swagger.
+- No generated output changes.
 
 ---
 
