@@ -9,11 +9,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("VerifyRuntimeMojo — the missing-driver gate (T50)")
@@ -26,8 +28,18 @@ class VerifyRuntimeMojoTest {
         VerifyRuntimeMojo mojo = new VerifyRuntimeMojo();
         mojo.metadataDir = tmp.resolve("target/classes/exeris-metadata").toFile();
         mojo.runtimeClasspathElements = List.of(tmp.resolve("target/classes").toString());
+        mojo.outputDirectory = tmp.resolve("target/classes").toFile();
         mojo.verifier = (m, cp) -> verdict;
         return mojo;
+    }
+
+    private static final RuntimeDriverCheck.Result SATISFIED =
+            new RuntimeDriverCheck.Result(List.of(SUBSYSTEM), List.of(), 1);
+
+    private static void compiled(Path tmp, String qualifiedName) throws IOException {
+        Path file = tmp.resolve("target/classes").resolve(qualifiedName.replace('.', '/') + ".class");
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[] {0});
     }
 
     private static RuntimeDriverCheck.Result missing(String... spis) {
@@ -145,5 +157,90 @@ class VerifyRuntimeMojoTest {
         mojo.execute();
 
         assertThat(seen).containsExactly(List.of(Path.of("/a/classes"), Path.of("/b/driver.jar")));
+    }
+
+    @Test
+    @DisplayName("a main class that was compiled passes")
+    void mainClassPresentPasses(@TempDir Path tmp) throws Exception {
+        compiled(tmp, "com.example.orders.Application");
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.mainClass = "com.example.orders.Application";
+
+        assertThatCode(mojo::execute).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a main class that was not compiled fails the build, naming the class")
+    void mainClassAbsentFails(@TempDir Path tmp) {
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.mainClass = "com.example.orders.Application";
+
+        assertThatThrownBy(mojo::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageStartingWith("[Exeris] EXT-PLUG-2303: ")
+                .hasMessageContaining("com.example.orders.Application");
+    }
+
+    @Test
+    @DisplayName("an unset or empty main class is not checked")
+    void mainClassUnsetIsNotChecked(@TempDir Path tmp) {
+        VerifyRuntimeMojo unset = mojo(tmp, SATISFIED);
+        assertThatCode(unset::execute).doesNotThrowAnyException();
+
+        VerifyRuntimeMojo empty = mojo(tmp, SATISFIED);
+        empty.mainClass = "";
+        assertThatCode(empty::execute).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("the dedicated skip degrades a main class the build did not compile to a warning")
+    void mainClassAbsentWarnsWithTheDedicatedSkip(@TempDir Path tmp) throws Exception {
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.mainClass = "com.example.orders.Application";
+        mojo.skipRuntimeCheck = true;
+        List<String> warnings = new ArrayList<>();
+        mojo.setLog(new org.apache.maven.plugin.logging.SystemStreamLog() {
+            @Override
+            public void warn(CharSequence content) {
+                warnings.add(content.toString());
+            }
+        });
+
+        mojo.execute();
+
+        assertThat(warnings).hasSize(2);
+        assertThat(warnings.getFirst()).startsWith("[Exeris] EXT-PLUG-2303: ")
+                .contains("com.example.orders.Application");
+        assertThat(warnings.getLast()).doesNotContain("[Exeris]").contains("reported, not enforced");
+    }
+
+    @Test
+    @DisplayName("the dedicated skip warns nothing for a main class that was compiled")
+    void mainClassPresentIsSilentWithTheDedicatedSkip(@TempDir Path tmp) throws Exception {
+        compiled(tmp, "com.example.orders.Application");
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.mainClass = "com.example.orders.Application";
+        mojo.skipRuntimeCheck = true;
+        List<String> warnings = new ArrayList<>();
+        mojo.setLog(new org.apache.maven.plugin.logging.SystemStreamLog() {
+            @Override
+            public void warn(CharSequence content) {
+                warnings.add(content.toString());
+            }
+        });
+
+        mojo.execute();
+
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the pipeline-wide skip leaves the main class unchecked")
+    void mainClassSkippedWithThePipelineSkip(@TempDir Path tmp) {
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.mainClass = "com.example.orders.Application";
+        mojo.skip = true;
+
+        assertThatCode(mojo::execute).doesNotThrowAnyException();
     }
 }

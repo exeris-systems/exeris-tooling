@@ -28,6 +28,99 @@ class ModelTest {
     }
 
     @Test
+    @DisplayName("the seven-argument constructor leaves the integration tests off")
+    void integrationTestsDefault() {
+        assertThat(request("com.example", "shop", null, null, null).integrationTests()).isFalse();
+        assertThat(new ProjectScaffoldRequest("com.example", "shop", null, null, ProjectTopology.E2E,
+                DatabaseType.POSTGRESQL, null, true).integrationTests()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"postgres", "public", "none", "template0", "template1", "pg-tools"})
+    @DisplayName("refuses an artifactId whose PostgreSQL database and role name is reserved")
+    void refusesReservedPostgresNames(String artifactId) {
+        for (ProjectTopology topology : ProjectTopology.values()) {
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
+                    DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("which PostgreSQL reserves");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"db-init", "frontend"})
+    @DisplayName("refuses an artifactId that is a service of the compose file")
+    void refusesComposeServiceNames(String artifactId) {
+        for (ProjectTopology topology : ProjectTopology.values()) {
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
+                    DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("name of a service of the compose file");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"shop-", "shop_", "a..b", "a-_b", "a--b", "9lives", "a.b", "shop_api", "Shop",
+        "shopAPI", "Frontend", "DB-INIT", "Postgres", "PG.catalog", "pg_x"})
+    @DisplayName("refuses a PostgreSQL artifactId that does not match [a-z][a-z0-9]*(-[a-z0-9]+)*, naming the rule")
+    void refusesArtifactIdOutsideTheRuleForPostgres(String artifactId) {
+        for (ProjectTopology topology : ProjectTopology.values()) {
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
+                    DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("artifactId must match [a-z][a-z0-9]*(-[a-z0-9]+)*");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-shop", "_postgres_", ".shop"})
+    @DisplayName("refuses an artifactId that does not start with a letter or a digit, whatever the database")
+    void refusesArtifactIdWithoutALeadingLetterOrDigit(String artifactId) {
+        for (DatabaseType database : DatabaseType.values()) {
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null,
+                    ProjectTopology.BACKEND_ONLY, database, null)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("artifactId must start with a letter or a digit");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"shop", "a", "a1", "order-service", "a-b-c", "shop2-api", "x9"})
+    @DisplayName("accepts a PostgreSQL artifactId of the rule in every topology")
+    void acceptsArtifactIdOfTheRuleForPostgres(String artifactId) {
+        for (ProjectTopology topology : ProjectTopology.values()) {
+            assertThat(new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
+                    DatabaseType.POSTGRESQL, null).artifactId()).isEqualTo(artifactId);
+        }
+    }
+
+    @Test
+    @DisplayName("accepts an upper-case artifactId for H2, which writes no compose file")
+    void acceptsUpperCaseOnH2() {
+        assertThat(request("com.example", "Shop", null, null, null).artifactId()).isEqualTo("Shop");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"postgres", "pg-tools", "db-init", "public"})
+    @DisplayName("writes no database name for H2, so the same artifactId is accepted there")
+    void acceptsReservedPostgresNamesOnH2(String artifactId) {
+        assertThat(request("com.example", artifactId, null, null, null).artifactId()).isEqualTo(artifactId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pgsql", "mypg-tools", "postgres-api", "publicist", "nonexistent", "template2", "pgx"})
+    @DisplayName("accepts an artifactId that only resembles a reserved name")
+    void acceptsNearReservedNames(String artifactId) {
+        assertThat(new ProjectScaffoldRequest("com.example", artifactId, null, null, ProjectTopology.BACKEND_ONLY,
+                DatabaseType.POSTGRESQL, null).artifactId()).isEqualTo(artifactId);
+    }
+
+    @Test
+    @DisplayName("derives the database and role name: lower case, '_' for a run of other characters, a letter first")
+    void databaseName() {
+        assertThat(ProjectScaffoldRequest.databaseName("order-service")).isEqualTo("order_service");
+        assertThat(ProjectScaffoldRequest.databaseName("Order.Svc--x")).isEqualTo("order_svc_x");
+        assertThat(ProjectScaffoldRequest.databaseName("9lives")).isEqualTo("app_9lives");
+        assertThat(ProjectScaffoldRequest.databaseName("a.")).isEqualTo("a");
+    }
+
+    @Test
     @DisplayName("derives a valid package from coordinates with digits, keywords and other characters")
     void derivePackage() {
         assertThat(ProjectScaffoldRequest.derivePackage("Com.Example", "2fa-int.App_x")).isEqualTo("com.example._2fa.int_.app_x");

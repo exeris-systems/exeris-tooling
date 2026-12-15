@@ -1,0 +1,9 @@
+# The image copies what the host build wrote: target/lib/ and target/{{service}}.jar. Build them first with
+# first-build.sh; the image runs no Maven.
+FROM {{javaImage}}
+WORKDIR /app
+COPY target/lib/ lib/
+COPY target/{{service}}.jar {{service}}.jar
+USER 10001
+EXPOSE {{port}}
+ENTRYPOINT ["java", "-jar", "{{service}}.jar"]

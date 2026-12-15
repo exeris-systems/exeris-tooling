@@ -22,15 +22,21 @@ import java.util.Objects;
  * project that runs {@code @exeris/codegen-ts}; the Angular application is that generator's output,
  * written into {@code app/} beside it, so no file here has a path the generator also writes.
  *
- * <p>The tree is a function of the request and the versions: the same input gives the same paths,
- * order and bytes.
+ * <p>On PostgreSQL the tree also holds what runs the backend in containers: a compose file with a
+ * database and a role for the service and a one-shot Flyway service that applies its generated
+ * migrations, the script that makes the database, and a Dockerfile for the backend and, with a
+ * frontend, for the frontend. They are written for a list of services, of which a project has one.
+ *
+ * <p>The tree is a function of the request, the versions and the images: the same input gives the
+ * same paths, order and bytes.
  *
  * @since 0.10
  */
 public final class ProjectGenerator {
 
-    private static final String TEMPLATES = "/eu/exeris/tooling/initializr/templates/";
     private static final String BACKEND = "backend/";
+    private static final String DOCKERFILE = "Dockerfile";
+    private static final String DOCKERIGNORE = ".dockerignore";
     private static final String FRONTEND = "frontend/";
 
     /** The port a backend-only project is run on: the kernel's default HTTP port. */
@@ -50,9 +56,28 @@ public final class ProjectGenerator {
      * @since 0.10
      */
     public static ProjectTree generate(ProjectScaffoldRequest request, ScaffoldVersions versions) {
+        return generate(request, versions, Images.bundled());
+    }
+
+    /**
+     * Builds the files of the project a request describes, with the container images it names.
+     *
+     * @param request  the project
+     * @param versions the versions the project names
+     * @param images   the images a PostgreSQL project's compose file and Dockerfiles name
+     * @return the project's files, in the order they are written
+     * @since 0.12
+     */
+    public static ProjectTree generate(ProjectScaffoldRequest request, ScaffoldVersions versions, Images images) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(versions, "versions");
+        Objects.requireNonNull(images, "images");
         Map<String, Object> context = context(request, versions);
+        boolean postgresql = request.database() == DatabaseType.POSTGRESQL;
+        ServiceSpec service = new ServiceSpec(request.artifactId(),
+                request.topology() == ProjectTopology.E2E ? "backend" : "",
+                request.topology() == ProjectTopology.E2E ? E2E_BACKEND_PORT : BACKEND_PORT);
+        List<ServiceSpec> services = List.of(service);
         List<ScaffoldFile> files = new ArrayList<>();
 
         files.add(ScaffoldFile.text(".gitignore", template("gitignore", context)));
@@ -61,16 +86,34 @@ public final class ProjectGenerator {
                 files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/backend-only", context)));
                 files.add(ScaffoldFile.text("README.md", template("readme/backend-only.md", context)));
                 backend(request, "", context, files);
+                if (postgresql) {
+                    files.add(ScaffoldFile.text(DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
+                    files.add(ScaffoldFile.text(DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
+                }
             }
             case E2E -> {
                 files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/e2e", context)));
                 files.add(ScaffoldFile.text("README.md", template("readme/e2e.md", context)));
                 backend(request, BACKEND, context, files);
+                if (postgresql) {
+                    files.add(ScaffoldFile.text(BACKEND + DOCKERFILE,
+                            ComposeFiles.backendDockerfile(service, images)));
+                    files.add(ScaffoldFile.text(BACKEND + DOCKERIGNORE,
+                            ComposeFiles.backendDockerignore(service)));
+                }
                 files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
+                if (postgresql) {
+                    files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
+                    files.add(ScaffoldFile.text(FRONTEND + "nginx.conf", ComposeFiles.nginxConf(service)));
+                    files.add(ScaffoldFile.text(FRONTEND + DOCKERIGNORE, ComposeFiles.frontendDockerignore()));
+                }
             }
         }
-        if (request.database() == DatabaseType.POSTGRESQL) {
-            files.add(ScaffoldFile.text("docker-compose.yml", template("docker-compose.yml", context)));
+        if (postgresql) {
+            boolean frontend = request.topology() == ProjectTopology.E2E;
+            files.add(ScaffoldFile.text("docker-compose.yml",
+                    ComposeFiles.compose(request.artifactId(), services, frontend ? service : null, images)));
+            files.add(ScaffoldFile.text("compose/databases.sql", ComposeFiles.databases(services)));
         }
         return new ProjectTree(files);
     }
@@ -106,6 +149,8 @@ public final class ProjectGenerator {
         context.put("driverVersion", database == DatabaseType.H2 ? versions.h2() : versions.postgresql());
         context.put("databaseLabel", database == DatabaseType.H2 ? "H2" : "PostgreSQL");
         context.put("databaseName", databaseName);
+        context.put("integrationTests", request.integrationTests());
+        context.put("integrationTestsH2", request.integrationTests() && database == DatabaseType.POSTGRESQL);
         context.put("jdbcUrl", database.jdbcUrl(databaseName));
         context.put("httpPort", e2e ? E2E_BACKEND_PORT : BACKEND_PORT);
         context.put("postgresql", database == DatabaseType.POSTGRESQL);
@@ -119,6 +164,6 @@ public final class ProjectGenerator {
     }
 
     private static String template(String name, Map<String, Object> context) {
-        return TemplateRenderer.render(TemplateRenderer.readResource(TEMPLATES + name + ".tmpl"), context);
+        return Templates.render(name, context);
     }
 }

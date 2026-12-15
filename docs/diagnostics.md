@@ -170,6 +170,7 @@ is bound to take the verdict, and by the `CodegenMain` command line, which has n
 |---|---|---|
 | `EXT-PLUG-2301` | Domain metadata could not be read while checking for runtime drivers. | Check the cause; rebuild so the processor rewrites the metadata. |
 | `EXT-PLUG-2302` | The generated application has no kernel driver on its runtime classpath. | Add the driver artefact the message names to the module's dependencies, or set `-Dexeris.verifyRuntime.skip=true` if another module runs the generated code. |
+| `EXT-PLUG-2303` | `exeris.mainClass` names a class that is not in the build's output directory, so the jar's `Main-Class` would name a class the jar does not hold. | Correct `exeris.mainClass` to a class the build compiles (a project the initializr wrote names `<package>.Application`, which `exeris:generate` writes), or leave it empty; `-Dexeris.verifyRuntime.skip=true` reports it as a warning and does not fail the build. |
 
 ### 24xx — `exeris:contract`
 
@@ -222,7 +223,7 @@ carrying an identifier on every non-zero exit.
 
 | ID | Meaning | What to do |
 |---|---|---|
-| `EXT-INIT-5001` | The initializr command line (`exeris-initializr`) was given a switch it does not know, a switch without its value, a positional argument, or a value it cannot use (an unknown topology or database, a groupId, artifactId, package or entity name that is not valid). Exit status 2. | Pass only the switches the usage text printed under it lists, each as `--switch=value`. |
+| `EXT-INIT-5001` | The initializr command line (`exeris-initializr`) was given a switch it does not know, a switch without its value, a positional argument, or a value it cannot use (an unknown topology or database, a groupId, artifactId, package or entity name that is not valid, or, for PostgreSQL, an artifactId for PostgreSQL that does not match `[a-z][a-z0-9]*(-[a-z0-9]+)*`, whose database name PostgreSQL reserves, or that names a service of the compose file). Exit status 2. | Pass only the switches the usage text printed under it lists, each as `--switch=value`. |
 | `EXT-INIT-5002` | The initializr refused to write a project into a directory that is not empty, or over an archive file that exists. Nothing is written. Exit status 1. | Choose another `--output-dir` or `--zip`, or pass `--force` to write over it; files of the same path are replaced and every other file is left in place. |
 | `EXT-INIT-5003` | The initializr failed writing the project. Exit status 1. | Read the cause printed with it; check the path, permissions and disk space of the output directory or archive. |
 

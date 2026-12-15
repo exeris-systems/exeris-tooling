@@ -74,4 +74,29 @@ def processor = compiler.configuration.annotationProcessorPaths.path.find { it.a
 assert processor.version.text() == toolingVersion :
         "exeris-processor on annotationProcessorPaths is ${processor.version.text()}, the reactor built ${toolingVersion}"
 
+// The launchable layout exeris-app-parent writes at package (ADR-091 Amendment 8). The application
+// sets no exeris.mainClass, so the manifest names no Main-Class; it lists every jar of target/lib
+// and nothing else, and carries the native-access grant.
+def jar = new File(basedir, 'target/app-on-starter-1.0.0.jar')
+assert jar.isFile()
+def attributes = new java.util.jar.JarFile(jar).withCloseable { it.manifest.mainAttributes }
+assert attributes.getValue('Main-Class') == null
+assert attributes.getValue('Enable-Native-Access') == 'ALL-UNNAMED'
+def classPath = attributes.getValue('Class-Path').split(' ') as List
+assert classPath.every { it.startsWith('lib/') }
+def listed = classPath.collect { it.substring('lib/'.length()) } as Set
+def copied = new File(basedir, 'target/lib').list() as Set
+assert listed == copied : "Class-Path names ${listed - copied}, lib/ holds ${copied - listed} unnamed"
+assert listed.any { it.startsWith('exeris-kernel-community-') && it.endsWith('.jar') }
+assert !copied.any { it.endsWith('.pom') }
+
+// The versions of the two plugins come from one place: the entry the build uses and the parent's
+// pluginManagement entry name the same one.
+['maven-jar-plugin', 'maven-dependency-plugin'].each { artifactId ->
+    def used = pom.build.plugins.plugin.find { it.artifactId.text() == artifactId }.version.text()
+    def managed = pom.build.pluginManagement.plugins.plugin.find { it.artifactId.text() == artifactId }.version.text()
+    assert used ==~ /\d+\.\d+\.\d+/ : "${artifactId} is ${used}"
+    assert used == managed : "${artifactId}: the build uses ${used}, the parent's pluginManagement names ${managed}"
+}
+
 return true

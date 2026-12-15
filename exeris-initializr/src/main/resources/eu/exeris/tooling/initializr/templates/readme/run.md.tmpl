@@ -1,35 +1,99 @@
 ## Run the backend
 
-The generated `{{packageName}}.Application` has a `main` method. The community kernel driver reads
-its configuration from system properties named `exeris.<key>` and environment variables named
-`EXERIS_<KEY>`, and from no file. `exeris.http.port` starts the HTTP server on that port, and
-`exeris.persistence.runMigrations` creates the kernel's own tables at start. The application's own
-tables come from the generated migrations in `src/main/generated/java/db/migration`. They are
-PostgreSQL SQL, and the kernel does not apply them: apply them with Flyway or `psql`.
+`mvn verify` writes `{{backendDir}}target/lib/`, the runtime jars of the backend, and
+`{{backendDir}}target/{{artifactId}}.jar`. That jar starts from any directory with `java -jar`: its
+manifest names `{{packageName}}.Application`, lists the jars in `lib/` as its class path and grants
+native access, so the command takes no JVM flag. The community kernel driver reads its configuration from system properties named
+`exeris.<key>` and environment variables named `EXERIS_<KEY>`, and from no file. `exeris.http.port`
+starts the HTTP server on that port, and `exeris.persistence.runMigrations` creates the kernel's own
+tables at start. The application's own tables come from the generated migrations in
+`{{backendDir}}src/main/generated/java/db/migration`. They are PostgreSQL SQL, and the application
+does not apply them.
 {{#postgresql}}
+Flyway does, in the compose file's `migrate-{{artifactId}}` service, before the application starts.
+
+### The whole system
+
+```bash
+{{#e2e}}(cd backend && sh first-build.sh)
+(cd frontend && npm install && npm run generate)
+{{/e2e}}{{^e2e}}sh first-build.sh
+{{/e2e}}docker compose up --build
+```
+
+{{#e2e}}The frontend's image builds the Angular application that `npm run generate` wrote into
+`frontend/app/`, so generate it first. {{/e2e}}`docker compose up --build` starts these services, in this order:
+
+| Service | What it does | Host port |
+|---|---|---|
+| `postgres` | PostgreSQL 16, with the superuser `postgres` | 5432 |
+| `db-init` | makes the role and the database `{{databaseName}}` if they are absent, on every start | |
+| `migrate-{{artifactId}}` | Flyway applies `{{backendDir}}src/main/generated/java/db/migration` to `{{databaseName}}`, then exits | |
+| `{{artifactId}}` | the backend, from `{{backendDir}}Dockerfile` | {{httpPort}} |
+{{#e2e}}| `frontend` | nginx: serves the Angular application, and proxies an API request to `{{artifactId}}` | 8000 |
+{{/e2e}}
+The role `{{databaseName}}` owns its database and cannot bypass row-level security, which the kernel
+requires of an application that registers a tenant policy. Its password is `{{databaseName}}`, as
+`compose/databases.sql` writes it; the passwords are literals for local development, and a
+deployment sets the `EXERIS_PERSISTENCE_*` variables itself. Another project that publishes port
+5432 or {{httpPort}} cannot run beside this one: change the host side of `ports:` in
+`docker-compose.yml`.
+
+### The backend on the host
+
 | System property | Value |
 |---|---|
 | `exeris.http.port` | `{{httpPort}}` |
 | `exeris.persistence.jdbcUrl` | `{{jdbcUrl}}` |
-| `exeris.persistence.username` | `exeris` |
-| `exeris.persistence.password` | `exeris` |
+| `exeris.persistence.username` | `{{databaseName}}` |
+| `exeris.persistence.password` | `{{databaseName}}` |
 | `exeris.persistence.runMigrations` | `true` |
 
-From the project root, after a build:
+After a build:
 
 ```bash
-docker compose up -d --wait
-for migration in {{backendDir}}src/main/generated/java/db/migration/V*.sql; do
-  docker compose exec -T postgres psql -q -U exeris -d {{databaseName}} -v ON_ERROR_STOP=1 < "$migration"
-done
+docker compose run --rm migrate-{{artifactId}}
 {{#e2e}}cd backend
-{{/e2e}}mvn dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
-java -Dexeris.http.port={{httpPort}} \
+{{/e2e}}java -Dexeris.http.port={{httpPort}} \
     -Dexeris.persistence.jdbcUrl={{jdbcUrl}} \
-    -Dexeris.persistence.username=exeris -Dexeris.persistence.password=exeris \
+    -Dexeris.persistence.username={{databaseName}} -Dexeris.persistence.password={{databaseName}} \
     -Dexeris.persistence.runMigrations=true \
-    -cp "target/classes:$(cat target/classpath.txt)" {{packageName}}.Application
+    -jar target/{{artifactId}}.jar
 ```
+
+`docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
+`{{artifactId}}` service before starting the backend on the host, which uses the same port.
+
+### After you change an entity
+
+Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
+entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change
+rewrites `V3000000__foreign_keys.sql`. A renamed or removed entity, or a change of tenancy, leaves an
+applied migration with no file. `migrate-{{artifactId}}` then exits with `Migration checksum
+mismatch` or `Detected applied migration not resolved locally`, and `{{artifactId}}` does not
+start. In development, drop the data and start again:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+An entity added with no relation only adds migrations, and applies on the next start. A schema that
+holds data you keep needs a migration you write; the generated ones describe an empty database.
+
+A database that holds only the kernel's tables, because the application started before
+`migrate-{{artifactId}}` ran, is refused too: Flyway will not migrate a schema that has no history
+table. Baseline it at version 0, which applies every generated migration:
+
+```bash
+docker compose run --rm migrate-{{artifactId}} -url=jdbc:postgresql://postgres:5432/{{databaseName}} \
+    -user={{databaseName}} -password={{databaseName}} -baselineVersion=0 baseline
+docker compose run --rm migrate-{{artifactId}}
+```
+
+A database whose tables were created by hand, with `psql`, cannot be baselined: Flyway never applies a
+migration below the baseline, so an entity added later would get no table. Drop it with
+`docker compose down -v`.
 {{/postgresql}}{{^postgresql}}
 H2 builds the project and runs its generated tests with no database server, but it does not run the
 generated migrations, so an application started on it has no tables of its own. To run the

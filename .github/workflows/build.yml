@@ -622,6 +622,60 @@ jobs:
           npx ng build --configuration development
           npx ng test --watch=false
 
+  # A project written by exeris-initializr on PostgreSQL, started with `docker compose up --build`
+  # (ADR-091 Amendment 8). The job installs the reactor's initializr, application POMs, plugin and
+  # processor, writes an e2e project with the installed initializr, builds it against them, and
+  # checks the three starts compose-smoke.sh documents: the first start, a second start with an
+  # entity added, and a start after a field of an applied entity changed. Not a required check;
+  # making it one is a branch-protection edit. It must pass on the commit that is tagged.
+  compose:
+    name: docker compose up (initializr e2e project)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exeris-tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: exeris-codegen-ts/package-lock.json
+
+      # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
+      # would otherwise be served under the final version.
+      - name: Purge cached exeris-kernel and exeris-sdk artefacts
+        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+
+      # The written project's parent, plugin and processor are this reactor's SNAPSHOTs, which no
+      # remote repository holds.
+      - name: mvn install (initializr, application POMs, plugin, processor)
+        run: >-
+          mvn -B -ntp -DskipTests install
+          -pl exeris-tooling-bom,exeris-app-bom,exeris-initializr,exeris-app-parent,exeris-app-starter,exeris-codegen-maven-plugin,exeris-processor
+          -am
+
+      - name: npm ci + build (exeris-codegen-ts)
+        working-directory: exeris-codegen-ts
+        run: |
+          npm ci
+          npm run build
+
+      - name: docker compose up --build (first start, second start, changed entity)
+        run: >-
+          tools/compose-smoke/compose-smoke.sh
+          "$(ls exeris-initializr/target/exeris-initializr-[0-9]*.jar | grep -v -e -sources -e -javadoc | head -n 1)"
+          exeris-codegen-ts
+          "$RUNNER_TEMP/compose-smoke"
+
   # MIGRATION's open release train is written one file per change under docs/migration/<version>/
   # and assembled at the cut (docs/migration/README.md). The check holds every fragment to the
   # format the assembler needs, so the release pull request cannot meet a malformed one. Not a

@@ -41,6 +41,7 @@ It manages `com.h2database:h2` at `h2.version`, for the generated integration te
 | Enforcer | JDK `[25,)` and Maven `[3.9,)`, each failing with one line |
 | Codegen | `exeris:generate` at `generate-sources`; `exeris:verify-capabilities`, `exeris:verify-runtime` and `exeris:contract` at `process-classes` |
 | Resources | `src/main/resources`, and `db/migration/**` and `openapi/**` from `src/main/generated/java`, so the migrations and the OpenAPI document reach the classpath |
+| Launchable jar | `maven-dependency-plugin` 3.8.1 `copy-dependencies` at `package` writes the runtime jars to `target/lib/` (`pom`-type artefacts excluded; `-Dmdep.skip=true` skips it). `maven-jar-plugin` 3.4.2 writes `Class-Path` (`lib/`, a SNAPSHOT named by its base version), `Enable-Native-Access: ALL-UNNAMED` and, when `exeris.mainClass` is set, `Main-Class`. The property is declared empty, which writes no `Main-Class`. `java -jar target/<finalName>.jar` then starts the application from any directory ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 8). The kernel's `eu.exeris` jars are not preview-compiled, so no JVM flag is needed |
 | Surefire | 3.2.5, which runs the JUnit 5 generated tests with no provider declared |
 | Failsafe | 3.2.5, in the `exeris-integration-tests` profile, bound in `integration-test` and `verify` (execution `exeris-integration-tests`), which runs the generated `*IT` integration tests ([ADR-058](../adr/ADR-058-generated-test-emission-channel.md) Amendment 1). The profile is active only when `src/test/generated-it/java` exists as the build starts, so an application without that root binds no Failsafe; the build that first writes it compiles the tests and the builds after it run them ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 7) |
 
@@ -69,6 +70,7 @@ None: build-time. The POMs configure a build. What they put on an application's 
 | Maven on a JDK older than 25, or Maven older than 3.9 | The parent's enforcer fails with one line naming the floor, instead of a classworlds `UnsupportedClassVersionError` |
 | A generated import whose artifact the build lacks (a starter excluded, a driver swapped) | `EXT-PLUG-2004` from `exeris:generate`, then `javac` fails on the package |
 | No kernel driver on the runtime classpath | `EXT-PLUG-2302` from `exeris:verify-runtime` |
+| `exeris.mainClass` names a class the build did not compile | `EXT-PLUG-2303` from `exeris:verify-runtime` |
 | An application declaring its own `<resources>` | It replaces both of the parent's entries, so the migrations and the OpenAPI document no longer reach the classpath unless it restates the generated one |
 
 The invoker fixtures in `exeris-app-starter-it` build applications on these POMs with the real plugin ([e2e tests](10-e2e-tests.md)), so an emitter that starts importing something outside the starter fails the reactor build.

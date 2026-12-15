@@ -35,6 +35,10 @@
         <!-- JDK 25 LTS, the floor exeris-tooling builds at: exeris-codegen-maven-plugin loads into
              Maven's own JVM, and generated code compiles at this release. -->
         <maven.compiler.release>25</maven.compiler.release>
+        <!-- The class the application's jar starts, as its manifest's Main-Class. Empty writes no
+             Main-Class: an application that sets none gets a jar java -jar cannot start by itself.
+             exeris:verify-runtime fails when a class named here is not compiled. -->
+        <exeris.mainClass/>
     </properties>
 
     <build>
@@ -80,6 +84,18 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.2.5</version>
+                </plugin>
+                <!-- The archiver of this maven-jar-plugin writes no Main-Class for an empty main
+                     class. A later version is verified for that before it replaces this one. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.8.1</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -154,6 +170,47 @@
                         </goals>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- The launchable layout: target/<finalName>.jar names its main class, puts the jars of
+                 target/lib on its class path and grants native access, so java -jar starts the
+                 application from any directory. Both plugin versions are spelled out for the same
+                 reason as the codegen plugin's. -Dmdep.skip=true leaves lib/ unwritten. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>exeris-copy-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <excludeTypes>pom</excludeTypes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
+                            <useUniqueVersions>false</useUniqueVersions>
+                            <mainClass>${exeris.mainClass}</mainClass>
+                        </manifest>
+                        <manifestEntries>
+                            <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
             </plugin>
             <!-- END exeris build block. -->
         </plugins>

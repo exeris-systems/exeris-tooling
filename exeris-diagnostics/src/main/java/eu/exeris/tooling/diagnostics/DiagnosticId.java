@@ -473,6 +473,10 @@ public enum DiagnosticId {
     RUNTIME_DRIVER_MISSING("EXT-PLUG-2302",
             "The generated application has no kernel driver on its runtime classpath."),
 
+    /** {@code exeris.mainClass} names a class that is not in the build's output directory. */
+    RUNTIME_MAIN_CLASS_MISSING("EXT-PLUG-2303",
+            "exeris.mainClass names a class that is not in the build's output directory."),
+
     // -----------------------------------------------------------------------
     // EXT-PLUG-24xx — exeris:contract
     // -----------------------------------------------------------------------

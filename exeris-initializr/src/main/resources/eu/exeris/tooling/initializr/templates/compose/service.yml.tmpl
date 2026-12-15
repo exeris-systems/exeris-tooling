@@ -1,0 +1,22 @@
+  "migrate-{{service}}":
+    image: {{flywayImage}}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - "./{{directory}}src/main/generated/java/db/migration:/flyway/sql:ro"
+    command: ["-url=jdbc:postgresql://postgres:5432/{{database}}", "-user={{database}}", "-password={{database}}", "-locations=filesystem:/flyway/sql", "-outOfOrder=true", "migrate"]
+    restart: "no"
+  "{{service}}":
+    build: "{{buildContext}}"
+    depends_on:
+      "migrate-{{service}}":
+        condition: service_completed_successfully
+    environment:
+      EXERIS_HTTP_PORT: "{{port}}"
+      EXERIS_PERSISTENCE_JDBCURL: "jdbc:postgresql://postgres:5432/{{database}}"
+      EXERIS_PERSISTENCE_USERNAME: "{{database}}"
+      EXERIS_PERSISTENCE_PASSWORD: "{{database}}"
+      EXERIS_PERSISTENCE_RUNMIGRATIONS: "true"
+    ports:
+      - "{{port}}:{{port}}"

@@ -34,7 +34,8 @@ class InitializrArgsTest {
     void everySwitch() {
         InitializrArgs args = InitializrArgs.parse(new String[] {
             "--topology=e2e", "--group-id=org.acme", "--artifact-id=shop", "--package=org.acme.shop.app",
-            "--name=The Shop", "--database=h2", "--entity=Order", "--output-dir=out/shop", "--force"});
+            "--name=The Shop", "--database=h2", "--entity=Order", "--output-dir=out/shop", "--integration-tests",
+            "--force"});
         assertThat(args.request().topology()).isEqualTo(ProjectTopology.E2E);
         assertThat(args.request().groupId()).isEqualTo("org.acme");
         assertThat(args.request().artifactId()).isEqualTo("shop");
@@ -43,7 +44,16 @@ class InitializrArgsTest {
         assertThat(args.request().database()).isEqualTo(DatabaseType.H2);
         assertThat(args.request().entityName()).isEqualTo("Order");
         assertThat(args.outputDir()).isEqualTo(Path.of("out/shop"));
+        assertThat(args.request().integrationTests()).isTrue();
         assertThat(args.force()).isTrue();
+    }
+
+    @Test
+    @DisplayName("--integration-tests is off unless given, and takes no value")
+    void integrationTestsFlag() {
+        assertThat(InitializrArgs.parse(new String[0]).request().integrationTests()).isFalse();
+        assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--integration-tests=true"}))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("--integration-tests takes no value");
     }
 
     @Test

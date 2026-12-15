@@ -38,6 +38,13 @@
         <!-- Emit tests for the generated code under src/test/generated/java; they run in this
              build's test phase. -->
         <exeris.tests>true</exeris.tests>
+{{#integrationTests}}        <!-- Emit integration tests under src/test/generated-it/java. exeris-app-parent runs them with
+             Failsafe in the builds after the one that writes them, and they boot the application on
+             H2. -->
+        <exeris.integrationTests>true</exeris.integrationTests>
+{{/integrationTests}}        <!-- The class the application's jar starts. exeris:verify-runtime fails when the build did
+             not compile it. -->
+        <exeris.mainClass>{{packageName}}.Application</exeris.mainClass>
     </properties>
 
     <dependencies>
@@ -70,5 +77,18 @@
             <version>{{assertjVersion}}</version>
             <scope>test</scope>
         </dependency>
-    </dependencies>
+{{#integrationTestsH2}}
+        <!-- The generated integration tests boot the application on H2. exeris-app-bom manages the
+             version. -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+{{/integrationTestsH2}}    </dependencies>
+
+    <build>
+        <!-- target/{{artifactId}}.jar, the jar the Dockerfile and java -jar start. -->
+        <finalName>{{artifactId}}</finalName>
+    </build>
 </project>

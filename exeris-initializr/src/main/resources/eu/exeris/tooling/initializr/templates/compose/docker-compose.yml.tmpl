@@ -1,0 +1,31 @@
+# One PostgreSQL server, a database and a role for each service, and the services themselves.
+# db-init makes the databases on every start, and migrate-<service> applies a service's generated
+# migrations before the service starts. The passwords are literals for local development: set the
+# EXERIS_PERSISTENCE_* variables yourself in a deployment.
+name: "{{project}}"
+services:
+  postgres:
+    image: {{postgresImage}}
+    environment:
+      POSTGRES_PASSWORD: exeris
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+  db-init:
+    image: {{postgresImage}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: exeris
+    volumes:
+      - ./compose/databases.sql:/databases.sql:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "postgres", "-f", "/databases.sql"]
+    restart: "no"
+{{services}}{{frontend}}volumes:
+  pgdata:
