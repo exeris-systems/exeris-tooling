@@ -410,6 +410,10 @@ public enum DiagnosticId {
     METADATA_OLDER_THAN_SOURCES("EXT-PLUG-2008",
             "The metadata generation reads is older than the entity sources, and nothing was generated."),
 
+    /** Two events of the build and its opted peers share an ordinal, or one name with two specs. */
+    PEER_EVENT_COLLISION("EXT-PLUG-2009",
+            "Two events of this build and its listed peer events cannot be registered together."),
+
     // -----------------------------------------------------------------------
     // EXT-PLUG-21xx — exeris:detach
     // -----------------------------------------------------------------------

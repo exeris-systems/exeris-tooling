@@ -738,9 +738,12 @@ class KernelApplicationGeneratorTest {
                 .contains("public OrderFulfillmentFlow orderFulfillmentFlow()")
                 .contains("protected OrderFulfillmentFlow createOrderFulfillmentFlow()")
                 .contains("return new OrderFulfillmentFlow(KernelProviders.flowEngine())")
-                // A payload-bearing publisher takes the registry at composition, where it is bound.
+                // A payload-bearing publisher takes the registry at composition, where it is bound,
+                // through the one accessor an application overrides.
                 .contains("return new OrderEventPublisher(KernelProviders.eventEngine(), "
-                        + "KernelProviders.eventPayloadCodecRegistry().orElse(null))");
+                        + "eventPayloadCodecRegistry())")
+                .contains("protected EventPayloadCodecRegistry eventPayloadCodecRegistry()")
+                .contains("return KernelProviders.eventPayloadCodecRegistry().orElse(null)");
     }
 
     @Test
@@ -1027,6 +1030,64 @@ class KernelApplicationGeneratorTest {
         String reverse = method(application(gen.generateAll(List.of(graph, saga), "com.example.foundation")),
                 "\n    protected String subsystems()");
         assertThat(forward).contains("return \"http,persistence,graph,flow,crypto\";").isEqualTo(reverse);
+    }
+
+    @Test
+    @DisplayName("ADR-115 obligation 13: the codec registry is read through one overridable accessor, "
+            + "emitted only for an application that has a payload publisher or a peer subscriber")
+    void codecRegistryAccessorIsEmittedWhereItIsRead() {
+        KernelApplicationGenerator gen = new KernelApplicationGenerator();
+        DomainMetadata plain = DomainMetadata.builder("Ledger", "com.example.domain").path("/ledgers").build();
+        DomainMetadata bare = DomainMetadata.builder("Note", "com.example.domain").path("/notes")
+                .events(List.of(eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata.builder("NoteMade").build()))
+                .build();
+
+        assertThat(components(gen.generateAll(List.of(plain, bare), "com.example.foundation")))
+                .doesNotContain("eventPayloadCodecRegistry")
+                .doesNotContain("EventPayloadCodecRegistry");
+        assertThat(components(gen.generateAll(List.of(orderWithEventsAndSaga()), "com.example.foundation")))
+                .contains("protected EventPayloadCodecRegistry eventPayloadCodecRegistry() {")
+                .contains("{@link KernelProviders#EVENT_PAYLOAD_CODEC_REGISTRY}")
+                .contains("{@link #eventPayloadCodecRegistry()}")
+                .doesNotContain("releasePeerSubscribers");
+    }
+
+    @Test
+    @DisplayName("ADR-115 obligation 13: a peer subscriber is a component built with the engine and the "
+            + "codec registry; the lifecycle subscribes a GLOBAL one after the own subscribers, never a scoped one")
+    void peerSubscribersAreComposedAndOnlyGlobalOnesSubscribed() {
+        KernelApplicationGenerator gen = new KernelApplicationGenerator();
+        List<PeerSubscriberComponent> peers = List.of(
+                new PeerSubscriberComponent("billingPeerInvoiceEventSubscriber", "com.example.foundation.peers.billing",
+                        "InvoiceEventSubscriber", false, true),
+                new PeerSubscriberComponent("billingPeerSeatEventSubscriber", "com.example.foundation.peers.billing",
+                        "SeatEventSubscriber", true, false));
+        List<GeneratedFile> files = gen.generateAll(List.of(orderWithEventsAndSaga()), List.of(), peers,
+                "com.example.foundation", false);
+
+        String components = components(files);
+        assertThat(components)
+                .contains("import com.example.foundation.peers.billing.InvoiceEventSubscriber;")
+                .contains("public InvoiceEventSubscriber billingPeerInvoiceEventSubscriber()")
+                .contains("protected InvoiceEventSubscriber createBillingPeerInvoiceEventSubscriber()")
+                .contains("return new InvoiceEventSubscriber(KernelProviders.eventEngine(), "
+                        + "eventPayloadCodecRegistry())")
+                .contains("return new SeatEventSubscriber(KernelProviders.eventEngine(), "
+                        + "eventPayloadCodecRegistry())")
+                .contains("{@link #createBillingPeerInvoiceEventSubscriber()}")
+                .contains("public void releasePeerSubscribers()");
+        assertThat(components.indexOf("if (billingPeerSeatEventSubscriber != null)"))
+                .as("reverse declaration order").isPositive()
+                .isLessThan(components.indexOf("if (billingPeerInvoiceEventSubscriber != null)"));
+        String run = method(lifecycle(files), "public void run()");
+        assertThat(run)
+                .contains("components.billingPeerInvoiceEventSubscriber().subscribe()")
+                .doesNotContain("billingPeerSeatEventSubscriber")
+                .contains("components.releasePeerSubscribers()");
+        assertThat(run.indexOf("components.orderEventSubscriber().subscribe()"))
+                .isLessThan(run.indexOf("components.billingPeerInvoiceEventSubscriber().subscribe()"));
+        assertThat(run.indexOf("components.releasePeerSubscribers()"))
+                .isLessThan(run.indexOf("components.orderEventSubscriber().unsubscribe()"));
     }
 
     private static DomainMetadata orderWithEventsAndSaga() {

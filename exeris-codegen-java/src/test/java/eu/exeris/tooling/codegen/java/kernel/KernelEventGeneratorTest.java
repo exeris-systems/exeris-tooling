@@ -31,6 +31,28 @@ class KernelEventGeneratorTest {
     }
 
     @Test
+    @DisplayName("The publisher's Javadoc states when an event is published and what the bus promises")
+    void publisherJavadocStatesDelivery() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                .events(List.of(DomainEventMetadata.simple("OrderCreated")))
+                .build();
+
+        String publisher = strategy.generate(metadata).stream()
+                .filter(f -> f.artifactType() == ArtifactType.EVENT)
+                .findFirst().orElseThrow().content().replaceAll("\\s++\\*\\s++", " ").replaceAll("\\s+", " ");
+
+        assertThat(publisher)
+                .contains("An event is published after the write commits, not in its transaction, so a crash "
+                        + "between the two loses it.")
+                .contains("On a brokered bus a return from {@code publish} means the event was accepted, not "
+                        + "acknowledged.")
+                .contains("The Kafka binding runs no outbox.")
+                .doesNotContain("transactional outbox")
+                .doesNotContain("processingGuarantee")
+                .doesNotContain("useOutbox");
+    }
+
+    @Test
     @DisplayName("Should generate EventPublisher emitting against Open-Core SPI EventEngine")
     void shouldGenerateEventPublisher() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")

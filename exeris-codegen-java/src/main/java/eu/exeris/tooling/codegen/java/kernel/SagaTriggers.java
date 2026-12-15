@@ -132,7 +132,7 @@ public final class SagaTriggers {
                     subject + (bySource ? "names " + source : "names the topic " + topic)
                             + ", and no @DomainEvent in this build has that "
                             + (bySource ? "type name" : "topic")
-                            + "; an event of another service is not a trigger before W6.");
+                            + "; an event of another service is not a trigger.");
         }
         if (matches.size() > 1) {
             throw new SagaTriggerException(DiagnosticId.SAGA_TRIGGER_EVENT_SOURCE_UNRESOLVED,

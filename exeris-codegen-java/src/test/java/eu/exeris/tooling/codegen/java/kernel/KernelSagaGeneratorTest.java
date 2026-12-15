@@ -509,7 +509,7 @@ class KernelSagaGeneratorTest {
                 .hasMessageContaining("EXT-PROC-1038")
                 .hasMessageContaining("names the topic orders.placed")
                 .hasMessageContaining("no @DomainEvent in this build has that topic")
-                .hasMessageContaining("an event of another service is not a trigger before W6");
+                .hasMessageContaining("an event of another service is not a trigger.");
     }
 
     @Test

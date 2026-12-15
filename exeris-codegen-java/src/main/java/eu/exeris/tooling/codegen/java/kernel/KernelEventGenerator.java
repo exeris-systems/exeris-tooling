@@ -39,8 +39,7 @@ import javax.lang.model.element.Modifier;
  *   <li>One {@code static final EventTypeSpec} constant per
  *       {@link DomainEventMetadata}. Each spec is constructed via
  *       {@code EventTypeSpec.ofPersistent(name, ordinal)} so the
- *       descriptor carries {@code FLAG_PERSISTENT} and the SPI persists
- *       the event through the transactional outbox transparently. A
+ *       descriptor carries {@code FLAG_PERSISTENT}. A
  *       declared {@code @DomainEvent.topic} lands here as the three-arg
  *       {@code ofPersistent(name, ordinal, topic)} (ADR-050): the
  *       binding-agnostic routing target rides the per-<em>type</em>
@@ -75,6 +74,11 @@ import javax.lang.model.element.Modifier;
  *       {@code publish<Event>(UUID streamId)} shape and an empty payload.</li>
  * </ul>
  * <p>
+ * <b>Delivery.</b> The event is published after the write commits, not in its transaction, so a
+ * crash between the two loses it. On a brokered bus a return from {@code publish} means the event
+ * was accepted, not acknowledged, and the Kafka binding runs no outbox. The generated publisher
+ * states this in its own Javadoc.
+ * <p>
  * <b>EV1 payloads (ADR-046).</b> For an event with {@code payloadFields}, the
  * publisher builds a nested redacted {@code <Event>Payload} record (its declared
  * {@code payloadFields} minus {@code sensitiveFields}) from the aggregate's
@@ -104,18 +108,13 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
     private static final ClassName EVENT_ENGINE = KernelEventSupport.EVENT_ENGINE;
     private static final ClassName EVENT_DESCRIPTOR = KernelEventSupport.EVENT_DESCRIPTOR;
     private static final ClassName EVENT_PAYLOAD = KernelEventSupport.EVENT_PAYLOAD;
-    private static final ClassName EVENT_TYPE_SPEC =
-            ClassName.get("eu.exeris.kernel.spi.events", "EventTypeSpec");
+    private static final ClassName EVENT_TYPE_SPEC = KernelEventSupport.EVENT_TYPE_SPEC;
 
     // ADR-046 Event-Payload Codec SPI — resolved in the generated publisher ("site B").
-    private static final ClassName KERNEL_PROVIDERS =
-            ClassName.get("eu.exeris.kernel.spi.context", "KernelProviders");
-    private static final ClassName EVENT_PAYLOAD_CODEC =
-            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventPayloadCodec");
-    private static final ClassName EVENT_PAYLOAD_CODEC_REGISTRY =
-            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventPayloadCodecRegistry");
-    private static final ClassName EVENT_CODEC_CONTEXT =
-            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventCodecContext");
+    private static final ClassName KERNEL_PROVIDERS = KernelEventSupport.KERNEL_PROVIDERS;
+    private static final ClassName EVENT_PAYLOAD_CODEC = KernelEventSupport.EVENT_PAYLOAD_CODEC;
+    private static final ClassName EVENT_PAYLOAD_CODEC_REGISTRY = KernelEventSupport.EVENT_PAYLOAD_CODEC_REGISTRY;
+    private static final ClassName EVENT_CODEC_CONTEXT = KernelEventSupport.EVENT_CODEC_CONTEXT;
     private static final ClassName JFR_EVENT = ClassName.get("jdk.jfr", "Event");
     private static final String ENCODE_HELPER = "encodePayload";
     private static final String CODEC_REGISTRY_FIELD = "codecRegistry";
@@ -153,8 +152,11 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
                 .addJavadoc("<p>Publishes events through the Open-Core SPI\n")
                 .addJavadoc("{@link $T} bus. Each event type is registered with the\n", EVENT_ENGINE)
                 .addJavadoc("engine's {@code registry()} at construction; descriptors\n")
-                .addJavadoc("carry {@code FLAG_PERSISTENT} so the SPI persists them via\n")
-                .addJavadoc("the transactional outbox transparently.\n")
+                .addJavadoc("carry {@code FLAG_PERSISTENT}.\n")
+                .addJavadoc("<p>An event is published after the write commits, not in its\n")
+                .addJavadoc("transaction, so a crash between the two loses it. On a brokered bus a\n")
+                .addJavadoc("return from {@code publish} means the event was accepted, not\n")
+                .addJavadoc("acknowledged. The Kafka binding runs no outbox.\n")
                 .addJavadoc("<p><b>DO NOT EDIT</b> - Regenerate from domain model.\n")
                 .addField(KernelScaffold.loggerField(selfType));
 
@@ -368,17 +370,41 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
     /** A nested {@code <Event>Payload} record carrying the redacted payload fields. */
     private TypeSpec buildPayloadRecord(DomainEventMetadata event, DomainMetadata metadata) {
         String eventName = KernelEventSupport.eventName(event, metadata.entityName());
-        MethodSpec.Builder ctor = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+        List<ParameterSpec> components = new ArrayList<>();
         for (PayloadComponent component : payloadComponents(event, metadata)) {
-            ctor.addParameter(ParameterSpec.builder(KernelTypeMapping.typeNameOf(component.javaType()),
+            components.add(ParameterSpec.builder(KernelTypeMapping.typeNameOf(component.javaType()),
                     component.name()).build());
         }
-        return TypeSpec.recordBuilder(eventName + "Payload")
-                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+        return payloadRecordBuilder(eventName, components)
                 .addJavadoc("Redacted EV1 payload for {@code $L} — its declared payloadFields\n", eventName)
                 .addJavadoc("minus sensitiveFields. Serialized by the resolved ADR-046 codec.\n")
-                .recordConstructor(ctor.build())
                 .build();
+    }
+
+    /**
+     * The nested {@code <Event>Payload} record both the publisher and a peer's subscriber declare:
+     * the name, the modifiers and the canonical constructor, which the caller documents.
+     *
+     * @param eventName  the normalised event name
+     * @param components the record components, in order
+     * @return the builder
+     */
+    static TypeSpec.Builder payloadRecordBuilder(String eventName, List<ParameterSpec> components) {
+        MethodSpec.Builder ctor = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+        components.forEach(ctor::addParameter);
+        return TypeSpec.recordBuilder(payloadRecordName(eventName))
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .recordConstructor(ctor.build());
+    }
+
+    /**
+     * The simple name of an event's payload record.
+     *
+     * @param eventName the normalised event name
+     * @return the name followed by {@code Payload}
+     */
+    static String payloadRecordName(String eventName) {
+        return eventName + "Payload";
     }
 
     /** Publish method for an event WITH a payload: builds the redacted record from
@@ -388,7 +414,7 @@ public class KernelEventGenerator implements KernelArtifactGenerator {
         String eventName = KernelEventSupport.eventName(event, metadata.entityName());
         String constantName = KernelEventSupport.toConstantCase(eventName);
         ClassName entityType = ClassName.get(metadata.packageName(), metadata.entityName());
-        ClassName payloadType = selfType.nestedClass(eventName + "Payload");
+        ClassName payloadType = selfType.nestedClass(payloadRecordName(eventName));
 
         MethodSpec.Builder method = MethodSpec.methodBuilder("publish" + eventName)
                 .addModifiers(Modifier.PUBLIC)

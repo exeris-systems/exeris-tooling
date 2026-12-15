@@ -297,7 +297,21 @@ class PeerContractReaderTest {
             assertThat(c.events().path("events")).hasSize(1);
             assertThat(c.events().path("events").get(0).path("payload")).hasSize(2);
             assertThat(c.entities()).hasSize(2);
+            assertThat(c.listed()).containsExactly("OrderPlacedEvent");
         }
+    }
+
+    @Test
+    @DisplayName("the listed names are sorted and each is read once")
+    void listedNamesAreSortedAndDistinct(@TempDir Path tmp) throws IOException {
+        write(tmp, contractWithEvents(EVENTS));
+
+        PeerContract c = reader.read("billing", tmp, List.of("OrderPlacedEvent", "OrderPlacedEvent"));
+
+        assertThat(c.listed()).containsExactly("OrderPlacedEvent");
+        assertThat(new PeerContract("billing", c.manifest(), c.entities(), c.enums(), c.warnings(), c.events(),
+                List.of("B", "A", "B")).listed()).containsExactly("A", "B");
+        assertThat(reader.read("billing", tmp).listed()).isEmpty();
     }
 
     @Test

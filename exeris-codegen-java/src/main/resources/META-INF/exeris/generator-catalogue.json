@@ -241,7 +241,9 @@
       "scope": "entity",
       "cardinality": "zero-or-one",
       "condition": "at least one `@DomainEvent`",
-      "ambiguousWith": [],
+      "ambiguousWith": [
+        "peer-event-subscriber"
+      ],
       "adr": null,
       "since": "0.10.0"
     },
@@ -447,6 +449,23 @@
       "since": "0.12.0"
     },
     {
+      "id": "peer-event-subscriber",
+      "generator": "KernelPeerEventSubscriberGenerator",
+      "artefact": "The subscriber of the events of one peer entity that the consumer lists, which registers the producer's own name, ordinal and topic, decodes the payload and calls a method the application overrides.",
+      "outputRoot": "main",
+      "pathPattern": "^(?:[^/]+/)*peers/[^/]+/[^/]+EventSubscriber\\.java$",
+      "pathTemplate": "{app}/peers/{peer}/{E}EventSubscriber.java",
+      "scope": "project",
+      "cardinality": "fixed-set",
+      "condition": "a peer declared in `peers` with `events`: one per peer entity with at least one listed event",
+      "ambiguousWith": [
+        "event-subscriber",
+        "peer-type"
+      ],
+      "adr": "ADR-115",
+      "since": "0.12.0"
+    },
+    {
       "id": "peer-type",
       "generator": "KernelPeerTypeGenerator",
       "artefact": "The record of one entity, and the enum, of a peer's contract.",
@@ -457,7 +476,8 @@
       "cardinality": "fixed-set",
       "condition": "a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract",
       "ambiguousWith": [
-        "peer-client"
+        "peer-client",
+        "peer-event-subscriber"
       ],
       "adr": "ADR-048",
       "since": "0.12.0"

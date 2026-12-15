@@ -71,8 +71,7 @@ public class KernelEventHandlerGenerator implements KernelArtifactGenerator {
     private static final ClassName EVENT_ENGINE = KernelEventSupport.EVENT_ENGINE;
     private static final ClassName EVENT_DESCRIPTOR = KernelEventSupport.EVENT_DESCRIPTOR;
     private static final ClassName EVENT_PAYLOAD = KernelEventSupport.EVENT_PAYLOAD;
-    private static final ClassName SUBSCRIPTION_TOKEN =
-            ClassName.get("eu.exeris.kernel.spi.events", "SubscriptionToken");
+    private static final ClassName SUBSCRIPTION_TOKEN = KernelEventSupport.SUBSCRIPTION_TOKEN;
 
     /**
      * Creates the generator. It keeps no per-domain state, so one instance serves every domain
