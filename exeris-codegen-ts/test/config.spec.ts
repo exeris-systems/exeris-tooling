@@ -62,6 +62,16 @@ describe('GeneratorConfigSchema', () => {
     expect(() => GeneratorConfigSchema.parse({ framework: 'svelte' })).toThrow();
   });
 
+  it.each(['react', 'vue'])('refuses framework %s, which no generator emits, and names Angular', (framework) => {
+    expect(() => GeneratorConfigSchema.parse({ framework })).toThrow(
+      new RegExp(`framework '${framework}' is not served.*Angular only`),
+    );
+  });
+
+  it('accepts framework angular', () => {
+    expect(GeneratorConfigSchema.parse({ framework: 'angular' }).framework).toBe('angular');
+  });
+
   it('rejects an unknown styling value', () => {
     expect(() => GeneratorConfigSchema.parse({ styling: 'chakra' })).toThrow();
   });
@@ -215,12 +225,12 @@ describe('loadConfig', () => {
   it('layers file values OVER defaults', () => {
     writeFileSync(
       join(tempRoot, 'exeris-codegen.json'),
-      JSON.stringify({ framework: 'react', apiBasePath: '/q' }),
+      JSON.stringify({ styling: 'material', apiBasePath: '/q' }),
       'utf-8',
     );
     process.chdir(tempRoot);
     const cfg = loadConfig();
-    expect(cfg.framework).toBe('react');
+    expect(cfg.styling).toBe('material');
     expect(cfg.apiBasePath).toBe('/q');
     expect(cfg.backend).toBe('KERNEL'); // default preserved
   });
@@ -228,12 +238,12 @@ describe('loadConfig', () => {
   it('layers CLI overrides OVER file values (last-write-wins)', () => {
     writeFileSync(
       join(tempRoot, 'exeris-codegen.json'),
-      JSON.stringify({ framework: 'react', apiBasePath: '/from-file' }),
+      JSON.stringify({ styling: 'material', apiBasePath: '/from-file' }),
       'utf-8',
     );
     process.chdir(tempRoot);
     const cfg = loadConfig({ apiBasePath: '/from-override' });
-    expect(cfg.framework).toBe('react'); // from file
+    expect(cfg.styling).toBe('material'); // from file
     expect(cfg.apiBasePath).toBe('/from-override'); // override wins
   });
 

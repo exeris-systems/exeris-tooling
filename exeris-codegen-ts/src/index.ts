@@ -13,6 +13,7 @@
 
 import { Command } from 'commander';
 import pc from 'picocolors';
+import { ZodError } from 'zod';
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { planOrphans, planWrites, writeGeneratedFiles, type WriteAction } from './output/writer.js';
@@ -35,6 +36,19 @@ const VERSION: string = (
 // ============================================================================
 // CLI Setup
 // ============================================================================
+
+/** A refused config is reported as its issue messages, each naming its key, not as the raw ZodError JSON. */
+function errorText(error: unknown): string {
+  if (error instanceof ZodError) {
+    return error.issues
+      .map((issue) => {
+        const key = issue.path.join('.');
+        return key === '' || issue.message.startsWith(key) ? issue.message : `${key}: ${issue.message}`;
+      })
+      .join('\n');
+  }
+  return error instanceof Error ? error.message : String(error);
+}
 
 const program = new Command();
 
@@ -59,8 +73,8 @@ program
       + 'requests exactly what the emitted kernel router serves.',
   )
   .option('--app-name <name>', 'Application name (app title, route titles, package name)', 'Exeris Foundation')
-  .option('--framework <name>', 'Target framework (angular, react, vue)', 'angular')
-  .option('--styling <name>', 'Style system (tailwind, material, bootstrap, none)', 'tailwind')
+  .option('--framework <name>', 'Target framework (angular — the only one emitted; any other value is refused)', 'angular')
+  .option('--styling <name>', 'Style system (tailwind, material, bootstrap, none) — accepted and printed, no generator reads it', 'tailwind')
   .option('--backend <name>', 'Backend target (KERNEL — the only supported target)', 'KERNEL')
   .option('--no-zod', 'Skip Zod schema generation')
   .option('--no-services', 'Skip service generation')
@@ -110,7 +124,7 @@ program
 
       await runGenerate(config);
     } catch (error) {
-      console.error(pc.red('Error:'), error instanceof Error ? error.message : error);
+      console.error(pc.red('Error:'), errorText(error));
       process.exit(1);
     }
   });

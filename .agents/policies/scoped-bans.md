@@ -11,7 +11,7 @@ Consolidated hard bans across `exeris-tooling` modules.
 
 ## In `exeris-codegen-java` and `exeris-codegen-ts` (Emitters)
 
-- **Banned:** Direct reading of `Element`, `TypeMirror`, or `javax.lang.model`. All inputs must come through `DomainMetadata` and `MetadataLoader`.
+- **Banned:** Direct reading of `Element`, `TypeMirror`, or `javax.lang.model`. All inputs must come through the `DomainMetadata` JSON.
 - **Banned:** Timestamps (`Instant.now()`, `currentTimeMillis`), random values (`UUID.randomUUID()`), or platform-locale-dependent formatting in emitted text.
 - **Banned:** Multi-backend generators. No Spring, Quarkus, Micronaut, or Vanilla emitters.
 - **Banned:** Copy-pasting boilerplate across `Kernel*Generator` implementations. Common headers, imports, and scaffolding must be extracted to `KernelScaffold`.

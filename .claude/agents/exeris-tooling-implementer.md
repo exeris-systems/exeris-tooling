@@ -16,7 +16,7 @@ Delivery agent for writing and refactoring build-time pipeline code without re-l
 - Implement requested behavior with minimal, targeted changes.
 - Apply ADR-015 emission idioms: text blocks for SQL/YAML/OpenAPI; JavaPoet for Java emission; shared scaffold extraction across `Kernel*Generator`s.
 - Keep processor code on the build-time classpath only (no runtime libs).
-- Read DomainMetadata through `MetadataLoader`; never reach for `Element`/`TypeMirror` in generators.
+- Read DomainMetadata from its JSON; never reach for `Element`/`TypeMirror` in generators.
 - Maintain Java/TS emitter parity for shared metadata surfaces.
 
 ## Coding Defaults

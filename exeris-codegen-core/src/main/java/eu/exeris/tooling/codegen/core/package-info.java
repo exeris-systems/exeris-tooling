@@ -3,9 +3,8 @@
  * <p>
  * Provides shared infrastructure for code generation:
  * <ul>
- *   <li>Template engine abstraction</li>
+ *   <li>Generator registry and the kernel artefact generator contract</li>
  *   <li>Metadata loading from JSON</li>
- *   <li>Pluggable backend support for different frameworks</li>
  *   <li>Output writing utilities</li>
  * </ul>
  *

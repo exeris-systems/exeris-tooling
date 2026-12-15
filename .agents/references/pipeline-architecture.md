@@ -13,7 +13,7 @@ The pipeline consists of three core stages:
    - Serializes the validated model into intermediate `DomainMetadata` JSON.
 2. **Loading & Intermediate Model (`exeris-codegen-core`):**
    - Provides `DomainMetadata` definitions and `MetadataLoader`.
-   - Houses common generation abstractions, verification mojo logic, and the `CapTierWall` verifier.
+   - Houses common generation abstractions and the verification checks (including the `CapTierWall` verifier); the mojos that run them live in `exeris-codegen-maven-plugin`.
 3. **Emission (`exeris-codegen-java` & `exeris-codegen-ts`):**
    - Java generators consume `DomainMetadata` and emit kernel-target Java code.
    - TypeScript generators consume `DomainMetadata` and emit Angular components, services, stores, and routes.

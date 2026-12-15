@@ -430,5 +430,11 @@
     "since": "0.12",
     "adr": "ADR-113",
     "justification": "A standalone @Saga is a state machine and not an entity. The key the processor writes for it is read by the schema and decides which of the domains of a build is an entity; a file with no key reads as an entity, so its output is unchanged. docs/migration/0.12.0/ts-11-standalone-saga-is-a-state-machine-and-not-an-entity.md carries the steps."
+  },
+  {
+    "signature": "exeris-gen --framework <name>, GeneratorConfig.framework and GeneratorConfigSchema (exeris-codegen-ts): 'angular' | 'react' | 'vue' -> 'angular'; a run with another value exits 1 with an error that starts \"framework '<value>' is not served\" and writes nothing; GeneratorContext.config.framework (GeneratorConfig): 'angular' | 'react' | 'vue' -> 'angular'",
+    "since": "0.12",
+    "adr": "ADR-092",
+    "justification": "The flag and the key accepted react and vue and no generator branched on them, so a run asked for another framework wrote Angular without saying so. The value is now refused. --styling is unchanged: it stays accepted and printed and no generator reads it. docs/migration/0.12.0/ts-12-framework-option-refuses-what-it-does-not-emit.md carries the step."
   }
 ]
