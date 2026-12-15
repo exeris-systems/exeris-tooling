@@ -266,22 +266,48 @@ ${events.map(e => `      case '${e.name}':
     return events.map(event => {
       const pascalName = this.toPascalCase(event.name);
       // Exactly the components of the Java payload record.
-      const payloadFields = publishedPayloadFields(event, domain)
-        .map(field => `    ${field.name}: ${mapScopedType(field.type, scope).tsType};`)
+      const fields = publishedPayloadFields(event, domain);
+      const payloadFields = fields
+        .map(field => `    /** Component \`${field.name}\` of the JSON payload the generated publisher sends. */\n    ${field.name}: ${mapScopedType(field.type, scope).tsType};`)
         .join('\n');
+      const payloadDoc = fields.length === 0
+        ? ` * The generated \`${entityName}EventPublisher\` sends an empty payload for a \`${event.name}\` event,\n`
+          + ' * so it declares no Java payload record and this interface has no member.'
+        : ` * The JSON payload the generated \`${entityName}EventPublisher\` sends for a \`${event.name}\` event.\n`
+          + ` * It declares the components of the Java record \`${this.payloadRecordName(event, entityName)}\` and no other member.`;
 
-      return `export interface ${entityName}${pascalName}Payload {
+      return `/**
+${payloadDoc}
+ */
+export interface ${entityName}${pascalName}Payload {
 ${payloadFields || '    // No additional payload fields'}
 }
 
+/**
+ * A \`${event.name}\` event of ${entityName}, as the feed the application connects to the event bus
+ * delivers it. The frame members come from the kernel's event descriptor through that feed;
+ * \`payload\` is the JSON the generated publisher sends.
+ */
 export interface ${entityName}${pascalName}Event {
+  /** The \`@DomainEvent\` name \`${event.name}\`; the feed's \`eventType\` carries it. */
   type: '${event.name}';
+  /** The feed's \`id\`, taken from \`EventDescriptor.toEventUuid()\`. */
   id: string;
+  /** The feed's \`aggregateId\`, taken from \`EventDescriptor.toStreamUuid()\`. */
   aggregateId: string;
+  /** The feed's \`aggregateType\`, the name of the entity, \`${entityName}\`. */
   aggregateType: string;
+  /** The feed's \`payload\`: the payload bytes the generated publisher sends, parsed as JSON. */
   payload: ${entityName}${pascalName}Payload;
 }`;
     }).join('\n\n');
+  }
+
+  /** The Java payload record the publisher declares: \`KernelEventSupport.eventName\` plus \`Payload\`. */
+  private payloadRecordName(event: DomainEventMetadata, entityName: string): string {
+    const raw = event.name;
+    const eventName = raw.trim() === '' ? `${entityName}Event` : raw.endsWith('Event') ? raw : `${raw}Event`;
+    return `${eventName}Payload`;
   }
 
   private generateEventHandlers(events: DomainEventMetadata[], entityName: string): string {
@@ -337,27 +363,32 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 
 export type ConnectionState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'ERROR';
 
+/**
+ * One frame of the feed the application connects to the event bus. The JSON the generated
+ * publisher encodes is only the payload; a feed takes the other members from the kernel's event
+ * descriptor. The feed sends unnamed frames, because the bus reads \`onmessage\`.
+ */
 export interface DomainEvent {
-  /** Event ID */
+  /** The event ID, taken from \`EventDescriptor.toEventUuid()\`. */
   id: string;
-  /** Event type name */
+  /** The event type name, the \`@DomainEvent\` name (the frame name of a generated stream route). */
   eventType: string;
-  /** Aggregate ID (entity ID) */
+  /** The aggregate ID (entity ID), taken from \`EventDescriptor.toStreamUuid()\`. */
   aggregateId: string;
-  /** Aggregate type (entity name) */
+  /** The aggregate type, the name of the entity. */
   aggregateType: string;
-  /** Event payload */
+  /** The payload bytes the generated publisher sends, parsed as JSON. */
   payload: unknown;
 }
 
 export interface EventBusConfig {
-  /** Event stream endpoint */
+  /** Event stream endpoint, from the \`eventBusEndpoint\` generator setting. */
   endpoint: string;
-  /** Reconnection attempts */
+  /** Reconnection attempts, the generated default. */
   reconnectAttempts: number;
-  /** Initial reconnect delay in ms */
+  /** Initial reconnect delay in ms, the generated default. */
   reconnectDelay: number;
-  /** Heartbeat interval in ms */
+  /** Heartbeat interval in ms, the generated default. */
   heartbeatInterval: number;
 }
 
@@ -376,6 +407,11 @@ const DEFAULT_CONFIG: EventBusConfig = {
 // Event Bus Service
 // ============================================================================
 
+/**
+ * Connects to the event feed at the configured endpoint and republishes each unnamed frame as a
+ * \`DomainEvent\`. The feed supplies the frame members; \`payload\` is the JSON the generated
+ * publisher sends.
+ */
 @Injectable({ providedIn: 'root' })
 export class EventBusService implements OnDestroy {
   private readonly http = inject(HttpClient);
@@ -403,7 +439,7 @@ export class EventBusService implements OnDestroy {
   // Public API
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /** Stream of all domain events */
+  /** Every \`DomainEvent\` frame the feed delivers, parsed from the frame's JSON. */
   readonly events$ = this._events.asObservable();
 
   /** Current connection state */
@@ -507,6 +543,8 @@ export class EventBusService implements OnDestroy {
 
   /**
    * Subscribe to events for a specific aggregate type.
+   *
+   * @param aggregateType - matched against the feed frame's \`aggregateType\`, the entity name
    */
   forAggregate(aggregateType: string): Observable<DomainEvent> {
     return this.events$.pipe(
@@ -517,6 +555,9 @@ export class EventBusService implements OnDestroy {
 
   /**
    * Subscribe to events for a specific aggregate instance.
+   *
+   * @param aggregateType - matched against the feed frame's \`aggregateType\`, the entity name
+   * @param aggregateId - matched against the feed frame's \`aggregateId\`, the stream UUID
    */
   forAggregateInstance(aggregateType: string, aggregateId: string): Observable<DomainEvent> {
     return this.events$.pipe(
@@ -529,6 +570,8 @@ export class EventBusService implements OnDestroy {
 
   /**
    * Subscribe to a specific event type.
+   *
+   * @param eventType - matched against the feed frame's \`eventType\`, the \`@DomainEvent\` name
    */
   forEventType(eventType: string): Observable<DomainEvent> {
     return this.events$.pipe(
