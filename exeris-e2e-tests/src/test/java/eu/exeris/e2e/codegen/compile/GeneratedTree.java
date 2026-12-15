@@ -28,10 +28,12 @@ public final class GeneratedTree implements AutoCloseable {
 
     private final Path generatedRoot;
     private final URLClassLoader loader;
+    private final List<Path> classDirectories;
 
-    private GeneratedTree(Path generatedRoot, URLClassLoader loader) {
+    private GeneratedTree(Path generatedRoot, URLClassLoader loader, List<Path> classDirectories) {
         this.generatedRoot = generatedRoot;
         this.loader = loader;
+        this.classDirectories = List.copyOf(classDirectories);
     }
 
     /**
@@ -127,12 +129,21 @@ public final class GeneratedTree implements AutoCloseable {
         URLClassLoader loader = new URLClassLoader(
                 new URL[]{appClasses.toUri().toURL(), entityClasses.toUri().toURL()},
                 GeneratedTree.class.getClassLoader());
-        return new GeneratedTree(generated, loader);
+        return new GeneratedTree(generated, loader, List.of(appClasses, entityClasses));
     }
 
     /** The emitted main tree ({@code src/main/generated/java}). */
     public Path generatedRoot() {
         return generatedRoot;
+    }
+
+    /**
+     * The directories the application's classes are loaded from: the emitted tree with its harness,
+     * then the processor-compiled entities. A process that runs the application puts them on its
+     * class path ahead of the libraries.
+     */
+    public List<Path> classDirectories() {
+        return classDirectories;
     }
 
     /** Loads the emitted application's classes (and the harness's), parent-first. */
