@@ -49,8 +49,8 @@ Coordinates: groupId `eu.exeris`, packages `eu.exeris.tooling.*`.
 - **Generated code is committed:** Emit into `src/main/generated/` (L1) until consumer runs `exeris:detach`
   (L2, 0.3.0 plugin). Never assume "always regenerate" ([policy](.agents/policies/committed-generated-code.md)).
 - **Consumer-build contracts:** Emitted code binds `System.Logger` with `{0}` placeholders and quote
-  escaping (ADR-060, no slf4j). Emitted tests in `src/test/generated/java` import only JUnit 5 +
-  AssertJ (ADR-058), integration tests also the JDK. `CapTierWall` uses dependency-free
+  escaping (ADR-060, no slf4j). Generated tests import only JUnit 5 + AssertJ (ADR-058), integration
+  tests also the JDK and, in one class, Testcontainers. `CapTierWall` uses the JDK
   Class-File API (ADR-055)
   ([policy](.agents/policies/consumer-build-contracts.md)).
 - **Scoped bans:** Hard boundaries across processor, emitters, and TypeScript generator
