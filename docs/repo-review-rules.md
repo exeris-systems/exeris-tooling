@@ -58,7 +58,9 @@ T6. **Emitted code builds in a consumer project this repository does not see**
     that is not `System.Logger` with `MessageFormat` placeholders and doubled quotes, a test
     importing anything beyond JUnit 5 and AssertJ, an integration test in
     `src/test/generated-it/java` importing anything beyond those, the JDK packages
-    `consumer-build-contracts.md` names and the generated main code, or output written outside
+    `consumer-build-contracts.md` names and the generated main code (the PostgreSQL
+    `ApplicationUnderTest` also imports the three Testcontainers classes that policy names, and no
+    other emitted class does), or output written outside
     `src/main/generated/`, `src/test/generated/java` and `src/test/generated-it/java`. From
     `exeris-codegen-ts`: output written outside its configured `outputPath`, `src/app/generated` by
     default. Each → `[HARD BLOCK]`. The consumer's build breaks, and nothing here fails.

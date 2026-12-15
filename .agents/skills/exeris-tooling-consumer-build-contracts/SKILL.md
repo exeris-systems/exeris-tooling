@@ -52,11 +52,14 @@ code** — the emitted service stub subclasses it.
 
 A third root, `src/test/generated-it/java` (its own `OutputWriter` + manifest), behind
 `exeris.integrationTests`, holds the integration tests (ADR-058 Amendment 1). They boot the
-generated application on in-memory H2 and call it over HTTP:
+generated application on a database and call it over HTTP: in-memory H2, or PostgreSQL for a
+build with a tenant-partitioned entity (ADR-058 Amendment 2):
 
 1. They may import **JUnit 5, AssertJ and the JDK** (any `java.*` package, and
    `com.sun.net.httpserver`) and nothing else; H2 and the kernel driver are test-runtime needs,
-   which `RequiredCompileArtifacts.forGeneratedIntegrationTests` names. No kernel testkit.
+   which `RequiredCompileArtifacts.forGeneratedIntegrationTests` names. No kernel testkit. The one
+   exception is the PostgreSQL `ApplicationUnderTest`, which also imports Testcontainers; the
+   policy names the classes, and no other emitted class imports `org.testcontainers.*`.
 2. Every test class ends in `IT` and no support class matches a Surefire or Failsafe default
    include. `exeris-app-parent` binds Failsafe only where the root exists, so an application with
    the flag off runs its own `*IT` classes exactly as before.
