@@ -37,7 +37,7 @@ final class WorkspaceFiles {
         files.put(Workspace.POM, rootPom(workspace));
         if (workspace.postgresql()) {
             files.put(Workspace.COMPOSE, ComposeFiles.compose(workspace.artifactId(), workspace.composeServices(),
-                    workspace.frontendSpec(), workspace.images()));
+                    workspace.frontendSpec(), workspace.images(), workspace.kafka()));
             files.put(Workspace.DATABASES, ComposeFiles.databases(workspace.composeServices()));
         }
         return files;
@@ -49,6 +49,7 @@ final class WorkspaceFiles {
         context.put(NAME_XML, Names.xml(workspace.name()));
         context.put(TOOLING_VERSION, workspace.versions().tooling());
         context.put("postgresql", workspace.postgresql());
+        context.put("kafka", workspace.kafka() != null);
         return List.of(
                 ScaffoldFile.text(".gitignore", Templates.render("gitignore", Map.of())),
                 ScaffoldFile.text(".gitattributes", Templates.render("gitattributes/workspace", Map.of())),
@@ -80,6 +81,12 @@ final class WorkspaceFiles {
         context.put("integrationTests", integrationTests);
         context.put("integrationTestsH2", integrationTests && database == DatabaseType.POSTGRESQL);
         context.put("frontend", service.frontend());
+        KafkaSpec kafka = workspace.kafka();
+        String consumerFile = directory + KafkaSpec.CONSUMER_PROPERTIES;
+        context.put("kafka", kafka != null);
+        context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
+                "scope", "workspace", "artifactId", service.artifactId(), "topicPrefix", kafka.topicPrefix(),
+                "pomFile", directory + "pom.xml", "treeFile", consumerFile, "hostFile", consumerFile)));
         context.put("hasPeers", !service.consumes().isEmpty());
         context.put("peerPlugin", peerPlugin(service.consumes()));
         context.put(PEERS, peerRows(workspace, service));
@@ -95,6 +102,10 @@ final class WorkspaceFiles {
             files.add(ScaffoldFile.text(directory + DOCKERFILE,
                     ComposeFiles.backendDockerfile(spec, workspace.images())));
             files.add(ScaffoldFile.text(directory + DOCKERIGNORE, ComposeFiles.backendDockerignore(spec)));
+            if (workspace.kafka() != null) {
+                files.add(ScaffoldFile.text(directory + KafkaSpec.CONSUMER_PROPERTIES,
+                        ComposeFiles.kafkaConsumerProperties(spec)));
+            }
         }
         return files;
     }

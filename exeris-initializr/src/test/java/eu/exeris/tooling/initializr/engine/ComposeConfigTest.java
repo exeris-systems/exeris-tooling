@@ -1,5 +1,6 @@
 package eu.exeris.tooling.initializr.engine;
 
+import eu.exeris.tooling.initializr.model.Broker;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
@@ -102,5 +103,49 @@ class ComposeConfigTest {
         assertThat(images.lines().filter(line -> !line.isBlank())).isNotEmpty()
                 .contains("suite-x-shipping", "suite-x-billing", "suite-x-order-svc", "suite-x-frontend")
                 .allSatisfy(image -> assertThat(image).isEqualTo(image.toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    @Test
+    @DisplayName("docker compose config accepts the compose file of each topology written with the broker, and lists kafka")
+    void composeConfigAcceptsBroker(@TempDir Path tmp) throws IOException, InterruptedException {
+        assumeTrue(composeAvailable(tmp), "the Docker CLI with the compose plugin is not installed");
+        for (ProjectTopology topology : List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E)) {
+            Path project = tmp.resolve("broker-" + topology.cliValue());
+            ProjectWriter.writeDirectory(ProjectGenerator.generate(new ProjectScaffoldRequest("com.example",
+                    "shop-api", null, null, topology, DatabaseType.POSTGRESQL, null, List.of(), List.of(), null,
+                    false, Broker.KAFKA), VERSIONS), project, false);
+            assertThat(run(project, "docker", "compose", "config", "--quiet")).as(topology.cliValue()).isZero();
+            assertThat(services(project)).contains("kafka", "shop-api");
+        }
+        Path workspace = tmp.resolve("broker-workspace");
+        ProjectWriter.writeDirectory(ProjectGenerator.generate(new ProjectScaffoldRequest("com.example", "Suite.X",
+                null, null, ProjectTopology.WORKSPACE, DatabaseType.POSTGRESQL, null,
+                List.of("order-svc", "billing"), List.of(), "order-svc", false, Broker.KAFKA), VERSIONS), workspace,
+                false);
+        assertThat(run(workspace, "docker", "compose", "config", "--quiet")).as("written").isZero();
+        assertThat(services(workspace)).contains("kafka", "billing", "order-svc", "frontend");
+
+        WorkspaceAdder.add(workspace, new ServiceAddition("shipping", null, null, null, List.of("billing"), false,
+                false));
+        assertThat(run(workspace, "docker", "compose", "config", "--quiet")).as("after an addition").isZero();
+        assertThat(services(workspace)).contains("kafka", "shipping");
+        assertThat(config(workspace)).contains("EXERIS_EVENTS_KAFKA_GROUP_ID: shipping",
+                "EXERIS_EVENTS_KAFKA_TOPIC_PREFIX: suite-x.");
+    }
+
+    private static String config(Path directory) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("docker", "compose", "config").directory(directory.toFile())
+                .redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+        return output;
+    }
+
+    private static List<String> services(Path directory) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("docker", "compose", "config", "--services").directory(directory.toFile())
+                .redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+        return output.lines().filter(line -> !line.isBlank()).toList();
     }
 }

@@ -190,6 +190,19 @@ class InitializrCliMainTest {
     void usage() {
         assertThat(run("--help")).isZero();
         assertThat(out()).contains("--topology=<t>", "workspace", "--services=<a>,<b>", "--add-to=<dir>",
-                "--consumes=<a>,<b>", "--frontend=<service>");
+                "--consumes=<a>,<b>", "--frontend=<service>", "--broker=<broker>");
+    }
+
+    @Test
+    @DisplayName("--broker=kafka writes the consumer file and the broker, and a broker with H2 is EXT-INIT-5001 and exit 2")
+    void broker() {
+        Path target = tmp.resolve("shop");
+        assertThat(run("--broker=kafka", "--artifact-id=shop", "--output-dir=" + target)).isZero();
+        assertThat(target.resolve("kafka-consumer.properties")).content().contains("enable.auto.commit=false");
+        assertThat(target.resolve("docker-compose.yml")).content().contains("  kafka:\n");
+        assertThat(run("--broker=kafka", "--database=h2", "--artifact-id=other", "--output-dir=" + tmp.resolve("o")))
+                .isEqualTo(2);
+        assertThat(err()).contains("EXT-INIT-5001").contains("PostgreSQL");
+        assertThat(tmp.resolve("o")).doesNotExist();
     }
 }

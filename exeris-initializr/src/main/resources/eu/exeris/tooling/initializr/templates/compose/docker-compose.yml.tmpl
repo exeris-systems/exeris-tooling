@@ -27,5 +27,6 @@ services:
       - ./compose/databases.sql:/databases.sql:ro
     entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "postgres", "-f", "/databases.sql"]
     restart: "no"
-{{services}}{{frontend}}volumes:
+{{broker}}{{services}}{{frontend}}volumes:
   pgdata:
+{{brokerVolume}}

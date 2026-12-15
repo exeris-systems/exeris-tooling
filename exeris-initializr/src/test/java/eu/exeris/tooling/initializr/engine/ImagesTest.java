@@ -28,7 +28,7 @@ class ImagesTest {
     void everyBundledImageHasADigest() {
         Images images = Images.bundled();
         assertThat(java.util.List.of(images.postgres(), images.flyway(), images.javaRuntime(), images.node(),
-                images.nginx())).allSatisfy(image -> assertThat(image).matches(".+:[^@:]+@sha256:[0-9a-f]{64}"));
+                images.nginx(), images.kafka())).allSatisfy(image -> assertThat(image).matches(".+:[^@:]+@sha256:[0-9a-f]{64}"));
     }
 
     @Test
@@ -42,6 +42,22 @@ class ImagesTest {
                 "x:1" + DIGEST)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("java image");
         assertThatThrownBy(() -> new Images("p:1" + DIGEST, "f:1" + DIGEST, "j:1" + DIGEST, null, "x:1" + DIGEST))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    @DisplayName("the Kafka image is optional, and a reference it carries is checked like the others")
+    void kafkaImageIsCheckedWhenPresent() {
+        assertThat(new Images("p:1" + DIGEST, "f:1" + DIGEST, "j:1" + DIGEST, "n:1" + DIGEST, "x:1" + DIGEST).kafka())
+                .isNull();
+        assertThatThrownBy(() -> new Images("p:1" + DIGEST, "f:1" + DIGEST, "j:1" + DIGEST, "n:1" + DIGEST,
+                "x:1" + DIGEST, "apache/kafka:3.9.1")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("kafka image");
+    }
+
+    @Test
+    @DisplayName("the Kafka image is the 3.9 line, the one the broker configuration was tried on")
+    void kafkaIsOnTheTriedLine() {
+        assertThat(Images.bundled().kafka()).startsWith("apache/kafka:3.9.");
     }
 
     @Test

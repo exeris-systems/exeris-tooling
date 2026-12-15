@@ -58,12 +58,17 @@ import java.util.regex.Pattern;
  * @param integrationTests whether the written backend emits the generated integration tests: it sets
  *                    {@code exeris.integrationTests}, gives the build H2 at test scope, and pins the
  *                    integration-test tree to LF in {@code .gitattributes}
+ * @param broker      the broker the project is configured for, or {@code null} for
+ *                    {@link Broker#NONE}. A broker is a service of the compose file, so it needs
+ *                    PostgreSQL, and it is refused with {@code integrationTests}: the generated
+ *                    integration tests boot the application on the in-memory event provider, which the
+ *                    Kafka binding outranks wherever it is on the classpath
  * @since 0.10
  */
 public record ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
                                      ProjectTopology topology, DatabaseType database, String entityName,
                                      List<String> services, List<String> consumes, String frontendService,
-                                     boolean integrationTests) {
+                                     boolean integrationTests, Broker broker) {
 
     /**
      * The entity name used when none is given.
@@ -143,6 +148,14 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
      */
     public static final String RESERVED_SERVICE_PREFIX = "migrate-";
 
+    /**
+     * The compose service the broker takes. Only a project written with a broker refuses it as a
+     * service name outside a workspace, where {@link #RESERVED_SERVICE_NAMES} always does.
+     *
+     * @since 0.12
+     */
+    public static final String RESERVED_BROKER_SERVICE = "kafka";
+
     private static final String ARTIFACT_ID = "artifactId";
     private static final Pattern WINDOWS_DEVICE = Pattern.compile("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])");
     private static final Pattern MAVEN_ID = Pattern.compile("[A-Za-z0-9_.-]+");
@@ -170,6 +183,33 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
                                   ProjectTopology topology, DatabaseType database, String entityName) {
         this(groupId, artifactId, packageName, name, topology, database, entityName, List.of(), List.of(), null,
                 false);
+    }
+
+    /**
+     * Creates a request that is configured for no broker.
+     *
+     * @param groupId          the Maven groupId
+     * @param artifactId       the Maven artifactId
+     * @param packageName      the base package, or {@code null} to derive it
+     * @param name             the display name, or {@code null} to use the artifactId
+     * @param topology         which application shape to write
+     * @param database         which database the backend is written for
+     * @param entityName       the starting entity's name, or {@code null} for {@value #DEFAULT_ENTITY}
+     * @param services         the services of a workspace
+     * @param consumes         the peers of a service being added
+     * @param frontendService  the service that carries the frontend, or {@code null}
+     * @param integrationTests whether to emit the generated integration tests
+     * @throws NullPointerException     if {@code groupId}, {@code artifactId}, {@code topology} or
+     *                                  {@code database} is {@code null}
+     * @throws IllegalArgumentException if a value is not valid for its use
+     * @since 0.12
+     */
+    public ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
+                                  ProjectTopology topology, DatabaseType database, String entityName,
+                                  List<String> services, List<String> consumes, String frontendService,
+                                  boolean integrationTests) {
+        this(groupId, artifactId, packageName, name, topology, database, entityName, services, consumes,
+                frontendService, integrationTests, Broker.NONE);
     }
 
     /**
@@ -210,6 +250,7 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
         }
         name = requireName(name, artifactId);
         entityName = requireEntity(entityName);
+        broker = requireBroker(broker, database, integrationTests);
 
         services = copyOf("services", services);
         consumes = copyOf("consumes", consumes);
@@ -224,7 +265,29 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
             if (database == DatabaseType.POSTGRESQL) {
                 requireDatabaseName(artifactId);
             }
+            if (broker == Broker.KAFKA && RESERVED_BROKER_SERVICE.equals(artifactId)) {
+                throw new IllegalArgumentException("artifactId is the name of the broker's service in the compose "
+                        + "file the project is written with: " + artifactId);
+            }
         }
+    }
+
+    /** Checks that a broker has a compose file to run in and does not meet the integration tests. */
+    private static Broker requireBroker(Broker broker, DatabaseType database, boolean integrationTests) {
+        if (broker == null || broker == Broker.NONE) {
+            return Broker.NONE;
+        }
+        if (database != DatabaseType.POSTGRESQL) {
+            throw new IllegalArgumentException("a broker is a service of the compose file, which only a "
+                    + "PostgreSQL project is written with: --broker=" + broker.cliValue() + " with --database="
+                    + database.cliValue());
+        }
+        if (integrationTests) {
+            throw new IllegalArgumentException("the generated integration tests boot the application on the "
+                    + "in-memory event provider, which the " + broker.cliValue() + " binding outranks wherever it "
+                    + "is on the classpath: --broker=" + broker.cliValue() + " with --integration-tests");
+        }
+        return broker;
     }
 
     private static List<String> copyOf(String what, List<String> values) {

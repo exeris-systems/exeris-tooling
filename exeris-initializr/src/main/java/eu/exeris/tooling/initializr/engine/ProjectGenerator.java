@@ -78,7 +78,8 @@ public final class ProjectGenerator {
         if (request.topology() == ProjectTopology.WORKSPACE) {
             return workspace(request, versions, images);
         }
-        Map<String, Object> context = context(request, versions);
+        KafkaSpec kafka = KafkaSpec.of(request.broker(), request.artifactId(), images);
+        Map<String, Object> context = context(request, versions, kafka);
         boolean postgresql = request.database() == DatabaseType.POSTGRESQL;
         ServiceSpec service = new ServiceSpec(request.artifactId(),
                 request.topology() == ProjectTopology.E2E ? BACKEND_SERVICE : "",
@@ -97,6 +98,10 @@ public final class ProjectGenerator {
                 files.add(ScaffoldFile.text(BACKEND + DOCKERIGNORE,
                         ComposeFiles.backendDockerignore(service)));
             }
+            if (kafka != null) {
+                files.add(ScaffoldFile.text(BACKEND + KafkaSpec.CONSUMER_PROPERTIES,
+                        ComposeFiles.kafkaConsumerProperties(service)));
+            }
             files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
             if (postgresql) {
                 files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
@@ -111,11 +116,15 @@ public final class ProjectGenerator {
                 files.add(ScaffoldFile.text(DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
                 files.add(ScaffoldFile.text(DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
             }
+            if (kafka != null) {
+                files.add(ScaffoldFile.text(KafkaSpec.CONSUMER_PROPERTIES,
+                        ComposeFiles.kafkaConsumerProperties(service)));
+            }
         }
         if (postgresql) {
             boolean frontend = request.topology() == ProjectTopology.E2E;
             files.add(ScaffoldFile.text("docker-compose.yml",
-                    ComposeFiles.compose(request.artifactId(), services, frontend ? service : null, images)));
+                    ComposeFiles.compose(request.artifactId(), services, frontend ? service : null, images, kafka)));
             files.add(ScaffoldFile.text("compose/databases.sql", ComposeFiles.databases(services)));
         }
         return new ProjectTree(files);
@@ -134,7 +143,7 @@ public final class ProjectGenerator {
                     Workspace.nextPort(services, frontend), List.of(), frontend));
         }
         Workspace workspace = new Workspace(request.artifactId(), request.name(), request.groupId(),
-                request.database(), versions, images, services, Map.of());
+                request.database(), request.broker(), versions, images, services, Map.of());
         Map<String, String> shared = WorkspaceFiles.shared(workspace);
         Map<String, String> owned = new TreeMap<>();
         shared.forEach((path, text) -> owned.put(path, Workspace.sha256(text)));
@@ -162,7 +171,8 @@ public final class ProjectGenerator {
                 template("backend/Entity.java", context)));
     }
 
-    private static Map<String, Object> context(ProjectScaffoldRequest request, ScaffoldVersions versions) {
+    private static Map<String, Object> context(ProjectScaffoldRequest request, ScaffoldVersions versions,
+                                               KafkaSpec kafka) {
         DatabaseType database = request.database();
         String databaseName = Names.databaseName(request.artifactId());
         boolean e2e = request.topology() == ProjectTopology.E2E;
@@ -192,6 +202,12 @@ public final class ProjectGenerator {
         context.put("postgresql", database == DatabaseType.POSTGRESQL);
         context.put("e2e", e2e);
         context.put("backendDir", e2e ? BACKEND : "");
+        context.put("kafka", kafka != null);
+        context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
+                "scope", "project", "artifactId", request.artifactId(), "topicPrefix", kafka.topicPrefix(),
+                "pomFile", (e2e ? BACKEND : "") + "pom.xml",
+                "treeFile", (e2e ? BACKEND : "") + KafkaSpec.CONSUMER_PROPERTIES,
+                "hostFile", KafkaSpec.CONSUMER_PROPERTIES)));
 
         context.put("buildSection", template("readme/build.md", context));
         context.put("runSection", template("readme/run.md", context));

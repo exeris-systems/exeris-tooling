@@ -1,0 +1,7 @@
+# Overrides for the Kafka consumer of {{service}}, named by events.kafka.consumer-properties-file.
+# With auto commit on, the Community Kafka binding hands each record to its handler without waiting
+# and the client commits on its own schedule, so a handler that fails loses the event. With auto
+# commit off, the binding commits a batch only after every handler of it returned. An exception from
+# a handler then ends the consumer loop without committing, every event type of the engine stops
+# with it, and a restart redelivers the batch.
+enable.auto.commit=false
