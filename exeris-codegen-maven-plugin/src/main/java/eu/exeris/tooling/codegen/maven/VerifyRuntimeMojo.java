@@ -14,13 +14,15 @@ import org.apache.maven.plugins.annotations.ResolutionScope;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * {@code exeris:verify-runtime} — fails the build when the emitted application has no kernel
- * driver to run on (ADR-078).
+ * driver to run on (ADR-078), or when {@code exeris.mainClass} names a class the build did not
+ * compile (ADR-091 Amendment 8).
  *
  * <p>{@code Application.main()} boots subsystems <em>by name</em>, and every provider behind
  * those names arrives from a runtime driver artefact. Tooling emits no {@code pom.xml}, so
@@ -36,6 +38,11 @@ import java.util.List;
  * classpath. It loads no consumer class and starts nothing; see {@link RuntimeDriverCheck} for
  * what a pass does and does not prove, and {@link RequiredDrivers} for why each required SPI
  * is derived from an emitted artefact rather than from the emitted subsystem name list.
+ *
+ * <p>The main-class check is a file test: {@code exeris.mainClass}, when set, must have a class
+ * file under the build's output directory. The jar's manifest names that class as its
+ * {@code Main-Class}, so an absent class would give a jar that {@code java -jar} cannot start.
+ * An empty value is not checked and names no {@code Main-Class}.
  *
  * @since 0.8
  */
@@ -60,11 +67,24 @@ public class VerifyRuntimeMojo extends AbstractMojo {
      * Opt out of this gate alone. Separate from {@code exeris.codegen.skip} because the
      * legitimate reason to want it is narrow and worth naming: a module that generates code
      * for <em>another</em> module to run, and so has no driver on its own runtime classpath by
-     * design. Degrades the verdict to a WARNING rather than removing it, so the build still
-     * says what it found.
+     * design. Degrades both verdicts of this goal, the missing driver and the main class the
+     * build did not compile, to a WARNING rather than removing them, so the build still says
+     * what it found.
      */
     @Parameter(property = "exeris.verifyRuntime.skip", defaultValue = "false")
     boolean skipRuntimeCheck;
+
+    /**
+     * The fully qualified name of the class the application's jar starts, {@code null} or empty
+     * when the build sets none. {@code exeris-app-parent} passes the same property to
+     * {@code maven-jar-plugin} as the manifest's {@code Main-Class}.
+     */
+    @Parameter(property = "exeris.mainClass")
+    String mainClass;
+
+    /** The directory the main class must have been compiled into. */
+    @Parameter(defaultValue = "${project.build.outputDirectory}", readonly = true, required = true)
+    File outputDirectory;
 
     /**
      * The resolved runtime classpath, injected by Maven because of
@@ -112,6 +132,8 @@ public class VerifyRuntimeMojo extends AbstractMojo {
             return;
         }
 
+        checkMainClass();
+
         RuntimeDriverCheck.Result result;
         try {
             result = verifier.verify(metadataDir.toPath(), classpath());
@@ -138,6 +160,26 @@ public class VerifyRuntimeMojo extends AbstractMojo {
             return;
         }
         throw new MojoFailureException(message);
+    }
+
+    private void checkMainClass() throws MojoFailureException {
+        if (mainClass == null || mainClass.isBlank()) {
+            return;
+        }
+        Path classFile = outputDirectory.toPath().resolve(mainClass.trim().replace('.', '/') + ".class");
+        if (!Files.isRegularFile(classFile)) {
+            String message = DiagnosticId.RUNTIME_MAIN_CLASS_MISSING.format(
+                    "exeris.mainClass names " + mainClass.trim() + ", which is not in " + outputDirectory
+                            + ". The jar's Main-Class would name a class it does not hold. Name a class the build"
+                            + " compiles, or leave exeris.mainClass empty.");
+            if (skipRuntimeCheck) {
+                getLog().warn(message);
+                getLog().warn("exeris.verifyRuntime.skip=true — reported, not enforced");
+                return;
+            }
+            throw new MojoFailureException(message);
+        }
+        getLog().info("Main class " + mainClass.trim() + " is in " + outputDirectory);
     }
 
     private List<Path> classpath() {

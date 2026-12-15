@@ -32,7 +32,7 @@ Every goal is `threadSafe`.
 |---|---|---|
 | `generate` | `generate-sources` | `exeris.metadataDir` (`${project.build.outputDirectory}/exeris-metadata`), `exeris.outputDir` (`src/main/generated/java`), `exeris.basePackage` (unset), `exeris.codegen.skip` (`false`), `exeris.codegen.allowEmpty` (`false`), `exeris.tests` (`false`), `exeris.testOutputDir` (`src/test/generated/java`), `exeris.integrationTests` (`false`), `exeris.integrationTestOutputDir` (`src/test/generated-it/java`), `exeris.addCompileSourceRoot` (`true`), `peers` (none; no user property) |
 | `verify-capabilities` | `process-classes` | `exeris.metadataDir`, `exeris.classesDir` (`${project.build.outputDirectory}`), `exeris.codegen.skip`, `exeris.wall.skip` (`false`) |
-| `verify-runtime` | `process-classes` | `exeris.metadataDir`, `exeris.codegen.skip`, `exeris.verifyRuntime.skip` (`false`); reads the resolved runtime classpath |
+| `verify-runtime` | `process-classes` | `exeris.metadataDir`, `exeris.codegen.skip`, `exeris.verifyRuntime.skip` (`false`), `exeris.mainClass` (unset); reads the resolved runtime classpath |
 | `contract` | `process-classes` | `exeris.metadataDir`, `exeris.contractDir` (`${project.build.outputDirectory}/META-INF/exeris/contract`), `exeris.codegen.skip`, `exeris.contract.skip` (`false`) |
 | `detach` | none (run by hand) | `exeris.generatedDir` (`src/main/generated/java`), `exeris.targetDir` (`src/main/java`), `exeris.gitignore` (`.gitignore`), `exeris.ignoreEntry` (`src/main/generated/`), `exeris.failOnConflict` (`false`) |
 
@@ -79,6 +79,8 @@ Before it writes anything, `generate` recomputes each entity's `sourceDigest` fr
 
 Fails when an SPI that `RequiredDrivers` derives from the emitted artifacts has no `META-INF/services` registration on the runtime classpath. It accepts any driver that registers the providers, not a particular artifact ([ADR-078](../adr/ADR-078-runtime-driver-gate.md)).
 
+It also fails when `exeris.mainClass` is set and has no class file under `${project.build.outputDirectory}`: `exeris-app-parent` passes the property to `maven-jar-plugin` as the jar's `Main-Class`, and a jar that names a class it does not hold cannot start. An unset or empty property is not checked. `exeris.verifyRuntime.skip` degrades both failures to warnings that carry the same identifier: the build reports `EXT-PLUG-2302` or `EXT-PLUG-2303` and does not fail ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 8).
+
 ### `contract`
 
 Writes `META-INF/exeris/contract/` under the class output, so that it is in the backend's jar:
@@ -117,6 +119,7 @@ None: build-time. Each goal runs once per module per build.
 | `generate` | A `@Requires` on a kernel SPI type, and a main-scope dependency that cannot be resolved while the type is not on the others | Warning for each unresolved dependency, then `EXT-PLUG-2208`; `verify-capabilities` decides |
 | `verify-runtime` | Metadata cannot be read | Error `EXT-PLUG-2301` |
 | `verify-runtime` | A required SPI has no provider on the runtime classpath | Failure `EXT-PLUG-2302` naming what is missing |
+| `verify-runtime` | `exeris.mainClass` names a class the build did not compile | Failure `EXT-PLUG-2303` naming the class; a warning with `exeris.verifyRuntime.skip=true` |
 | `generate` | A declared peer's contract is refused: unreadable or unresolvable, no manifest, manifest below `schemaVersion` 2, an entity with no `schemaVersion`, a package segment that is not a Java package name or is shared by two peers, two types of one peer sharing a simple name, a `<path>` inside the current build, a downloaded jar whose checksum does not match, or whose repository serves no checksum (refused whatever the build's own checksum flags) | Failure `EXT-PLUG-2006` naming the peer; nothing generated |
 | `generate` | A peer entity's `schemaVersion` differs from this build's | Warning `EXT-PLUG-2007` naming the peer, the entity and both versions |
 | `contract` | The capability graph does not resolve | Failure `EXT-PLUG-2401`, every problem listed; the previous contract stays |

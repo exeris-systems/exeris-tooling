@@ -141,5 +141,17 @@
     "since": "0.12",
     "adr": "ADR-048",
     "justification": "A requirement the kernel provides is listed in the manifest with no providers and providedByKernel true, so the start-up contract is complete. The member is omitted when false, so a manifest without a kernel requirement is byte-identical to before, and a reader that ignores unknown members, as the composition runtime does, is unaffected. docs/migration/0.12.0/java-07-requires-on-a-kernel-spi-type-is-satisfied-by-the-kernel.md carries the steps."
+  },
+  {
+    "signature": "exeris-app-parent: + target/lib written at package by maven-dependency-plugin:copy-dependencies; + manifest attributes Class-Path, Enable-Native-Access and, when exeris.mainClass is set, Main-Class; + property exeris.mainClass; maven-jar-plugin 3.4.2 and maven-dependency-plugin 3.8.1 in the build block, so a version set only in an application's pluginManagement is replaced; exeris:verify-runtime (VerifyRuntimeMojo): + mainClass, + failure EXT-PLUG-2303 when that class is not compiled",
+    "since": "0.12",
+    "adr": "ADR-091",
+    "justification": "A generated application had no jar java -jar could start, and the parent pinned neither plugin. The jar gains attributes and target/ gains a directory; an application that declares either plugin with its own version in its build block keeps it, and -Dmdep.skip=true leaves the directory unwritten. The check reads a property no earlier application sets. docs/migration/0.12.0/java-08-exeris-app-parent-writes-a-launchable-jar.md carries the steps."
+  },
+  {
+    "signature": "ProjectScaffoldRequest (exeris-initializr): + component integrationTests (boolean) after entityName, the seven-argument constructor kept and defaulting it to false; IllegalArgumentException (EXT-INIT-5001 on the command line) for a PostgreSQL project whose artifactId gives a database name in RESERVED_DATABASE_NAMES (public, none, postgres, template0, template1) or starting with RESERVED_DATABASE_PREFIX (pg_), or is one of RESERVED_COMPOSE_NAMES (db-init, frontend), or does not match [a-z][a-z0-9]*(-[a-z0-9]+)*; + RESERVED_DATABASE_NAMES, + RESERVED_DATABASE_PREFIX, + RESERVED_COMPOSE_NAMES, + databaseName(String); ProjectGenerator: + generate(request, versions, Images); + Images (engine); InitializrArgs: + --integration-tests",
+    "since": "0.12",
+    "adr": "ADR-091",
+    "justification": "The initializr writes the integration-tests option as a request component, which is what a form binds to, so the canonical constructor and a record pattern over the request take an eighth value; a caller that builds the request with seven values is unchanged. A project written for PostgreSQL gets a role and a database named after its artifactId, so a name PostgreSQL refuses or already holds, a name that collides with a service of the compose file, and a name that is not lower-case letters and digits in hyphen-separated runs starting with a letter, which Docker refuses as the image name of the compose file, are refused on construction where they were written into a compose file that could not start. docs/migration/0.12.0/java-09-a-project-written-by-exeris-initializr-runs-with-one-command.md carries the steps."
   }
 ]

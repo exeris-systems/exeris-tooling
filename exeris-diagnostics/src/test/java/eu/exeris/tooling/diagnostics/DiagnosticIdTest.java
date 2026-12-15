@@ -120,6 +120,7 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.CONTRACT_NOT_BUILT, "EXT-PLUG-2401");
         m.put(DiagnosticId.RUNTIME_METADATA_UNREADABLE, "EXT-PLUG-2301");
         m.put(DiagnosticId.RUNTIME_DRIVER_MISSING, "EXT-PLUG-2302");
+        m.put(DiagnosticId.RUNTIME_MAIN_CLASS_MISSING, "EXT-PLUG-2303");
         m.put(DiagnosticId.CLI_GENERATION_FAILED, "EXT-GEN-3001");
         m.put(DiagnosticId.CLI_ARGUMENTS_INVALID, "EXT-GEN-3002");
         m.put(DiagnosticId.FIELD_TYPE_NOT_PERSISTABLE, "EXT-GEN-3003");

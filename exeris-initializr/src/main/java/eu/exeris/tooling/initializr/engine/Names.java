@@ -1,5 +1,7 @@
 package eu.exeris.tooling.initializr.engine;
 
+import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
+
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -7,7 +9,6 @@ import java.util.regex.Pattern;
 final class Names {
 
     private static final Pattern CAMEL_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
-    private static final Pattern NOT_DATABASE_CHAR = Pattern.compile("[^a-z0-9]+");
 
     private Names() {
     }
@@ -29,23 +30,9 @@ final class Names {
         return word + "s";
     }
 
-    /** A database name from an artifactId: lower-case letters, digits and {@code _}, starting with a letter. */
+    /** A database name from an artifactId; the rule is {@link ProjectScaffoldRequest#databaseName(String)}. */
     static String databaseName(String artifactId) {
-        String name = NOT_DATABASE_CHAR.matcher(artifactId.toLowerCase(Locale.ROOT)).replaceAll("_");
-        name = stripUnderscores(name);
-        return name.isEmpty() || !Character.isLetter(name.charAt(0)) ? "app_" + name : name;
-    }
-
-    private static String stripUnderscores(String text) {
-        int start = 0;
-        int end = text.length();
-        while (start < end && text.charAt(start) == '_') {
-            start++;
-        }
-        while (end > start && text.charAt(end - 1) == '_') {
-            end--;
-        }
-        return text.substring(start, end);
+        return ProjectScaffoldRequest.databaseName(artifactId);
     }
 
     /** An npm package name from an artifactId, which holds only {@code [A-Za-z0-9_.-]}. */

@@ -1,0 +1,5 @@
+-- Run by the db-init service on every start of the compose file, as the postgres superuser.
+-- Each service gets a role that cannot bypass row-level security and a database it owns, and
+-- nobody else may connect to that database. Every statement is safe to run again. The passwords
+-- are literals for local development.
+{{databases}}

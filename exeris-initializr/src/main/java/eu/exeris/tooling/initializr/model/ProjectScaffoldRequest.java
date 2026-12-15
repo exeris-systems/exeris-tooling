@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  * @param artifactId  the Maven artifactId of the generated project, at most {@value #MAX_ARTIFACT_ID_LENGTH}
  *                    characters, starting with a letter or a digit and not ending in a dot, which
  *                    Windows cannot extract as the archive's root directory; also its npm package
- *                    name, in lower case
+ *                    name, in lower case. For PostgreSQL it matches
+ *                    {@code [a-z][a-z0-9]*(-[a-z0-9]+)*}, in every topology
  * @param packageName the base package; the entity is written to {@code <packageName>.domain}, and
  *                    the generated {@code Application} to {@code <packageName>}, which the README
  *                    prints in a shell command, so it holds no {@code $}. {@code null} derives it
@@ -40,10 +41,14 @@ import java.util.regex.Pattern;
  * @param entityName  the simple name of the starting {@code @ExerisDomain} entity, an upper-case
  *                    ASCII identifier that is none of {@link #RESERVED_ENTITY_NAMES} and no Windows
  *                    device name; {@code null} uses {@value #DEFAULT_ENTITY}
+ * @param integrationTests whether the written backend emits the generated integration tests: it sets
+ *                    {@code exeris.integrationTests}, gives the build H2 at test scope, and pins the
+ *                    integration-test tree to LF in {@code .gitattributes}
  * @since 0.10
  */
 public record ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
-                                     ProjectTopology topology, DatabaseType database, String entityName) {
+                                     ProjectTopology topology, DatabaseType database, String entityName,
+                                     boolean integrationTests) {
 
     /**
      * The entity name used when none is given.
@@ -70,10 +75,60 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
      */
     public static final int MAX_ARTIFACT_ID_LENGTH = 100;
 
+    /**
+     * The database and role names PostgreSQL refuses or already holds: {@code public} and
+     * {@code none} cannot name a role, and a new cluster already has the databases
+     * {@code postgres}, {@code template0} and {@code template1}. A name that starts with
+     * {@code pg_} is refused for a role as well.
+     *
+     * @since 0.12
+     */
+    public static final Set<String> RESERVED_DATABASE_NAMES = Collections.unmodifiableSet(
+            new LinkedHashSet<>(List.of("public", "none", "postgres", "template0", "template1")));
+
+    /**
+     * The prefix of every database and role name PostgreSQL reserves.
+     *
+     * @since 0.12
+     */
+    public static final String RESERVED_DATABASE_PREFIX = "pg_";
+
+    /**
+     * The compose services a project's own service shares a name with, in a topology that writes
+     * a compose file: the one-shot service that makes the databases, and the frontend. A PostgreSQL
+     * artifactId is lower case, so an exact match is the match Compose makes.
+     *
+     * @since 0.12
+     */
+    public static final Set<String> RESERVED_COMPOSE_NAMES =
+            Collections.unmodifiableSet(new LinkedHashSet<>(List.of("db-init", "frontend")));
+
     private static final Pattern WINDOWS_DEVICE = Pattern.compile("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])");
     private static final Pattern MAVEN_ID = Pattern.compile("[A-Za-z0-9_.-]+");
     private static final Pattern ENTITY = Pattern.compile("[A-Z][A-Za-z0-9]*");
+    private static final Pattern POSTGRES_ARTIFACT_ID = Pattern.compile("[a-z][a-z0-9]*+(?:-[a-z0-9]++)*+");
     private static final Pattern NOT_PACKAGE_CHAR = Pattern.compile("[^a-z0-9_]");
+    private static final Pattern NOT_DATABASE_CHAR = Pattern.compile("[^a-z0-9]+");
+
+    /**
+     * Creates a request that does not ask for the generated integration tests.
+     *
+     * @param groupId     the Maven groupId
+     * @param artifactId  the Maven artifactId
+     * @param packageName the base package, or {@code null} to derive it
+     * @param name        the display name, or {@code null} to use the artifactId
+     * @param topology    which application shape to write
+     * @param database    which database the backend is written for
+     * @param entityName  the starting entity's name, or {@code null} for {@value #DEFAULT_ENTITY}
+     * @throws NullPointerException     if {@code groupId}, {@code artifactId}, {@code topology} or
+     *                                  {@code database} is {@code null}
+     * @throws IllegalArgumentException if a value is not valid for its use
+     * @since 0.10
+     */
+    public ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
+                                  ProjectTopology topology, DatabaseType database, String entityName) {
+        this(groupId, artifactId, packageName, name, topology, database, entityName, false);
+    }
 
     /**
      * Validates every value and derives the ones passed as {@code null}.
@@ -144,6 +199,55 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
         }
         if (WINDOWS_DEVICE.matcher(entityName).matches()) {
             throw new IllegalArgumentException("entity must not be a Windows device name: " + entityName);
+        }
+        if (database == DatabaseType.POSTGRESQL) {
+            requireDatabaseName(artifactId);
+        }
+    }
+
+    /**
+     * Derives the database and role name of a service from its artifactId: lower case, every run of
+     * characters outside {@code [a-z0-9]} turned into one {@code _}, no leading or trailing
+     * {@code _}, and an {@code app_} prefix when the name does not start with a letter.
+     *
+     * @param artifactId a Maven artifactId
+     * @return the database name, a lower-case identifier of letters, digits and {@code _}
+     * @since 0.12
+     */
+    public static String databaseName(String artifactId) {
+        String name = NOT_DATABASE_CHAR.matcher(artifactId.toLowerCase(Locale.ROOT)).replaceAll("_");
+        name = stripUnderscores(name);
+        return name.isEmpty() || !Character.isLetter(name.charAt(0)) ? "app_" + name : name;
+    }
+
+    private static String stripUnderscores(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && text.charAt(start) == '_') {
+            start++;
+        }
+        while (end > start && text.charAt(end - 1) == '_') {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    private static void requireDatabaseName(String artifactId) {
+        if (!POSTGRES_ARTIFACT_ID.matcher(artifactId).matches()) {
+            throw new IllegalArgumentException("artifactId must match [a-z][a-z0-9]*(-[a-z0-9]+)*"
+                    + " for PostgreSQL: lower-case letters and digits in hyphen-separated runs, starting with a "
+                    + "letter, because the compose file names its services and images after it and Docker "
+                    + "accepts only a lower-case image name: " + artifactId);
+        }
+        String database = databaseName(artifactId);
+        if (RESERVED_DATABASE_NAMES.contains(database) || database.startsWith(RESERVED_DATABASE_PREFIX)) {
+            throw new IllegalArgumentException("artifactId gives the PostgreSQL database and role name '" + database
+                    + "', which PostgreSQL reserves (" + RESERVED_DATABASE_NAMES + " and every name starting with "
+                    + RESERVED_DATABASE_PREFIX + "): " + artifactId);
+        }
+        if (RESERVED_COMPOSE_NAMES.contains(artifactId)) {
+            throw new IllegalArgumentException("artifactId is the name of a service of the compose file the project "
+                    + "is written with " + RESERVED_COMPOSE_NAMES + ": " + artifactId);
         }
     }
 

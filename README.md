@@ -87,21 +87,28 @@ From 0.10.0, `eu.exeris:exeris-initializr` writes a new application on the start
 java -jar exeris-initializr-<version>.jar --group-id=com.example --artifact-id=orders
 cd orders
 sh first-build.sh      # the two passes of the first build, below
+docker compose up --build
 ```
 
 The project is a POM on `exeris-app-parent` of the initializr's own version, depending on
 `exeris-app-starter`, a JDBC driver and the generated tests' JUnit 5 and AssertJ; one
 `@ExerisDomain` entity (`--entity`, default `Item`); `first-build.sh`; and a README that says how to
-run it. The database is PostgreSQL, with a `docker-compose.yml` that starts the server, unless you
-pass `--database=h2`. An H2 project builds and runs the generated tests but cannot run the application: the
-generated migrations are PostgreSQL SQL.
+run it. The database is PostgreSQL unless you pass `--database=h2`. A PostgreSQL project also has a
+`docker-compose.yml`, a `Dockerfile` and `compose/databases.sql`; an H2 project has none of them. `docker compose up --build` starts
+the server, makes a database and a role for the backend, applies the generated migrations with a
+Flyway one-shot service, and starts the backend from the jar `mvn verify` wrote
+(`java -jar target/<artifactId>.jar` starts it on the host). The images are pinned by digest. An
+entity edit changes a migration Flyway has applied, and the service refuses it: in development run
+`docker compose down -v` and start again. An H2 project builds and runs the generated tests but cannot
+run the application: the generated migrations are PostgreSQL SQL. `--integration-tests` writes the
+backend with the generated integration tests on.
 
 `--topology` picks one of two of the shapes of ADR-091 Amendment 1:
 
 | `--topology` | What it writes |
 |---|---|
 | `backend-only` (default) | The Maven project above. |
-| `e2e` | The Maven project under `backend/`, and under `frontend/` an npm project whose `npm run generate` runs `@exeris/codegen-ts` on the backend build's metadata and writes the Angular application into `frontend/app/`. |
+| `e2e` | The Maven project under `backend/`, and under `frontend/` an npm project whose `npm run generate` runs `@exeris/codegen-ts` on the backend build's metadata and writes the Angular application into `frontend/app/`. With PostgreSQL, a `frontend` service builds that application and serves it with nginx, which proxies an API request to the backend. |
 
 A frontend with no backend of its own is not written yet
 ([#391](https://github.com/exeris-systems/exeris-tooling/issues/391)).
@@ -199,6 +206,7 @@ and why the tooling version is a property of your own.
 <properties>
     <exeris.tooling.version>0.11.0</exeris.tooling.version>
     <maven.compiler.release>25</maven.compiler.release>
+    <exeris.mainClass/>
 </properties>
 
 <dependencyManagement>
@@ -273,6 +281,43 @@ and why the tooling version is a property of your own.
                 </execution>
             </executions>
         </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-dependency-plugin</artifactId>
+            <version>3.8.1</version>
+            <executions>
+                <execution>
+                    <id>exeris-copy-dependencies</id>
+                    <phase>package</phase>
+                    <goals>
+                        <goal>copy-dependencies</goal>
+                    </goals>
+                    <configuration>
+                        <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                        <includeScope>runtime</includeScope>
+                        <excludeTypes>pom</excludeTypes>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <version>3.4.2</version>
+            <configuration>
+                <archive>
+                    <manifest>
+                        <addClasspath>true</addClasspath>
+                        <classpathPrefix>lib/</classpathPrefix>
+                        <useUniqueVersions>false</useUniqueVersions>
+                        <mainClass>${exeris.mainClass}</mainClass>
+                    </manifest>
+                    <manifestEntries>
+                        <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                    </manifestEntries>
+                </archive>
+            </configuration>
+        </plugin>
         <!-- END exeris build block -->
     </plugins>
 </build>
@@ -302,6 +347,49 @@ Without that stop, `javac` would fail inside the old generated tree, or, where t
 compiles, the build would pass on output that is a build behind. A comment or whitespace-only edit to an
 entity file changes the text the digest covers, so it takes the two passes as well, apart from trailing
 whitespace and line endings, which the digest ignores.
+
+### Run the application
+
+`mvn package`, and so `mvn verify`, writes `target/lib/`, the runtime jars of the application, and
+`target/<finalName>.jar`, whose manifest lists those jars as its class path and grants native
+access. Set `exeris.mainClass` to the generated entry point, `<base package>.Application`, and the
+jar starts the application from any directory:
+
+```xml
+<properties>
+    <exeris.mainClass>com.example.orders.Application</exeris.mainClass>
+</properties>
+
+<build>
+    <finalName>orders</finalName>
+</build>
+```
+
+`finalName` is the jar's name: without it the jar is `<artifactId>-<version>.jar`.
+
+```bash
+mvn verify
+java -Dexeris.http.port=8080 \
+     -Dexeris.persistence.jdbcUrl=jdbc:postgresql://localhost:5432/orders \
+     -Dexeris.persistence.username=orders -Dexeris.persistence.password=orders \
+     -jar target/orders.jar
+```
+
+The community kernel driver reads `exeris.<key>` system properties and `EXERIS_<KEY>` environment
+variables, and no file. `exeris:verify-runtime` fails with `EXT-PLUG-2303` when the class named by
+`exeris.mainClass` was not compiled. `-Dmdep.skip=true` leaves `target/lib/` unwritten. A project
+whose kernel line is `eu.exeris.preview` adds `--enable-preview` to the command.
+
+The kernel applies only its own tables. Apply the application's migrations, which the build writes
+to `src/main/generated/java/db/migration`, before the application starts, with Flyway or the
+`flyway/flyway` image (`-locations=filesystem:<dir> -outOfOrder=true migrate`). A build that takes
+neither the parent nor the build block above launches from the class path instead:
+
+```bash
+mvn dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+java --enable-native-access=ALL-UNNAMED -cp "target/classes:$(cat target/classpath.txt)" \
+     com.example.orders.Application
+```
 
 ### Commit the generated tree once your own code depends on it
 

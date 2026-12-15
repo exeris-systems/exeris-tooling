@@ -27,6 +27,7 @@ import java.util.Set;
  * --entity=&lt;TypeName&gt;                         default Item
  * --output-dir=&lt;dir&gt;                          default ./&lt;artifactId&gt;
  * --zip=&lt;file&gt;                                write a ZIP archive instead of a directory
+ * --integration-tests                         emit the generated integration tests in the backend
  * --force                                     write into a non-empty directory or over an archive
  * --version                                   print the version and exit
  * --help                                      print the usage and exit
@@ -53,13 +54,14 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
     private static final String ENTITY = "--entity";
     private static final String OUTPUT_DIR = "--output-dir";
     private static final String ZIP_FLAG = "--zip";
+    private static final String INTEGRATION_TESTS_FLAG = "--integration-tests";
     private static final String FORCE_FLAG = "--force";
     private static final String VERSION = "--version";
     private static final String HELP = "--help";
 
     private static final Set<String> VALUE_SWITCHES =
             Set.of(TOPOLOGY, GROUP_ID, ARTIFACT_ID, PACKAGE, NAME, DATABASE, ENTITY, OUTPUT_DIR, ZIP_FLAG);
-    private static final Set<String> FLAGS = Set.of(FORCE_FLAG, VERSION, HELP);
+    private static final Set<String> FLAGS = Set.of(INTEGRATION_TESTS_FLAG, FORCE_FLAG, VERSION, HELP);
 
     /**
      * What a run of the command line does.
@@ -108,7 +110,8 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
                 values.get(NAME),
                 topology(values),
                 database(values),
-                values.get(ENTITY));
+                values.get(ENTITY),
+                values.containsKey(INTEGRATION_TESTS_FLAG));
         Path zip = values.containsKey(ZIP_FLAG) ? Path.of(values.get(ZIP_FLAG)) : null;
         Path outputDir = zip != null ? null : Path.of(values.getOrDefault(OUTPUT_DIR, request.artifactId()));
         return new InitializrArgs(Action.GENERATE, request, outputDir, zip, values.containsKey(FORCE_FLAG));

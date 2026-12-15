@@ -1,0 +1,22 @@
+# Builds the Angular application that `npm run generate` wrote into app/, and serves it with nginx.
+# Run `npm install` and `npm run generate` in this directory before building the image.
+FROM {{nodeImage}} AS build
+WORKDIR /build
+COPY app/package.json app/package-lock.json* ./
+RUN npm install --no-audit --no-fund
+COPY app/ ./
+RUN npm run build
+# The output directory is the one angular.json names, as exeris-postbuild.mjs reads it.
+RUN node --input-type=module -e "import { readFileSync } from 'node:fs'; \
+const angular = JSON.parse(readFileSync('angular.json', 'utf-8')); \
+const [project] = Object.keys(angular.projects).sort(); \
+const out = angular.projects[project].architect.build.options.outputPath; \
+const base = typeof out === 'string' ? out : out.base; \
+const browser = typeof out === 'string' ? 'browser' : (out.browser ?? 'browser'); \
+process.stdout.write(base + '/' + browser);" > /output-dir \
+    && cp -r "$(cat /output-dir)" /site
+
+FROM {{nginxImage}}
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /site /usr/share/nginx/html
+EXPOSE 80

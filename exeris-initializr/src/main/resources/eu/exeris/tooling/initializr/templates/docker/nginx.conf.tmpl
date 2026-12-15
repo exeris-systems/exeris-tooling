@@ -1,0 +1,30 @@
+# A file that exists is served. A request that accepts text/html gets the application's index.html,
+# so a deep link or a refresh loads the application. Any other request is an API call and goes to
+# the backend.
+map $http_accept $exeris_page {
+    default 0;
+    ~*text/html 1;
+}
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    location / {
+        try_files $uri @backend;
+    }
+
+    location @backend {
+        error_page 418 = @page;
+        if ($exeris_page) {
+            return 418;
+        }
+        proxy_pass http://{{service}}:{{port}};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location @page {
+        try_files /index.html =404;
+    }
+}

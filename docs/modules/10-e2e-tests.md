@@ -72,10 +72,11 @@ The surefire run reads `e2e.groups` and `e2e.excludedGroups`. By default nothing
 
 | Fixture | What it builds |
 |---|---|
-| `app-on-starter` | An application on `exeris-app-parent` and `exeris-app-starter`: the two-pass build, then `verify`, then the effective POM under `-P release`. With `exeris.integrationTests` off, its own `NoteArchiveIT` must not run and no Failsafe may be bound |
+| `app-on-starter` | An application on `exeris-app-parent` and `exeris-app-starter`: the two-pass build, then `verify`, then the effective POM under `-P release`. With `exeris.integrationTests` off, its own `NoteArchiveIT` must not run and no Failsafe may be bound. Its jar has no `Main-Class` and a `Class-Path` that names exactly the jars of `target/lib`; the build's `maven-jar-plugin` and `maven-dependency-plugin` versions equal the parent's `pluginManagement` entries |
 | `app-off-starter` | An application without the starter, which must fail at `javac` after `exeris:generate` named the one missing artifact (`EXT-PLUG-2004`) |
 | `app-integration-tests` | An application on `exeris-app-parent` with `exeris.integrationTests` on: the two-pass build, which writes the integration-test root, then a second `verify`, which starts with the root in place, so the parent's profile binds Failsafe and it runs the generated `*IT` classes on H2 the BOM manages and none of them fails |
-| `initializr-backend`, `initializr-e2e` | The projects `exeris-initializr` writes, built the same two-pass way |
+| `app-launch` | An application that sets `exeris.mainClass`: the two-pass build writes a jar whose manifest names the main class and the `lib/` class path, and `java -jar` starts it from another directory on H2 with `runMigrations=true`, to an answer other than `503` from a path no route serves. The JDK prints no restricted-method warning |
+| `initializr-backend`, `initializr-e2e` | The projects `exeris-initializr` writes, built the same two-pass way; `initializr-backend` is written with `--integration-tests` and built a third time, and every generated `*IT` has a Failsafe report that records no failure. Each jar names the generated `Application` as its main class |
 
 `-DskipTests` skips the fixture builds as well.
 

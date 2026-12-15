@@ -15,6 +15,13 @@ assert dependencies == ['eu.exeris:exeris-app-starter', 'com.h2database:h2',
                         'org.junit.jupiter:junit-jupiter', 'org.assertj:assertj-core']
 assert !new File(project, 'pom.xml').text.contains('exeris-caps')
 
+// The application's entry point and the jar's name, which java -jar and the Dockerfile start; and
+// the option's two files.
+assert pom.properties.'exeris.mainClass'.text() == 'eu.exeris.fixture.initializr.backend.Application'
+assert pom.properties.'exeris.integrationTests'.text() == 'true'
+assert pom.build.finalName.text() == 'initializr-backend'
+assert new File(project, '.gitattributes').text.contains('\nsrc/test/generated-it/** text eol=lf\n')
+
 // first-build.sh runs the same two passes as invoker.properties.
 def script = new File(project, 'first-build.sh').text
 assert script.contains('\nmvn -Dexeris.codegen.skip=true compile "$@"\nmvn verify "$@"\n')
@@ -47,5 +54,40 @@ def failed = suites.sum {
 }
 assert tests > 0 && failed == 0 : "${tests} generated test(s), ${failed} failed"
 println "initializr-backend: ${tests} generated test(s) passed"
+
+// The jar the build wrote names the main class the POM sets, and exeris:verify-runtime checked it.
+def jar = new File(project, 'target/initializr-backend.jar')
+assert jar.isFile()
+def attributes = new java.util.jar.JarFile(jar).withCloseable { it.manifest.mainAttributes }
+assert attributes.getValue('Main-Class') == 'eu.exeris.fixture.initializr.backend.Application'
+assert new File(project, 'target/lib').listFiles().any { it.name.startsWith('exeris-kernel-community-') }
+assert log.contains('Main class eu.exeris.fixture.initializr.backend.Application is in')
+assert !log.contains('EXT-PLUG-2303')
+
+// --integration-tests: pass 2 generated the integration tests and, with no root yet, ran none. Pass
+// 3 ran every one of them under Failsafe, and none failed.
+assert !log.contains('EXT-GEN-3105')
+def itRoot = new File(project, 'src/test/generated-it/java')
+def itClasses = []
+itRoot.eachFileRecurse(groovy.io.FileType.FILES) {
+    if (it.name.endsWith('IT.java')) {
+        itClasses << itRoot.toPath().relativize(it.toPath()).toString().replace('.java', '').replace('/', '.')
+    }
+}
+assert itClasses.size() >= 1 : "generated integration tests: ${itClasses}"
+def failsafeRuns = log.count('--- failsafe:3.2.5:integration-test (exeris-integration-tests)')
+assert failsafeRuns == 1 : "Failsafe ran in ${failsafeRuns} passes, expected pass 3 alone"
+def failsafe = new File(project, 'target/failsafe-reports')
+itClasses.each { name ->
+    def report = new File(failsafe, "TEST-${name}.xml")
+    assert report.isFile() : "no Failsafe report for ${name}"
+    def suite = new groovy.xml.XmlSlurper().parse(report)
+    assert suite.@tests.toInteger() > 0 : "${name} ran no test"
+    assert suite.@failures.toInteger() + suite.@errors.toInteger() == 0 : "${name} failed"
+}
+def summary = new groovy.xml.XmlSlurper().parse(new File(failsafe, 'failsafe-summary.xml'))
+assert summary.completed.text().toInteger() > 0
+assert summary.failures.text().toInteger() + summary.errors.text().toInteger() == 0
+println "initializr-backend: ${itClasses.size()} integration test class(es) passed under Failsafe"
 
 return true

@@ -5,7 +5,7 @@ def jar = new File(initializrJar)
 assert jar.isFile() : "no initializr jar at ${jar}"
 def java = new File(System.getProperty('java.home'), 'bin/java').path
 def command = [java, '-jar', jar.path,
-               '--topology=backend-only', '--database=h2',
+               '--topology=backend-only', '--database=h2', '--integration-tests',
                '--group-id=eu.exeris.fixture', '--artifact-id=initializr-backend',
                "--output-dir=${new File(basedir, 'generated').path}"]
 def process = command.execute(null, basedir)

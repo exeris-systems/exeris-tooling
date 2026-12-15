@@ -116,9 +116,10 @@ public final class InitializrCliMain {
         stream.println("  --artifact-id=<id>    Maven artifactId and npm package name (default: demo)");
         stream.println("  --package=<pkg>       Base package (default: derived from the groupId and artifactId)");
         stream.println("  --name=<text>         Display name (default: the artifactId)");
-        stream.println("  --database=<db>       postgresql (default; with a docker-compose.yml), or h2, which");
-        stream.println("                        builds and runs the generated tests but cannot run the application");
+        stream.println("  --database=<db>       postgresql (default; with a docker-compose.yml and Dockerfiles),");
+        stream.println("                        or h2, which builds and tests but cannot run the application");
         stream.println("  --entity=<Name>       The first @ExerisDomain entity (default: Item)");
+        stream.println("  --integration-tests   Emit the generated integration tests; Failsafe runs them");
         stream.println("  --output-dir=<dir>    Directory to write (default: ./<artifactId>)");
         stream.println("  --zip=<file>          Write a ZIP archive instead of a directory");
         stream.println("  --force               Write into a non-empty directory, or over an existing archive");
