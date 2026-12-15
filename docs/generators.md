@@ -71,7 +71,8 @@ none of them promises that a file still matches what its generator wrote.
 |---|---|
 | `{base}` | The entity's package without its trailing `.domain` segment, written as a path; the segment a template puts after it (`handler/`, `repository/`, …) is the one the generator substitutes for that trailing `.domain`. The package must end in `.domain`, or the run fails. A `domain` earlier in the package is kept: `com.domainco.app.domain` and `a.domain.b.domain` give `com/domainco/app` and `a/domain/b`. |
 | `{app}` | The run's base package (`exeris.basePackage`, `--base-package` on the command line), else the package of the entity whose fully-qualified name sorts first with its trailing `.domain` removed (`EXT-GEN-3104` when the entities span several packages), written as a path. |
-| `{E}` | The entity's simple class name. |
+| `{E}` | The entity's simple class name. In the `peer-client` and `peer-type` rows, the simple name of an entity or enum of the peer's contract. |
+| `{peer}` | In the `peer-client` and `peer-type` rows, a declared peer's package segment: its name lower-cased with `Locale.ROOT` and its hyphens removed, a Java package name (ADR-048 Amendment 3). |
 | `{Action}` | A streaming action's `@Action(name)` in Pascal case: each character that is not a letter or digit dropped, and the character after it upper-cased. |
 | `{Flow}` | The saga's flow class name, as the `saga-flow` row's condition says. |
 | `{table}` | The entity's table: the `@ExerisDomain(tableName)` override trimmed and lower-cased, else the snake-cased English plural of `{E}` (`ConstructionOrder` → `construction_orders`). |
@@ -139,6 +140,8 @@ existing key is removed or changes meaning or type.
 | `generated-route-policy` | `KernelApplicationGenerator` | The generated half of the route policy the application binds: a table mirroring the router's matching, answering each declared route's requirement (nearest declaration wins, any-of over permissions) and abstaining on every other route; with no declaration anywhere it holds no row (ADR-105). | `{app}/GeneratedRoutePolicy.java` | one | at least one `@ExerisDomain` | ADR-105 |
 | `foreign-key-migration` | `KernelApplicationGenerator` | The Flyway migration adding every foreign key between the build's tables. | `db/migration/V3000000__foreign_keys.sql` | zero-or-one | a `MANY_TO_ONE` relationship whose target is an entity of the same build | — |
 | `cap-manifest` | `CodegenPipeline` | The resolved capability graph and its composition stamp. | `cap-manifest.json` | zero-or-one | at least one `@CapabilityModule` | ADR-024 |
+| `peer-client` | `KernelPeerClientGenerator` | The typed HTTP client of one entity a peer's contract publishes, which takes the peer's authority and names no resolver. | `{app}/peers/{peer}/{E}Client.java` | fixed-set | a peer declared in `peers`, once per entity of its contract with `restApi = true`, whatever the producer's `internalClient` is | ADR-048 |
+| `peer-type` | `KernelPeerTypeGenerator` | The record of one entity, and the enum, of a peer's contract. | `{app}/peers/{peer}/{E}.java` | fixed-set | a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract | ADR-048 |
 
 ### Test root, project scope
 
@@ -186,6 +189,11 @@ Two rows of the `repository/` package overlap the same way. `OrderReferenceNotFo
 is the reference refusal of `Order`, or the not-found exception of an entity named `OrderReference`.
 `reference-not-found-exception` is the narrower row and comes first.
 
+The peer rows share a directory shape with each other and, for one peer name, with `client`.
+`peers/billing/InvoiceClient.java` is the client of the peer entity `Invoice`, or the record of a peer
+entity named `InvoiceClient`; `peer-client` is the narrower row and comes first. A peer declared
+under the name `client` writes `peers/client/InvoiceClient.java`, which `client` matches as well.
+
 | Row | Ambiguous with |
 |---|---|
 | `spectate-stream-handler` | `stream-handler`, `action-stream-handler`, `handler` |
@@ -194,6 +202,9 @@ is the reference refusal of `Order`, or the not-found exception of an entity nam
 | `handler` | `spectate-stream-handler`, `stream-handler`, `action-stream-handler` |
 | `reference-not-found-exception` | `not-found-exception` |
 | `not-found-exception` | `reference-not-found-exception` |
+| `client` | `peer-client` |
+| `peer-client` | `client`, `peer-type` |
+| `peer-type` | `peer-client` |
 
 ## Retired rows
 
@@ -236,7 +247,7 @@ declared name.
 |---|---|---|---|
 | `api/type-gen.ts` | `src/app/types/{kebab(E)}.types.ts`; `src/app/schemas/{kebab(E)}.schema.ts`; `src/app/types/index.ts`; `src/app/schemas/index.ts` | `{kebab(E)}.types.ts` for every entity. `TypeGenerator.generateAggregate`, once when at least one entity or enum is loaded: `{kebab(E)}.schema.ts` per entity and `schemas/index.ts` under `generateZod` (the barrel only with at least one entity), and `types/index.ts` always. | entity (types, schemas); project (barrels) |
 | `api/enum-module-gen.ts` | `src/app/types/enums.ts` | At least one entity or enum is loaded; written even with no enum, so the barrels' re-export resolves. Its Zod enum schemas follow `generateZod`. Also called by `peer-type-gen.ts` for each peer's tree. | project |
-| `api/peer-type-gen.ts` | `src/app/peers/{peer}/types/enums.ts`; `src/app/peers/{peer}/types/{kebab(E)}.types.ts`; `src/app/peers/{peer}/schemas/{kebab(E)}.schema.ts`; `src/app/peers/{peer}/index.ts` | Once per peer declared by `--peer {peer}=<path>`, `--peer {peer}=mvn:<groupId>:<artifactId>:<version>` or `peers` in the config (a directory, a `.jar` or a Maven coordinate); `schemas/…` under `generateZod`. | project (one tree per peer) |
+| `api/peer-type-gen.ts` | `src/app/peers/{peer}/types/enums.ts`; `src/app/peers/{peer}/types/{kebab(E)}.types.ts`; `src/app/peers/{peer}/schemas/{kebab(E)}.schema.ts`; `src/app/peers/{peer}/client/page.ts`; `src/app/peers/{peer}/client/{kebab(E)}.client.ts`; `src/app/peers/{peer}/index.ts` | Once per peer declared by `--peer {peer}=<path>`, `--peer {peer}=mvn:<groupId>:<artifactId>:<version>` or `peers` in the config (a directory, a `.jar` or a Maven coordinate); `schemas/…` under `generateZod`; `client/…` under `generateServices`, for each entity with `restApi` true and not in a contracts-only run. | project (one tree per peer) |
 | `angular/service-gen.ts` | `src/app/services/{kebab(E)}.service.ts` | `generateServices`; every entity with `restApi` not `false`. | entity |
 | `angular/stream-client-gen.ts` | `src/app/services/{kebab(E)}.stream.ts`; `src/app/services/streams.index.ts` | `generateServices`, `restApi` not `false`, `realTimeApi` true, and the entity is not tenant-partitioned (`hasLiveViewClient`). The client opens the live view `GET {base}/stream` and the spectate stream `GET {base}/{id}/stream`, each with a native `EventSource`, except a route whose route-requirement row demands identity (`authenticated` or `anyScope`, ADR-105): that one is opened with `fetch` and `Authorization: Bearer <AuthService.token()>`, with the same class, members, named-event handling and reconnect. The barrel is written once when any entity qualifies. | entity (client); project (barrel) |
 | `angular/action-stream-client-gen.ts` | `src/app/services/{kebab(E)}.action-streams.ts`; `src/app/services/stream-types.ts`; `src/app/services/action-streams.index.ts` | `generateServices`, `restApi` not `false`, at least one action with `streaming` true, whatever the data scope of the entity (`hasActionStreamClients`); a tenant-partitioned entity's client documents that its stream answers `stream-error` until the route policy binds the storage context. A client whose action route's route-requirement row demands identity (`authenticated` or `anyScope`, ADR-105) injects `AuthService` and sends `Authorization: Bearer <AuthService.token()>` on its `POST`; any other client sends no header. `stream-types.ts` and the barrel are written once when any entity qualifies. | entity (client); project (shared module, barrel) |

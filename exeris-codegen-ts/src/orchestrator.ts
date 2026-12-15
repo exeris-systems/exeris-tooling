@@ -259,17 +259,19 @@ export function buildGeneratedFiles(
   // The layouts holding the document's `<main>`, from every layout the views declare.
   appTree.push(...generateLayouts(views));
 
-  // Peer DTOs (T42). Peers arrive sorted by their consumer-declared name; each tree is
-  // self-contained — its own enum module, its own barrel, no edge to the app's own types.
-  for (const peer of peers) {
-    appTree.push(...generatePeerTypes(peer, config));
-  }
-
   // A run with peers and no local entity, enum or view emits contracts only (ADR-048, T42 types
   // slice): its consumer need not be an Angular app, so the tree is written at the output root
   // (`peers/<name>/…`) and no app scaffold is emitted. A local enum is part of the app's own type
   // surface (`types/`), which lives under `src/app/` beside the scaffold, so it keeps the app layout.
   const contractsOnly = peers.length > 0 && domains.length === 0 && enums.length === 0 && views.length === 0;
+
+  // Peer DTOs (T42) and the client of each peer entity that serves an HTTP API (ADR-048 §14).
+  // Peers arrive sorted by their consumer-declared name; each tree is self-contained — its own
+  // enum module, its own barrel, no edge to the app's own types. The clients bind Angular's
+  // `HttpClient`, so a contracts-only run, whose consumer need not be an Angular app, has none.
+  for (const peer of peers) {
+    appTree.push(...generatePeerTypes(peer, config, { client: !contractsOnly }));
+  }
 
   // With the scaffold off (`config.scaffold`) the output directory sits inside an app the consumer
   // owns, so the tree is written at its root and nothing configures a project or an app shell. What

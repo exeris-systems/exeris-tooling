@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { generatePeerTypes, peerRoot } from '../../../src/generators/api/peer-type-gen.js';
+import { generatePeerTypes, peerRoot, servedEntities } from '../../../src/generators/api/peer-type-gen.js';
 import { DEFAULT_CONFIG } from '../../../src/config.js';
 import type { PeerContract } from '../../../src/peers/peer-contract.js';
 import { parseOffered } from '../../support/offered.js';
@@ -54,9 +54,8 @@ describe('generatePeerTypes', () => {
     expect(types).toContain("export type OrderUpdate = Omit<Order, 'id'>;");
   });
 
-  // Filter and ListResponse describe THIS app's list/query surface. For a peer whose client
-  // is not emitted until the 0.9.0 slice they would describe a query nobody can make — the
-  // inert-emitted-surface failure mode D10, D11 and the unwired templates each record.
+  // Filter and ListResponse describe THIS app's list/query surface, which the peer client does
+  // not offer.
   it('emits no Filter or ListResponse shape', () => {
     const types = byPath(generatePeerTypes(billing, DEFAULT_CONFIG), 'types/order.types.ts');
     expect(types).not.toContain('OrderFilter');
@@ -190,5 +189,77 @@ describe('generatePeerTypes — versioned peer entity', () => {
       .toContain("export type OrderUpdate = Omit<Order, 'id'> & { version: number | null };");
     expect(byPath(files, 'schemas/order.schema.ts'))
       .toContain('export const OrderUpdateSchema = OrderSchema.omit({ id: true }).extend({ version: z.number().nullable() });');
+  });
+});
+
+describe('generatePeerTypes — the peer client', () => {
+  const hidden = parseOffered({
+    packageName: 'com.billing',
+    entityName: 'Audit',
+    restApi: false,
+    fields: [{ name: 'id', type: 'java.util.UUID' }],
+  });
+  const mixed: PeerContract = { ...billing, domains: [order, hidden] };
+  const paths = (files: { path: string }[]) => files.map((f) => f.path);
+
+  it('emits one client per entity that serves an HTTP API, with the page module they share', () => {
+    const files = generatePeerTypes(mixed, DEFAULT_CONFIG);
+    expect(paths(files)).toContain('peers/billing/client/order.client.ts');
+    expect(paths(files)).toContain('peers/billing/client/page.ts');
+    expect(paths(files)).not.toContain('peers/billing/client/audit.client.ts');
+  });
+
+  it('keeps the types of an entity with restApi = false', () => {
+    const files = generatePeerTypes(mixed, DEFAULT_CONFIG);
+    expect(paths(files)).toContain('peers/billing/types/audit.types.ts');
+    expect(servedEntities(mixed).map((d) => d.entityName)).toEqual(['Order']);
+  });
+
+  it('takes the origin, requests the local service path and sends the verbs the local service sends', () => {
+    const client = byPath(generatePeerTypes(mixed, DEFAULT_CONFIG), 'client/order.client.ts');
+    expect(client).toContain('export class OrderClient {');
+    expect(client).toContain('constructor(http: HttpClient, origin: string) {');
+    expect(client).toContain("origin.replace(/\\/+$/, '')}/orders`");
+    expect(client).toContain('this.http.get<PeerPage<Order>>(this.baseUrl, { params })');
+    expect(client).toContain('this.http.get<Order>(`${this.baseUrl}/${id}`)');
+    expect(client).toContain('this.http.post<Order>(this.baseUrl, data)');
+    expect(client).toContain('this.http.put<Order>(`${this.baseUrl}/${id}`, data)');
+    expect(client).toContain('this.http.delete<void>(`${this.baseUrl}/${id}`)');
+  });
+
+  it('defines no resolver', () => {
+    const client = byPath(generatePeerTypes(mixed, DEFAULT_CONFIG), 'client/order.client.ts');
+    expect(client).not.toMatch(/resolver/i);
+  });
+
+  it('exports the clients from the peer barrel and nowhere else', () => {
+    const files = generatePeerTypes(mixed, DEFAULT_CONFIG);
+    const barrel = byPath(files, 'peers/billing/index.ts');
+    expect(barrel).toContain("export * from './client/page';");
+    expect(barrel).toContain("export * from './client/order.client';");
+    expect(barrel).not.toContain('audit.client');
+    for (const file of files.filter((f) => !f.path.endsWith('index.ts'))) {
+      expect(file.content).not.toContain('.client');
+    }
+  });
+
+  it('writes no client when the consumer is not an Angular app, or services are off', () => {
+    expect(paths(generatePeerTypes(mixed, DEFAULT_CONFIG, { client: false })).some((p) => p.includes('/client/'))).toBe(false);
+    expect(paths(generatePeerTypes(mixed, { ...DEFAULT_CONFIG, generateServices: false })).some((p) => p.includes('/client/'))).toBe(false);
+    expect(byPath(generatePeerTypes(mixed, { ...DEFAULT_CONFIG, generateServices: false }), 'peers/billing/index.ts'))
+      .not.toContain('client');
+  });
+
+  it('writes no client for a peer none of whose entities serves an HTTP API', () => {
+    const files = generatePeerTypes({ ...billing, domains: [hidden] }, DEFAULT_CONFIG);
+    expect(paths(files).some((p) => p.includes('/client/'))).toBe(false);
+  });
+
+  it('reads an absent restApi as true', () => {
+    expect(parseOffered({ packageName: 'com.billing', entityName: 'Plain', fields: [] }).restApi).toBe(true);
+  });
+
+  it('is deterministic — same contract in, byte-identical output', () => {
+    expect(generatePeerTypes(mixed, DEFAULT_CONFIG)).toEqual(generatePeerTypes(mixed, DEFAULT_CONFIG));
   });
 });

@@ -253,7 +253,9 @@ describe('buildGeneratedFiles — peer contracts', () => {
     expect(peerFiles.length).toBeGreaterThan(0);
     for (const file of peerFiles) {
       for (const [, spec] of file.content.matchAll(/from '([^']+)'/g)) {
-        expect(spec === 'zod' || spec.startsWith('./') || spec.startsWith('../types')).toBe(true);
+        // Framework packages are no edge into the app's tree; the clients bind the HTTP client.
+        const framework = spec === 'zod' || spec === 'rxjs' || spec === '@angular/common/http';
+        expect(framework || spec.startsWith('./') || spec.startsWith('../types')).toBe(true);
       }
     }
   });
@@ -284,6 +286,16 @@ describe('buildGeneratedFiles — peer contracts', () => {
     expect(paths.some((p) => p.startsWith('src/'))).toBe(false);
     expect(paths).not.toContain('package.json');
     expect(paths).not.toContain('angular.json');
+  });
+
+  it('writes the peer clients in an app run and none in a contracts-only run', () => {
+    const app = buildGeneratedFiles([localOrder], [], DEFAULT_CONFIG, [], peers).map((f) => f.path);
+    expect(app).toContain('src/app/peers/billing/client/order.client.ts');
+    expect(app).toContain('src/app/peers/shipping/client/order.client.ts');
+
+    const contractsOnly = buildGeneratedFiles([], [], DEFAULT_CONFIG, [], peers).map((f) => f.path);
+    expect(contractsOnly.some((p) => p.includes('/client/'))).toBe(false);
+    expect(contractsOnly).toContain('peers/billing/types/order.types.ts');
   });
 
   it('a run with a local enum and no entity keeps the app layout: its type surface stays under src/app', () => {

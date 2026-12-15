@@ -3,6 +3,8 @@ package eu.exeris.e2e.codegen;
 import eu.exeris.e2e.codegen.compile.ProcessorCompiler;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.tooling.codegen.core.OutputWriter;
+import eu.exeris.tooling.codegen.core.contract.PeerContract;
+import eu.exeris.tooling.codegen.core.contract.PeerContractReader;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
@@ -11,12 +13,16 @@ import eu.exeris.tooling.codegen.java.kernel.KernelApplicationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelCrudIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelGeneratorStrategy;
 import eu.exeris.tooling.codegen.java.kernel.KernelHandlerTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerClientGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationSupportGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRoutePolicyIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelSagaTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelServiceTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelTestSupportGenerator;
+import eu.exeris.tooling.codegen.java.support.PeerModel;
+import eu.exeris.tooling.codegen.java.support.PeerPackages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -26,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -73,6 +80,8 @@ class GeneratorCatalogueConformanceE2ETest {
     private static final String PIPELINE = CodegenPipeline.class.getSimpleName();
     private static final String IT_BASE_PACKAGE = "eu.exeris.e2e.catalogueit";
     private static final String IT_ROOT = "integration-test";
+    private static final String PEER = "billing";
+    private static final String PEER_JAR = "/contract/peer-contract/billing-contract.jar";
 
     @TempDir
     static Path workspace;
@@ -84,6 +93,7 @@ class GeneratorCatalogueConformanceE2ETest {
     private static Set<String> testManifest;
     private static Map<String, String> itWriters;
     private static Set<String> itManifest;
+    private static PeerContract peerContract;
 
     record Row(String id, String generator, String outputRoot, Pattern pattern, List<String> ambiguousWith) {
         boolean matches(String root, String path) {
@@ -102,7 +112,8 @@ class GeneratorCatalogueConformanceE2ETest {
         ProcessorCompiler.compile(workspace.resolve("src/main/java"), classes, null, sources());
 
         CodegenPipeline pipeline = CodegenPipeline.createDefault();
-        pipeline.run(metadata, main, BASE_PACKAGE);
+        peerContract = peerContract();
+        pipeline.run(metadata, main, BASE_PACKAGE, false, false, List.of(peerContract));
         pipeline.runTests(metadata, test, BASE_PACKAGE);
         mainManifest = manifest(main);
         testManifest = manifest(test);
@@ -119,7 +130,7 @@ class GeneratorCatalogueConformanceE2ETest {
             }
         }
         Path withoutCaps = workspace.resolve("without-caps");
-        pipeline.run(domainsOnly, withoutCaps, BASE_PACKAGE);
+        pipeline.run(domainsOnly, withoutCaps, BASE_PACKAGE, false, false, List.of(peerContract));
         Set<String> pipelineOwn = new TreeSet<>(mainManifest);
         pipelineOwn.removeAll(manifest(withoutCaps));
 
@@ -245,6 +256,15 @@ class GeneratorCatalogueConformanceE2ETest {
         assertThat(foreignKeys).as("the fixture's MANY_TO_ONE yields the foreign-key migration").isNotNull();
         attribute(writers, foreignKeys, KernelApplicationGenerator.class.getSimpleName());
 
+        PeerModel peer = PeerModel.of(peerContract);
+        String peerPackage = PeerPackages.packageName(BASE_PACKAGE, PEER);
+        for (GeneratedFile file : new KernelPeerClientGenerator().generate(peer, peerPackage)) {
+            attribute(writers, file, KernelPeerClientGenerator.class.getSimpleName());
+        }
+        for (GeneratedFile file : new KernelPeerTypeGenerator().generate(peer, peerPackage)) {
+            attribute(writers, file, KernelPeerTypeGenerator.class.getSimpleName());
+        }
+
         assertThat(pipelineOwn).as("the pipeline writes a file of its own for the capability").isNotEmpty();
         for (String path : pipelineOwn) {
             assertThat(writers.put(path, PIPELINE)).as(path + " has two writers").isNull();
@@ -315,6 +335,16 @@ class GeneratorCatalogueConformanceE2ETest {
                     public void setHolder(String holder) { this.holder = holder; }
                 }
                 """);
+    }
+
+    /** The contract the peer rows are reached with: the jar the reader-parity tests read. */
+    private static PeerContract peerContract() throws IOException {
+        try {
+            Path jar = Path.of(GeneratorCatalogueConformanceE2ETest.class.getResource(PEER_JAR).toURI());
+            return new PeerContractReader().read(PEER, jar);
+        } catch (URISyntaxException e) {
+            throw new IOException(e);
+        }
     }
 
     private static void attribute(Map<String, String> writers, GeneratedFile file, String writer) {

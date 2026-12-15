@@ -105,5 +105,11 @@
     "since": "0.12",
     "adr": "ADR-112",
     "justification": "The entity has no route to guard and no page to list in navigation, so the declaration has no effect; the warning says so on an ordinary build. A build that treats warnings as errors fails until the annotation is removed. docs/migration/0.12.0/java-06-rest-api-false-has-no-http-surface.md carries the steps."
+  },
+  {
+    "signature": "peers/<segment>/<E>.java, <E>Client.java, <Enum>.java in <basePackage>.peers.<segment> (exeris-codegen-java): + a record per peer entity that serves an HTTP API and per entity one of those refers to, an enum per peer enum, and a client per peer entity with restApi = true, for each peer declared in exeris:generate peers; + EXT-PLUG-2006 for a peer whose package segment is a Java keyword, true, false, null or not an identifier, for two peers with one segment, for two types of one peer with one simple name, and for a peer type named like the generated client of a served entity of the same peer (<Entity>Client); KernelArtifactGenerator.ArtifactType: + PEER_CONTRACT",
+    "since": "0.12",
+    "adr": "ADR-048",
+    "justification": "A build that declares no peer writes the same files as before. A build that declares a peer used to write nothing from it, and now writes the types and clients of its contract in a package of their own, which is new source in the consumer's compile path: a hand-written class in a package named peers.<segment> of the base package is not overwritten but may clash with a generated type of the same name. A peer name that cannot be a package segment, and two types that cannot share one, are refused before anything is written, so the build fails where it used to pass. docs/migration/0.12.0/java-07-peer-types-and-peer-client.md carries the step."
   }
 ]

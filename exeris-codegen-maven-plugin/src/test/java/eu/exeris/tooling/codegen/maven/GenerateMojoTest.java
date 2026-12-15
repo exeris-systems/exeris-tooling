@@ -53,7 +53,7 @@ class GenerateMojoTest {
         mojo.pluginDescriptor = new PluginDescriptor();
         mojo.pluginDescriptor.setGroupId(PLUGIN_GROUP_ID);
         mojo.pluginDescriptor.setArtifactId(PLUGIN_ARTIFACT_ID);
-        mojo.pipeline = (m, o, b, ae, defer) -> calls.add(new Call(m, o, b, ae, defer));
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> calls.add(new Call(m, o, b, ae, defer));
         mojo.testOutputDir = tmp.resolve("src/test/generated/java").toFile();
         // Test emission is stubbed out by default so the existing tests stay about main emission;
         // the T2 channel's own control flow is exercised in the GeneratedTests nested class.
@@ -116,7 +116,7 @@ class GenerateMojoTest {
     @DisplayName("surfaces an EmptyMetadataException as MojoFailureException (T18 masked-compile guard, not a plugin bug)")
     void surfacesEmptyMetadataGuard(@TempDir Path tmp) {
         GenerateMojo mojo = mojo(tmp, new ArrayList<>());
-        mojo.pipeline = (m, o, b, ae, defer) -> {
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> {
             throw new EmptyMetadataException(7, m, o);
         };
 
@@ -134,7 +134,7 @@ class GenerateMojoTest {
     @DisplayName("surfaces an UnpersistableFieldTypeException as MojoFailureException carrying EXT-GEN-3003 unchanged")
     void surfacesUnpersistableFieldType(@TempDir Path tmp) {
         GenerateMojo mojo = mojo(tmp, new ArrayList<>());
-        mojo.pipeline = (m, o, b, ae, defer) -> {
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> {
             throw new UnpersistableFieldTypeException(List.of(
                     "com.shop.domain.Product.attributes : java.util.Map<java.lang.String,java.lang.String>"
                             + " (a parameterised type other than List<…>)"));
@@ -153,7 +153,7 @@ class GenerateMojoTest {
     @DisplayName("surfaces an EntityPackageLayoutException as MojoFailureException carrying EXT-PROC-1033 unchanged")
     void surfacesEntityPackageLayout(@TempDir Path tmp) {
         GenerateMojo mojo = mojo(tmp, new ArrayList<>());
-        mojo.pipeline = (m, o, b, ae, defer) -> {
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> {
             throw new EntityPackageLayoutException(List.of("com.shop.order.Order"));
         };
 
@@ -230,7 +230,7 @@ class GenerateMojoTest {
     @DisplayName("wraps a pipeline IOException as MojoExecutionException")
     void wrapsIoFailure(@TempDir Path tmp) {
         GenerateMojo mojo = mojo(tmp, new ArrayList<>());
-        mojo.pipeline = (m, o, b, ae, defer) -> {
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> {
             throw new IOException("disk full");
         };
 
@@ -246,7 +246,7 @@ class GenerateMojoTest {
     @DisplayName("surfaces a CapabilityGraphException as MojoFailureException (user error, not plugin bug)")
     void surfacesCapabilityFailure(@TempDir Path tmp) {
         GenerateMojo mojo = mojo(tmp, new ArrayList<>());
-        mojo.pipeline = (m, o, b, ae, defer) -> {
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> {
             throw new CapabilityGraphException(List.of(
                     "module com.app.Checkout @Requires service com.api.PaymentApi but no @CapabilityModule provides it"));
         };

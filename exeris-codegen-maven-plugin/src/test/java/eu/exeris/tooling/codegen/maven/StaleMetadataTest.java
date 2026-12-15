@@ -152,7 +152,7 @@ class StaleMetadataTest {
         mojo.addCompileSourceRoot = true;
         mojo.project = new MavenProject();
         mojo.project.addCompileSourceRoot(tmp.resolve("src").toString());
-        mojo.pipeline = (m, o, b, ae, defer) -> calls.add(o);
+        mojo.pipeline = (m, o, b, ae, defer, peers) -> calls.add(o);
         mojo.importRequirements = (m, tests, integrationTests) -> List.of();
         mojo.testOutputDir = tmp.resolve("test/generated/java").toFile();
         mojo.testPipeline = (m, o, b) -> { };

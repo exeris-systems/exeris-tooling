@@ -1,5 +1,7 @@
 package eu.exeris.tooling.codegen.java.support;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import eu.exeris.sdk.sourcemodel.ast.EnumMetadata;
 
 import java.util.Collection;
@@ -20,6 +22,8 @@ import java.util.Objects;
  * @since 0.9
  */
 public final class EnumTypes {
+
+    private static final String ENUM_TYPE = "enumType";
 
     private EnumTypes() {}
 
@@ -62,5 +66,34 @@ public final class EnumTypes {
             }
         }
         return null;
+    }
+
+    /**
+     * Rewrites each field's {@code enumType} in a metadata tree to the qualified name of the emitted
+     * enum it resolves to under {@link #resolve}, or removes it when it resolves to none.
+     *
+     * @param domain the tree of one entity's metadata file
+     * @param enums  the emitted enums, in {@link #sorted} order
+     */
+    public static void resolveInto(JsonNode domain, List<EnumMetadata> enums) {
+        JsonNode fields = domain.get("fields");
+        if (fields == null || !fields.isArray()) {
+            return;
+        }
+        for (JsonNode field : fields) {
+            if (!(field instanceof ObjectNode object)) {
+                continue;
+            }
+            EnumMetadata resolved = resolve(text(object.get(ENUM_TYPE)), text(object.get("type")), enums);
+            if (resolved != null) {
+                object.put(ENUM_TYPE, resolved.qualifiedName());
+            } else {
+                object.remove(ENUM_TYPE);
+            }
+        }
+    }
+
+    private static String text(JsonNode node) {
+        return node == null || !node.isTextual() ? null : node.asText();
     }
 }

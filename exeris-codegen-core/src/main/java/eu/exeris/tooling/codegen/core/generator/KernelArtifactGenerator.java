@@ -156,6 +156,12 @@ public interface KernelArtifactGenerator {
          * by the handler (ADR-076).
          */
         DOMAIN_ERROR,
+        /**
+         * A type or client written from a peer's published contract rather than from this build's
+         * own entities (ADR-048 Amendment 3): the peer's records and enums, and the client of each
+         * peer entity that serves an HTTP API.
+         */
+        PEER_CONTRACT,
         /** Non-Java configuration artefact, such as a Flyway SQL migration. */
         CONFIGURATION,
         /** OpenAPI 3.1 specification (YAML). */
