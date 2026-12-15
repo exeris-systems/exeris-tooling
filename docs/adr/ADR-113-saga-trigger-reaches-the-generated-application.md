@@ -10,7 +10,7 @@ slug: adr/ADR-113
 
 # ADR-113 — `@Saga.trigger` reaches the generated application
 
-- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058)
+- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `EVENT` trigger without a source resolves by its topic)
 - **Deciders:** Arkadiusz Przychocki
 - **Repo:** `exeris-tooling` (`exeris-processor`, `exeris-codegen-java`, `exeris-codegen-ts`)
 - **Scope:** tooling / codegen — per-repo
@@ -400,6 +400,57 @@ its Javadoc says the order is fixed and that no strategy setting exists. The ker
 2. **J6 (0.12.0).** Obligations 1–22 in one pull request, serialised with the other registry-editing
    rows. The Java and TS halves land together.
 3. **SDK issue.** Obligation 24 is filed on acceptance. It does not gate J6.
+
+## Amendment 1 — an `EVENT` trigger without a source resolves by its topic (2026-11-30)
+
+- **Status:** ACCEPTED (2026-11-30).
+- **Amends:** obligation 7 (resolution of the source), obligation 8 (the first refusal and the two
+  pipeline refusals), and the `topic` row of obligation 22. Everything else stands.
+
+### Context
+
+The `ordering` example of SDK v0.13.3 declares
+`@Saga.SagaTrigger(type = EVENT, topic = "ordering.order.placed")` on `Order`, with neither
+`source` nor `sourceName`, beside `@DomainEvent(name = "OrderPlaced", topic =
+"ordering.order.placed")` on the same type. Obligation 8 refuses that trigger, so the corpus of the
+pinned SDK did not build.
+
+Both topics are carried at v0.13.3: `DomainEventMetadata.topic` and
+`SagaMetadata.SagaTrigger.topic`.
+
+### Decision
+
+1. **Resolution.** A trigger that names `source` or `sourceName` resolves as obligation 7 says, and
+   its `topic` is not read. A trigger that names neither and has a non-blank `topic` resolves to the
+   `@DomainEvent` of the same build whose `topic` equals it, compared as exact strings. Exactly one
+   match is required.
+2. **The subscription is unchanged.** `TRIGGER_EVENT_TYPE` is the event type name of the resolved
+   event, and `registerTrigger` subscribes by that name. The topic is not passed to the bus.
+3. **Refusals, all `EXT-PROC-1038`.**
+   - The processor refuses an `EVENT` trigger that names none of `source`, `sourceName` and
+     `topic`: "An `EVENT` trigger names no event: set `source`, `sourceName` or `topic` to a
+     `@DomainEvent` declared in this build."
+   - The pipeline refuses, before writing, a `topic` that no declared event carries: "…names the
+     topic `<topic>`, and no `@DomainEvent` in this build has that topic; an event of another
+     service is not a trigger before W6".
+   - The pipeline refuses a `topic` that more than one declared event carries: "…the topic
+     `<topic>` is carried by `<A>` and `<B>`; name the event by `sourceName`".
+   - The two refusals of a named source in obligation 8 stand.
+4. **Registry.** `SagaTrigger.topic` is read by the saga flow generator: its `INERT_ATTRIBUTES`
+   entry is deleted and its disposition row is `EMITTED` (`java:saga-flow`). The row of
+   obligation 22 reads: carried, needed by `EVENT`, resolves the event when no source is named.
+5. **The SDK examples.** `SdkExamplesE2ETest` compiles and generates the `ordering` example as the
+   pinned SDK ships it.
+
+### Consequences
+
+- **[+]** A trigger written with the topic alone, as the SDK's own example writes it, starts its
+  saga.
+- **[-]** Two events of one build that share a topic cannot be told apart by topic, and the author
+  names the event.
+- What a topic means for delivery (another service's events, consumer groups, the broker binding)
+  stays with W6 (#553). A trigger that names both a source and a topic is not checked for
+  agreement between them.
 
 ---
 

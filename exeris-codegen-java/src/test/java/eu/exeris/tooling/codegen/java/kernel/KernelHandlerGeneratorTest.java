@@ -1266,4 +1266,47 @@ class KernelHandlerGeneratorTest {
                 .contains("String raw_FooBar = queryParam(rawQuery, \"FooBar\");")
                 .contains("entity.filter(query_fooBar, query_FooBar);");
     }
+
+    private static DomainMetadata orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType type) {
+        return DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .sagaMetadata(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.builder("OrderFulfilment")
+                        .trigger(new eu.exeris.sdk.sourcemodel.ast.SagaMetadata.SagaTrigger(
+                                type, null, null, null, null))
+                        .build())
+                .build();
+    }
+
+    @Test
+    @DisplayName("an API saga adds handleStartSaga over the flow: guards, 404 for an absent row, 202 with both ids, 503")
+    void apiSagaAddsTheStartHandler() {
+        String handler = new KernelHandlerGenerator()
+                .generate(orderWithSaga(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.API)).content();
+
+        assertThat(handler.replaceAll("\\s+", " "))
+                .contains("public OrderHandler(OrderService service, MemoryAllocator allocator, "
+                        + "OrderFulfilmentFlow sagaFlow)")
+                .contains("public void handleStartSaga(HttpExchange exchange) {")
+                .contains("found = service.findById(id);")
+                .contains("exchange.respond(HttpStatus.NOT_FOUND);")
+                .contains("UUID instanceId = sagaFlow.start(id);")
+                .contains("exchange.respond(HttpStatus.ACCEPTED, new SagaStart(instanceId, id));")
+                .contains("catch (FlowEngineException e)")
+                .contains("exchange.respond(HttpStatus.SERVICE_UNAVAILABLE);")
+                .contains("public static record SagaStart(UUID instanceId, UUID correlationId)");
+        assertThat(handler.indexOf("extractPathId(exchange)")).isLessThan(handler.indexOf("sagaFlow.start(id)"));
+    }
+
+    @Test
+    @DisplayName("a saga that no request starts gets a handler with no start route and no saga flow")
+    void otherTriggersLeaveTheHandlerAlone() {
+        String absent = new KernelHandlerGenerator().generate(orderWithSaga(null)).content();
+
+        for (eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType type : List.of(
+                eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.MANUAL,
+                eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.EVENT)) {
+            assertThat(new KernelHandlerGenerator().generate(orderWithSaga(type)).content()).isEqualTo(absent);
+        }
+        assertThat(absent).doesNotContain("handleStartSaga").doesNotContain("sagaFlow");
+    }
 }

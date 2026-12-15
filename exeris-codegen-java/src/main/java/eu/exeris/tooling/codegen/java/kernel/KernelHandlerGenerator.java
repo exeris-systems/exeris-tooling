@@ -69,6 +69,14 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
     static final String UNPROCESSABLE_CONTENT_REASON = "Unprocessable Content";
     /** The problem-object member that names the relationship of a missing reference. */
     static final String PROBLEM_FIELD = "field";
+    /** The nested record a saga start answers with (ADR-113). */
+    static final String SAGA_START_RECORD = "SagaStart";
+
+    /** The saga flow's field and constructor-parameter name on a handler that starts one (ADR-113). */
+    private static final String SAGA_FLOW_FIELD = "sagaFlow";
+
+    private static final ClassName FLOW_ENGINE_EXCEPTION =
+            ClassName.get("eu.exeris.kernel.spi.exceptions.flow", "FlowEngineException");
 
     /** The generated publisher's field and constructor-parameter name (T48). */
     private static final String PUBLISHER = "publisher";
@@ -223,6 +231,14 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
                     .addStatement("this.$L = $L", PUBLISHER, PUBLISHER);
         }
         KernelHandlerBlobRoutes.addStore(handlerBuilder, constructor, metadata);
+        // ADR-113: an API-triggered saga is started by this handler, so the flow is injected.
+        ClassName flowType = SagaTriggers.isApi(metadata) ? KernelSagaGenerator.sagaFlowType(metadata) : null;
+        if (flowType != null) {
+            handlerBuilder.addField(FieldSpec.builder(flowType, SAGA_FLOW_FIELD, Modifier.PRIVATE, Modifier.FINAL)
+                    .build());
+            constructor.addParameter(flowType, SAGA_FLOW_FIELD)
+                    .addStatement("this.$L = $L", SAGA_FLOW_FIELD, SAGA_FLOW_FIELD);
+        }
 
         handlerBuilder.addMethod(constructor.build())
                 .addMethod(buildHandleGetAll(entityLower, metadata, tenantPartitioned))
@@ -271,6 +287,11 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
                         action, entityType, optionalOfEntity, selfType, entityLower, metadata, tenantPartitioned,
                         refusals));
             }
+        }
+
+        if (flowType != null) {
+            handlerBuilder.addMethod(buildStartSagaHandler(entityLower, optionalOfEntity, tenantPartitioned))
+                    .addType(buildSagaStartRecord(metadata));
         }
 
         // Both the by-id CRUD routes and the action routes capture the entity id as
@@ -767,6 +788,52 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
         appendReferenceNotFoundCatch(method, refusals);
         return appendServerErrorCatch(method,
                 "Failed to execute action " + action.name() + " on " + entityLower).build();
+    }
+
+    /**
+     * The saga start route: {@code POST {base}/{id}/saga} (ADR-113). Answers {@code 202} with the
+     * instance id and the aggregate id, {@code 404} for an absent row, {@code 400} for a
+     * malformed id and {@code 503} when the flow engine refuses the start. No body is read.
+     */
+    private MethodSpec buildStartSagaHandler(String entityLower, TypeName optionalOfEntity,
+                                             boolean tenantPartitioned) {
+        MethodSpec.Builder method = crudHandler("handleStartSaga");
+        method.addJavadoc("Starts this entity's saga for the aggregate in the path. A repeated start\n")
+                .addJavadoc("answers {@code 202} with the same ids: the flow engine ignores a start for an\n")
+                .addJavadoc("instance it holds.\n");
+        appendTenantGuard(method, tenantPartitioned);
+        appendPathIdGuard(method);
+        method.beginControlFlow("try")
+                .addStatement("$T found = service.findById(id)", optionalOfEntity)
+                .beginControlFlow("if (found.isEmpty())")
+                .addStatement("exchange.respond($T.NOT_FOUND)", HTTP_STATUS)
+                .addStatement("return")
+                .endControlFlow()
+                .addStatement("$T instanceId = $L.start(id)", UUID, SAGA_FLOW_FIELD)
+                .addStatement("exchange.respond($T.ACCEPTED, new $L(instanceId, id))", HTTP_STATUS,
+                        SAGA_START_RECORD)
+                .nextControlFlow("catch ($T e)", FLOW_ENGINE_EXCEPTION)
+                .addStatement("LOG.log($T.ERROR, $S, e)", KernelScaffold.LOGGER_LEVEL,
+                        "The flow engine refused to start the saga of " + entityLower)
+                .addStatement("exchange.respond($T.SERVICE_UNAVAILABLE)", HTTP_STATUS);
+        return appendServerErrorCatch(method, "Failed to start the saga of " + entityLower).build();
+    }
+
+    /** The body of a saga start's {@code 202}. */
+    private static TypeSpec buildSagaStartRecord(DomainMetadata metadata) {
+        MethodSpec canonical = MethodSpec.constructorBuilder()
+                .addModifiers(Modifier.PUBLIC)
+                .addParameter(UUID, "instanceId")
+                .addParameter(UUID, "correlationId")
+                .build();
+        return TypeSpec.recordBuilder(SAGA_START_RECORD)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .addJavadoc("Body of the {@code 202} a saga start answers with.\n")
+                .addJavadoc("@param instanceId the id of the started instance\n")
+                .addJavadoc("@param correlationId the id of the $L the instance belongs to\n",
+                        metadata.entityName())
+                .recordConstructor(canonical)
+                .build();
     }
 
     /** Emits the per-action request record (canonical constructor = {@code @ActionParam}

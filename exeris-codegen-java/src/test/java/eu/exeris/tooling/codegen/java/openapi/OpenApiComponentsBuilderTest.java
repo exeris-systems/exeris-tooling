@@ -449,4 +449,24 @@ class OpenApiComponentsBuilderTest {
         assertThat(components.getSchemas().get("InvoiceUpdateDto").getProperties())
                 .containsKey("customer").doesNotContainKey("invoiceNo");
     }
+
+    @Test
+    @DisplayName("An API saga adds the SagaStart schema, with both ids required")
+    void apiSagaAddsTheSagaStartSchema() {
+        DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
+                .sagaMetadata(eu.exeris.sdk.sourcemodel.ast.SagaMetadata.builder("OrderFulfilment")
+                        .trigger(new eu.exeris.sdk.sourcemodel.ast.SagaMetadata.SagaTrigger(
+                                eu.exeris.sdk.sourcemodel.ast.SagaMetadata.TriggerType.API, null, null, null, null))
+                        .build())
+                .build();
+
+        io.swagger.v3.oas.models.media.Schema<?> start =
+                OpenApiComponentsBuilder.buildComponents(meta).getSchemas().get("OrderSagaStart");
+
+        assertThat(start).isNotNull();
+        assertThat(start.getRequired()).containsExactlyInAnyOrder("instanceId", "correlationId");
+        assertThat(start.getProperties().keySet()).containsExactly("instanceId", "correlationId");
+        assertThat(OpenApiComponentsBuilder.buildComponents(DomainMetadata.builder("Order", "com.example.domain")
+                .build()).getSchemas()).doesNotContainKey("OrderSagaStart");
+    }
 }

@@ -101,6 +101,19 @@ import java.util.stream.Collectors;
  * version (ADR-064), and a plan compiled lazily by the first {@code schedule()} is
  * never registered for an instance parked across a restart.
  * <p>
+ * <b>Trigger (ADR-113).</b> A saga with no trigger, or a {@code MANUAL} one, is emitted as above and
+ * nothing more. An {@code EVENT} or {@code API} trigger adds the members that start an instance:
+ * <ul>
+ *   <li>both: {@code CORRELATION_MASK_MOST}/{@code CORRELATION_MASK_LEAST}, the per-definition
+ *       mask, with {@code instanceId(UUID)} and {@code correlationId(FlowContext)}, which map an
+ *       aggregate's id to the id of its instance and back;</li>
+ *   <li>{@code EVENT}: {@code TRIGGER_EVENT_TYPE}, {@code onTrigger(EventDescriptor)} and
+ *       {@code registerTrigger(EventBus)}, which subscribes the flow through
+ *       {@code FlowEngine.registerChoreographyMapper};</li>
+ *   <li>{@code API}: {@code start(UUID)}, which schedules the plan under the aggregate's instance
+ *       id, with the nested {@code StartContext} it schedules.</li>
+ * </ul>
+ * <p>
  * The legacy generator's saga DSL (SagaBuilder / SagaEngine / step-name
  * pattern dispatch / nested {@code State} record) is dropped. The new
  * skeleton is much smaller; downstream consumers compose real saga
@@ -112,18 +125,36 @@ import java.util.stream.Collectors;
  */
 public class KernelSagaGenerator implements KernelArtifactGenerator {
 
+    private static final String SPI_FLOW = "eu.exeris.kernel.spi.flow";
+    private static final String SPI_FLOW_MODEL = "eu.exeris.kernel.spi.flow.model";
+
     private static final ClassName DURATION = ClassName.get("java.time", "Duration");
 
     private static final ClassName FLOW_ENGINE =
-            ClassName.get("eu.exeris.kernel.spi.flow", "FlowEngine");
+            ClassName.get(SPI_FLOW, "FlowEngine");
     private static final ClassName FLOW_EXECUTION_PLAN =
-            ClassName.get("eu.exeris.kernel.spi.flow.model", "FlowExecutionPlan");
+            ClassName.get(SPI_FLOW_MODEL, "FlowExecutionPlan");
     private static final ClassName FLOW_DEFINITION_BUILDER =
-            ClassName.get("eu.exeris.kernel.spi.flow", "FlowDefinitionBuilder");
+            ClassName.get(SPI_FLOW, "FlowDefinitionBuilder");
     private static final ClassName FLOW_CONTEXT =
-            ClassName.get("eu.exeris.kernel.spi.flow.model", "FlowContext");
+            ClassName.get(SPI_FLOW_MODEL, "FlowContext");
     private static final ClassName FLOW_OUTCOME =
-            ClassName.get("eu.exeris.kernel.spi.flow.model", "FlowOutcome");
+            ClassName.get(SPI_FLOW_MODEL, "FlowOutcome");
+    private static final ClassName FLOW_STATE =
+            ClassName.get(SPI_FLOW_MODEL, "FlowState");
+    private static final ClassName CHOREOGRAPHY_DECISION =
+            ClassName.get(SPI_FLOW, "ChoreographyDecision");
+    private static final ClassName EVENT_DESCRIPTOR =
+            ClassName.get("eu.exeris.kernel.spi.events", "EventDescriptor");
+    private static final ClassName EVENT_BUS =
+            ClassName.get("eu.exeris.kernel.spi.events", "EventBus");
+    private static final ClassName UUID = ClassName.get("java.util", "UUID");
+    private static final ClassName LIST = ClassName.get("java.util", "List");
+
+    private static final String CORRELATION_MASK_MOST = "CORRELATION_MASK_MOST";
+    private static final String CORRELATION_MASK_LEAST = "CORRELATION_MASK_LEAST";
+    private static final String CORRELATION_ID = "correlationId";
+    private static final String CONTEXT = "context";
 
     /**
      * The version a definition carries when its builder is never told one — the kernel's
@@ -141,11 +172,31 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
         // no state to initialise
     }
 
+    /** The entity as a build of its own: an {@code EVENT} source resolves only to its own events. */
     @Override
     public GeneratedFile generate(DomainMetadata metadata) {
+        return generate(metadata, List.of(metadata));
+    }
+
+    @Override
+    public List<GeneratedFile> generateMultiple(DomainMetadata metadata, List<DomainMetadata> build) {
+        GeneratedFile file = generate(metadata, build);
+        return file == null ? List.of() : List.of(file);
+    }
+
+    /**
+     * Emits the flow of one entity of a build. The build resolves the event an {@code EVENT}
+     * trigger names.
+     *
+     * @param metadata the entity
+     * @param build    every entity of the build, {@code metadata} included
+     * @return the flow, or {@code null} when the entity declares no saga
+     */
+    GeneratedFile generate(DomainMetadata metadata, List<DomainMetadata> build) {
         if (!metadata.isSaga() || metadata.sagaMetadata() == null) {
             return null;
         }
+        SagaTriggers.refuseScheduled(metadata);
         SagaMetadata saga = metadata.sagaMetadata();
         List<SagaStepMetadata> steps = effectiveSteps(metadata);
 
@@ -216,6 +267,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
 
         builder.addMethod(buildInitialize(steps, versioned, hasTimeout));
         builder.addMethod(buildSchedule());
+        addTrigger(builder, metadata, build, sagaName);
 
         Set<String> compensations = new LinkedHashSet<>();
         for (SagaStepMetadata step : steps) {
@@ -227,6 +279,152 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
 
         return new GeneratedFile(packageName, className,
                 KernelScaffold.render(packageName, builder.build()), ArtifactType.SAGA);
+    }
+
+    /**
+     * Adds the members that start an instance from an {@code EVENT} or {@code API} trigger. Adds
+     * nothing for a saga with no trigger or a {@code MANUAL} one.
+     */
+    private void addTrigger(TypeSpec.Builder builder, DomainMetadata metadata, List<DomainMetadata> build,
+                            String sagaName) {
+        boolean event = SagaTriggers.isEvent(metadata);
+        boolean api = SagaTriggers.isApi(metadata);
+        if (!event && !api) {
+            return;
+        }
+        long[] mask = SagaTriggers.mask(sagaName);
+        builder.addField(maskField(CORRELATION_MASK_MOST, mask[0],
+                "The most significant half of the definition mask (ADR-113)."))
+                .addField(maskField(CORRELATION_MASK_LEAST, mask[1],
+                        "The least significant half of the definition mask (ADR-113)."));
+        if (event) {
+            builder.addField(FieldSpec.builder(String.class, "TRIGGER_EVENT_TYPE",
+                            Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                    .addJavadoc("The event type name this saga is started by, as the generated publisher\n")
+                    .addJavadoc("registers it.\n")
+                    .initializer("$S", SagaTriggers.eventType(metadata, build))
+                    .build());
+        }
+        builder.addMethod(buildInstanceId()).addMethod(buildCorrelationId());
+        if (event) {
+            builder.addMethod(buildOnTrigger()).addMethod(buildRegisterTrigger());
+        }
+        if (api) {
+            builder.addMethod(buildStart()).addType(buildStartContext());
+        }
+    }
+
+    private static FieldSpec maskField(String name, long value, String javadoc) {
+        return FieldSpec.builder(TypeName.LONG, name, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                .addJavadoc(javadoc + "\n")
+                .initializer("0x$LL", String.format("%016x", value))
+                .build();
+    }
+
+    private MethodSpec buildInstanceId() {
+        return MethodSpec.methodBuilder("instanceId")
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .returns(UUID)
+                .addParameter(UUID, CORRELATION_ID)
+                .addJavadoc("The id of this saga's instance for an aggregate: the aggregate's id with the\n")
+                .addJavadoc("definition mask applied, half by half. Applying it again returns the\n")
+                .addJavadoc("aggregate's id.\n")
+                .addJavadoc("@param correlationId the aggregate's id\n")
+                .addJavadoc("@return the instance id\n")
+                .addStatement("return new $T($L.getMostSignificantBits() ^ $L,\n"
+                                + "$L.getLeastSignificantBits() ^ $L)",
+                        UUID, CORRELATION_ID, CORRELATION_MASK_MOST, CORRELATION_ID, CORRELATION_MASK_LEAST)
+                .build();
+    }
+
+    private MethodSpec buildCorrelationId() {
+        return MethodSpec.methodBuilder(CORRELATION_ID)
+                .addModifiers(Modifier.PROTECTED, Modifier.STATIC)
+                .returns(UUID)
+                .addParameter(FLOW_CONTEXT, CONTEXT)
+                .addJavadoc("The aggregate this instance belongs to: the instance id with the definition\n")
+                .addJavadoc("mask applied, half by half.\n")
+                .addJavadoc("<p>Two definitions over one aggregate get different instance ids, because\n")
+                .addJavadoc("each applies its own mask. A second start for an aggregate whose instance the\n")
+                .addJavadoc("engine already holds is the kernel's no-op, so a repeated start changes\n")
+                .addJavadoc("nothing. With a snapshot store bound, the engine holds an instance for as\n")
+                .addJavadoc("long as the store retains it, and that retention is the window in which a\n")
+                .addJavadoc("repeated start is a no-op.\n")
+                .addJavadoc("@param context the context of a step\n")
+                .addJavadoc("@return the aggregate's id\n")
+                .addStatement("return new $T($L.instanceIdMost() ^ $L,\n$L.instanceIdLeast() ^ $L)",
+                        UUID, CONTEXT, CORRELATION_MASK_MOST, CONTEXT, CORRELATION_MASK_LEAST)
+                .build();
+    }
+
+    private MethodSpec buildOnTrigger() {
+        return MethodSpec.methodBuilder("onTrigger")
+                .addModifiers(Modifier.PROTECTED)
+                .returns(CHOREOGRAPHY_DECISION)
+                .addParameter(EVENT_DESCRIPTOR, "descriptor")
+                .addJavadoc("What the trigger event starts: this saga, as the instance of the event's\n")
+                .addJavadoc("stream. Override to return {@code ChoreographyDecision.Ignore} for an event\n")
+                .addJavadoc("that should start nothing. The payload is not available here.\n")
+                .addJavadoc("@param descriptor the routing metadata of the event\n")
+                .addJavadoc("@return the decision the kernel carries out\n")
+                .addStatement("""
+                                return new $T.Start(initialize(),
+                                descriptor.streamIdHigh() ^ $L,
+                                descriptor.streamIdLow() ^ $L)""",
+                        CHOREOGRAPHY_DECISION, CORRELATION_MASK_MOST, CORRELATION_MASK_LEAST)
+                .build();
+    }
+
+    private MethodSpec buildRegisterTrigger() {
+        return MethodSpec.methodBuilder("registerTrigger")
+                .addModifiers(Modifier.PUBLIC)
+                .returns(TypeName.VOID)
+                .addParameter(EVENT_BUS, "bus")
+                .addJavadoc("Subscribes this saga to its trigger event. Called at boot, after every\n")
+                .addJavadoc("publisher has registered its event types.\n")
+                .addJavadoc("@param bus the event bus the trigger event is published on\n")
+                .addStatement("flowEngine.registerChoreographyMapper(this::onTrigger, $T.of(TRIGGER_EVENT_TYPE), bus)",
+                        LIST)
+                .build();
+    }
+
+    private MethodSpec buildStart() {
+        return MethodSpec.methodBuilder("start")
+                .addModifiers(Modifier.PUBLIC)
+                .returns(UUID)
+                .addParameter(UUID, CORRELATION_ID)
+                .addJavadoc("Starts an instance of this saga for an aggregate and returns its id. A start\n")
+                .addJavadoc("for an aggregate whose instance the engine holds is the kernel's no-op, and\n")
+                .addJavadoc("returns the same id.\n")
+                .addJavadoc("@param correlationId the aggregate's id\n")
+                .addJavadoc("@return the id of the aggregate's instance\n")
+                .addStatement("$T started = initialize()", FLOW_EXECUTION_PLAN)
+                .addStatement("$T instanceId = instanceId($L)", UUID, CORRELATION_ID)
+                .addStatement("""
+                                flowEngine.scheduler().schedule(started, new StartContext(
+                                instanceId.getMostSignificantBits(), instanceId.getLeastSignificantBits(),
+                                DEFINITION_NAME, 0, $T.CREATED,
+                                System.nanoTime() + started.timeoutDurationNanos()))""",
+                        FLOW_STATE)
+                .addStatement("return instanceId")
+                .build();
+    }
+
+    private TypeSpec buildStartContext() {
+        MethodSpec.Builder canonical = MethodSpec.constructorBuilder()
+                .addParameter(TypeName.LONG, "instanceIdMost")
+                .addParameter(TypeName.LONG, "instanceIdLeast")
+                .addParameter(String.class, "definitionName")
+                .addParameter(TypeName.INT, "currentStep")
+                .addParameter(FLOW_STATE, "state")
+                .addParameter(TypeName.LONG, "timeoutNanos");
+        return TypeSpec.recordBuilder("StartContext")
+                .addModifiers(Modifier.PRIVATE)
+                .addSuperinterface(FLOW_CONTEXT)
+                .addJavadoc("The context of a started instance: the one the kernel's own choreography\n")
+                .addJavadoc("start builds.\n")
+                .recordConstructor(canonical.build())
+                .build();
     }
 
     /**
@@ -245,8 +443,13 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
                 sagaName.endsWith("Flow") ? sagaName : sagaName + "Flow");
     }
 
-    /** The {@code DEFINITION_NAME} the emitted flow registers under. */
-    static String definitionName(DomainMetadata metadata) {
+    /**
+     * The {@code DEFINITION_NAME} the emitted flow registers under.
+     *
+     * @param metadata an entity that declares a saga
+     * @return the saga's declared name, or the entity name with {@code Saga} appended
+     */
+    public static String definitionName(DomainMetadata metadata) {
         String declared = metadata.sagaMetadata().name();
         return declared != null && !declared.isBlank() ? declared : metadata.entityName() + "Saga";
     }
@@ -320,7 +523,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
         return MethodSpec.methodBuilder("schedule")
                 .addModifiers(Modifier.PUBLIC)
                 .returns(TypeName.VOID)
-                .addParameter(FLOW_CONTEXT, "context")
+                .addParameter(FLOW_CONTEXT, CONTEXT)
                 .addJavadoc("Schedules this saga instance on the flow scheduler. Calls\n")
                 .addJavadoc("{@link #initialize()} on first use so the plan is compiled lazily.\n")
                 .addJavadoc("@param context the per-instance flow context (instance UUID,\n")
@@ -341,7 +544,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
         return MethodSpec.methodBuilder(toMethodName(step.name()))
                 .addModifiers(Modifier.PROTECTED)
                 .returns(FLOW_OUTCOME)
-                .addParameter(FLOW_CONTEXT, "context")
+                .addParameter(FLOW_CONTEXT, CONTEXT)
                 .addJavadoc("Action for saga step {@code $L}.\n", step.name())
                 .addJavadoc(describedParagraph(step.description()))
                 .addJavadoc("<p>Default implementation logs and returns {@link $T#CONTINUE};\n", FLOW_OUTCOME)
@@ -358,7 +561,7 @@ public class KernelSagaGenerator implements KernelArtifactGenerator {
         return MethodSpec.methodBuilder(compensationName)
                 .addModifiers(Modifier.PROTECTED)
                 .returns(FLOW_OUTCOME)
-                .addParameter(FLOW_CONTEXT, "context")
+                .addParameter(FLOW_CONTEXT, CONTEXT)
                 .addJavadoc("Compensation for saga step {@code $L}.\n", step.name())
                 .addJavadoc("<p>Default implementation logs and returns {@link $T#CONTINUE};\n", FLOW_OUTCOME)
                 .addJavadoc("override in a subclass to add real rollback logic.\n")

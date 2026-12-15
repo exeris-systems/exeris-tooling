@@ -170,6 +170,11 @@ final class KernelRoutePolicyTable {
                     routes.add(actionRoute(domain, action, false, constants));
                 }
             }
+            // ADR-113: the start route of an API-triggered saga is a route of the entity, so it
+            // takes the entity's row, right after the actions.
+            if (SagaTriggers.isApi(domain)) {
+                routes.add(new Route(POST, base + SagaTriggers.ROUTE_SUFFIX, false, entity, entityConstant));
+            }
         }
         for (DomainMetadata domain : domains) {
             if (!domain.restApi()) {

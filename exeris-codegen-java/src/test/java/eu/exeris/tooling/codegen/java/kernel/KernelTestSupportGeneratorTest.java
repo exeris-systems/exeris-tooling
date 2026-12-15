@@ -257,4 +257,19 @@ class KernelTestSupportGeneratorTest {
                 .isEqualTo(new KernelTestSupportGenerator().generateAll("com.example").stream()
                         .map(GeneratedFile::content).toList());
     }
+
+    @Test
+    @DisplayName("the flow double records the context and the choreography mapper only for a build with a trigger")
+    void flowDoubleRecordsTriggersOnlyWhereASagaHasOne() {
+        String plain = new KernelTestSupportGenerator().generateFlow("com.example").content();
+        String triggered = new KernelTestSupportGenerator().generateFlow("com.example", true).content();
+
+        assertThat(plain).doesNotContain("scheduledContext").doesNotContain("registerChoreographyMapper");
+        assertThat(triggered.replaceAll("\\s+", " "))
+                .contains("public FlowContext scheduledContext;")
+                .contains("this.scheduledContext = context;")
+                .contains("public void registerChoreographyMapper(FlowChoreographyMapper mapper, "
+                        + "Collection<String> eventTypeNames, EventBus bus)")
+                .contains("this.choreographyEventTypes.addAll(eventTypeNames);");
+    }
 }

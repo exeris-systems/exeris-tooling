@@ -1074,6 +1074,10 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                 handlerArgs.add(", $T.BLOB_STORE.get()", KERNEL_PROVIDERS);
             }
             if (hasHandler) {
+                // ADR-113: the handler that starts an API-triggered saga takes the flow, last.
+                if (SagaTriggers.isApi(domain)) {
+                    handlerArgs.add(", $L()", sagaAccessor(KernelSagaGenerator.sagaFlowType(domain)));
+                }
                 addComponent(type, handlerType, entityLower + "Handler",
                         CodeBlock.of("new $T($L)", handlerType, handlerArgs.build()));
             }
@@ -1723,8 +1727,20 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         if (!sagas.isEmpty()) {
             method.addComment("Saga plans are compiled and registered at boot, not on first schedule():")
                     .addComment("a parked saga resumes only on a registered plan version.");
-            for (String saga : sagas) {
+            for (DomainMetadata domain : domains) {
+                ClassName sagaFlowType = KernelSagaGenerator.sagaFlowType(domain);
+                if (sagaFlowType == null) {
+                    continue;
+                }
+                String saga = sagaAccessor(sagaFlowType);
                 method.addStatement("$L.$L().initialize()", COMPONENTS_FIELD, saga);
+                // ADR-113: an event-triggered saga subscribes straight after its plan is
+                // registered — after every publisher has registered its event types (above),
+                // before any subscriber subscribes. The bus is read here, in the boot callback.
+                if (SagaTriggers.isEvent(domain)) {
+                    method.addStatement("$L.$L().registerTrigger($T.eventEngine().bus())",
+                            COMPONENTS_FIELD, saga, KERNEL_PROVIDERS);
+                }
             }
         }
         if (!subscribers.isEmpty()) {
@@ -1780,6 +1796,11 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                             HTTP_METHOD, basePath + "/{id}/actions/" + NameCasing.kebab(action.name()),
                             entityLower, "handle" + NameCasing.pascal(action.name()));
                 }
+            }
+            // ADR-113: the start route of an API-triggered saga, right after the actions.
+            if (SagaTriggers.isApi(domain)) {
+                method.addStatement("routerBuilder.route($T.POST, $S, $LHandler::handleStartSaga)",
+                        HTTP_METHOD, basePath + SagaTriggers.ROUTE_SUFFIX, entityLower);
             }
         }
         for (StreamRoute route : streamRoutes) {

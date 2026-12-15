@@ -272,6 +272,28 @@ public enum DiagnosticId {
     REST_SURFACE_WITHOUT_REST_API("EXT-PROC-1035",
             "A declaration only the HTTP surface honours is on an entity with restApi = false."),
 
+    /**
+     * A {@code @Saga} trigger of type {@code SCHEDULED} is declared, directly or through the
+     * deprecated {@code SCHEDULE}. A scheduled start runs with no principal bound, and the kernel
+     * issues no service principal at 1.0.
+     */
+    SAGA_TRIGGER_SCHEDULED_REFUSED("EXT-PROC-1036",
+            "A @Saga trigger of type SCHEDULED is refused: a scheduled start runs with no principal."),
+
+    /**
+     * A {@code @Saga} trigger of type {@code API} is declared on a {@code @Saga} type without
+     * {@code @ExerisDomain}, which has no entity to host the start route.
+     */
+    SAGA_TRIGGER_API_ON_STANDALONE_SAGA("EXT-PROC-1037",
+            "A @Saga trigger of type API is declared on a type without @ExerisDomain."),
+
+    /**
+     * A {@code @Saga} trigger of type {@code EVENT} names no event, or names one that does not
+     * resolve to exactly one {@code @DomainEvent} of the build.
+     */
+    SAGA_TRIGGER_EVENT_SOURCE_UNRESOLVED("EXT-PROC-1038",
+            "A @Saga trigger of type EVENT does not name exactly one @DomainEvent of this build."),
+
     // -----------------------------------------------------------------------
     // EXT-PROC-11xx — warnings on an ordinary build (javac WARNING)
     // -----------------------------------------------------------------------
@@ -316,6 +338,13 @@ public enum DiagnosticId {
      */
     ROUTE_DECLARATION_WITHOUT_REST_API("EXT-PROC-1110",
             "A route or navigation declaration is on an entity with restApi = false and has no effect."),
+
+    /**
+     * An {@code API} trigger sets {@code httpPath}, or an {@code httpMethod} other than
+     * {@code POST}. Neither is carried to the generated application, whose start route is fixed.
+     */
+    SAGA_TRIGGER_ROUTE_NOT_DECLARABLE("EXT-PROC-1111",
+            "An API trigger sets httpPath or httpMethod, which the generated start route ignores."),
 
     // -----------------------------------------------------------------------
     // EXT-PROC-12xx — the -Aexeris.strict audit (javac WARNING, opt-in)

@@ -650,7 +650,7 @@ class ExerisDomainProcessorTest {
                     import eu.exeris.sdk.annotation.SagaStep;
 
                     @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
-                            type = Saga.SagaTrigger.TriggerType.SCHEDULE, schedule = "0 0 * * *"))
+                            type = Saga.SagaTrigger.TriggerType.COMMAND))
                     public class OrderSaga {
                         @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
                         public void run() {}
@@ -658,11 +658,204 @@ class ExerisDomainProcessorTest {
                     """);
             Compilation compilation = compileWithProcessor(source);
             assertThat(compilation).succeeded();
-            assertThat(compilation).hadWarningContaining("[Exeris] EXT-PROC-1109: @Saga.SagaTrigger(type = SCHEDULE)");
+            assertThat(compilation).hadWarningContaining("[Exeris] EXT-PROC-1109: @Saga.SagaTrigger(type = COMMAND)");
 
             String metadata = readContent(compilation.generatedFile(
                     StandardLocation.CLASS_OUTPUT, "exeris-metadata/OrderSaga.json").orElseThrow());
-            assertThat(metadata).contains("\"type\" : \"SCHEDULED\"");
+            assertThat(metadata).contains("\"type\" : \"MANUAL\"");
+        }
+
+        @Test
+        @DisplayName("a SCHEDULED trigger is refused with EXT-PROC-1036, and so is its deprecated constant")
+        void scheduledTriggerRefused() {
+            for (String constant : List.of("SCHEDULED", "SCHEDULE")) {
+                Compilation compilation = compileWithProcessor(JavaFileObjects.forSourceString(
+                        "com.example.OrderSaga",
+                        """
+                        package com.example;
+
+                        import eu.exeris.sdk.annotation.Saga;
+                        import eu.exeris.sdk.annotation.SagaStep;
+
+                        @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
+                                type = Saga.SagaTrigger.TriggerType.%s, schedule = "0 0 * * *"))
+                        public class OrderSaga {
+                            @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                            public void run() {}
+                        }
+                        """.formatted(constant)));
+
+                assertThat(compilation).failed();
+                assertThat(compilation).hadErrorContaining("EXT-PROC-1036");
+                assertThat(compilation).hadErrorContaining("kernel ADR-057 Amendment A1");
+            }
+        }
+
+        @Test
+        @DisplayName("an EVENT trigger that sets none of source, sourceName and topic is refused with EXT-PROC-1038")
+        void eventTriggerNamingNothingRefused() {
+            Compilation compilation = compileWithProcessor(JavaFileObjects.forSourceString(
+                    "com.example.OrderSaga",
+                    """
+                    package com.example;
+
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
+                            type = Saga.SagaTrigger.TriggerType.EVENT))
+                    public class OrderSaga {
+                        @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                        public void run() {}
+                    }
+                    """));
+
+            assertThat(compilation).failed();
+            assertThat(compilation).hadErrorContaining(
+                    "EXT-PROC-1038: An EVENT trigger names no event: set source, sourceName or topic to a "
+                            + "@DomainEvent declared in this build.");
+        }
+
+        @Test
+        @DisplayName("an EVENT trigger that sets only a topic is accepted and its topic is written")
+        void eventTriggerNamedByTopicAlone() throws IOException {
+            Compilation compilation = compileWithProcessor(JavaFileObjects.forSourceString(
+                    "com.example.OrderSaga",
+                    """
+                    package com.example;
+
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
+                            type = Saga.SagaTrigger.TriggerType.EVENT, topic = "orders.placed"))
+                    public class OrderSaga {
+                        @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                        public void run() {}
+                    }
+                    """));
+
+            assertThat(compilation).succeededWithoutWarnings();
+            assertThat(readContent(compilation.generatedFile(
+                    StandardLocation.CLASS_OUTPUT, "exeris-metadata/OrderSaga.json").orElseThrow()))
+                    .contains("\"topic\" : \"orders.placed\"")
+                    .doesNotContain("\"source\"");
+        }
+
+        @Test
+        @DisplayName("an EVENT trigger names its event by sourceName as well as by source")
+        void eventTriggerNamedBySourceName() throws IOException {
+            Compilation compilation = compileWithProcessor(JavaFileObjects.forSourceString(
+                    "com.example.OrderSaga",
+                    """
+                    package com.example;
+
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
+                            type = Saga.SagaTrigger.TriggerType.EVENT, sourceName = "OrderPlacedEvent"))
+                    public class OrderSaga {
+                        @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                        public void run() {}
+                    }
+                    """));
+
+            assertThat(compilation).succeededWithoutWarnings();
+            assertThat(readContent(compilation.generatedFile(
+                    StandardLocation.CLASS_OUTPUT, "exeris-metadata/OrderSaga.json").orElseThrow()))
+                    .contains("\"source\" : \"OrderPlacedEvent\"");
+        }
+
+        @Test
+        @DisplayName("an API trigger on a @Saga type without @ExerisDomain is refused with EXT-PROC-1037")
+        void apiTriggerOnAStandaloneSagaRefused() {
+            Compilation compilation = compileWithProcessor(JavaFileObjects.forSourceString(
+                    "com.example.OrderSaga",
+                    """
+                    package com.example;
+
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @Saga(name = "OrderSaga", trigger = @Saga.SagaTrigger(
+                            type = Saga.SagaTrigger.TriggerType.API))
+                    public class OrderSaga {
+                        @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                        public void run() {}
+                    }
+                    """));
+
+            assertThat(compilation).failed();
+            assertThat(compilation).hadErrorContaining("EXT-PROC-1037: An API trigger on a @Saga type without");
+        }
+
+        private static JavaFileObject apiSagaOnAnEntity(String triggerAttributes) {
+            return JavaFileObjects.forSourceString(
+                    "com.example.domain.Order",
+                    """
+                    package com.example.domain;
+
+                    import eu.exeris.sdk.annotation.ExerisDomain;
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @ExerisDomain(module = "sales", path = "/orders")
+                    @Saga(name = "OrderFulfilment", trigger = @Saga.SagaTrigger(
+                            type = Saga.SagaTrigger.TriggerType.API%s))
+                    public class Order {
+                        private java.util.UUID id;
+
+                        @SagaStep(order = 1, name = "run", service = "svc", command = "cmd")
+                        public void run() {}
+                    }
+                    """.formatted(triggerAttributes));
+        }
+
+        @Test
+        @DisplayName("an API trigger on an entity is accepted without a diagnostic")
+        void apiTriggerOnAnEntityAccepted() {
+            assertThat(compileWithProcessor(apiSagaOnAnEntity(""))).succeededWithoutWarnings();
+        }
+
+        @Test
+        @DisplayName("an API trigger's httpPath and a non-POST httpMethod warn with EXT-PROC-1111")
+        void apiTriggerRouteAttributesWarned() {
+            Compilation compilation = compileWithProcessor(
+                    apiSagaOnAnEntity(", httpPath = \"/start\", httpMethod = \"PUT\""));
+
+            assertThat(compilation).succeeded();
+            assertThat(compilation).hadWarningContaining(
+                    "EXT-PROC-1111: @Saga.SagaTrigger.httpPath is not carried to the generated application");
+            assertThat(compilation).hadWarningContaining(
+                    "EXT-PROC-1111: @Saga.SagaTrigger.httpMethod is not carried to the generated application");
+        }
+
+        @Test
+        @DisplayName("an API trigger's httpMethod = POST is the route and does not warn")
+        void apiTriggerPostMethodNotWarned() {
+            assertThat(compileWithProcessor(apiSagaOnAnEntity(", httpMethod = \"POST\"")))
+                    .succeededWithoutWarnings();
+        }
+
+        @Test
+        @DisplayName("-Aexeris.strict reports every trigger attribute no emitter reads")
+        void strictReportsTheTriggerAttributesNothingReads() {
+            Compilation compilation = javac()
+                    .withOptions("-Aexeris.strict=true", METADATA_ONLY)
+                    .withProcessors(new ExerisDomainProcessor())
+                    .compile(apiSagaOnAnEntity(", topic = \"t\", sourcePattern = \"p\", consumerGroup = \"g\","
+                            + " filter = \"f\", startPosition = Saga.SagaTrigger.StartPosition.EARLIEST,"
+                            + " httpPath = \"/start\", httpMethod = \"PUT\", schedule = \"0 0 * * *\""));
+
+            assertThat(compilation).succeeded();
+            for (String attribute : List.of("sourcePattern", "consumerGroup", "filter",
+                    "startPosition", "httpPath", "httpMethod", "schedule")) {
+                assertThat(compilation).hadWarningContaining(
+                        "@SagaTrigger." + attribute + " is set but no code generator consumes it");
+            }
+            assertThat(compilation.warnings()).extracting(d -> d.getMessage(null))
+                    .noneMatch(message -> message.contains("@SagaTrigger.topic"));
         }
 
         @Test

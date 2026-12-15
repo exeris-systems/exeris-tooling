@@ -2,6 +2,7 @@ package eu.exeris.tooling.codegen.java.kernel;
 
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator.ArtifactType;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
+import eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.SagaMetadata;
 import eu.exeris.sdk.sourcemodel.ast.SagaStepMetadata;
@@ -345,6 +346,215 @@ class KernelSagaGeneratorTest {
                 .contains("<p>Holds *&#47; stock&#92;u002a/ &#64;author x &#123;&#64;code y&#125;");
         assertThat(source).doesNotContain("Fulfils */").doesNotContain("Holds */")
                 .doesNotContain("{@link X}").doesNotContain("@author");
+    }
+
+    private static DomainMetadata triggered(String sagaName, SagaMetadata.SagaTrigger trigger,
+                                            DomainEventMetadata... events) {
+        return DomainMetadata.builder("Order", "com.example.domain")
+                .events(List.of(events))
+                .sagaMetadata(SagaMetadata.builder(sagaName)
+                        .steps(List.of(SagaStepMetadata.simple("reserve", 0, null)))
+                        .trigger(trigger)
+                        .build())
+                .build();
+    }
+
+    private static SagaMetadata.SagaTrigger trigger(SagaMetadata.TriggerType type, String source) {
+        return new SagaMetadata.SagaTrigger(type, source, null, null, null);
+    }
+
+    private static SagaMetadata.SagaTrigger topicTrigger(String source, String topic) {
+        return new SagaMetadata.SagaTrigger(SagaMetadata.TriggerType.EVENT, source, topic, null, null);
+    }
+
+    private static DomainEventMetadata eventOnTopic(String name, String topic) {
+        return DomainEventMetadata.builder(name).topic(topic).build();
+    }
+
+    @Test
+    @DisplayName("an EVENT trigger emits the mask, the correlation rule and the subscription to the one event it names")
+    void eventTriggerEmitsTheSubscription() {
+        String source = sagaSource(triggered("OrderFulfilment",
+                trigger(SagaMetadata.TriggerType.EVENT, "com.example.domain.OrderPlaced"),
+                DomainEventMetadata.simple("OrderPlaced")));
+
+        java.util.UUID seed = java.util.UUID.nameUUIDFromBytes(
+                "exeris-saga:OrderFulfilment".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(source)
+                .contains("private static final long CORRELATION_MASK_MOST = 0x"
+                        + "%016x".formatted(seed.getMostSignificantBits() & ~0xF000L) + "L;")
+                .contains("private static final long CORRELATION_MASK_LEAST = 0x"
+                        + "%016x".formatted(seed.getLeastSignificantBits() & 0x3FFF_FFFF_FFFF_FFFFL) + "L;")
+                .contains("private static final String TRIGGER_EVENT_TYPE = \"OrderPlacedEvent\";")
+                .contains("public static UUID instanceId(UUID correlationId)")
+                .contains("protected static UUID correlationId(FlowContext context)")
+                .contains("protected ChoreographyDecision onTrigger(EventDescriptor descriptor)")
+                .contains("descriptor.streamIdHigh() ^ CORRELATION_MASK_MOST")
+                .contains("descriptor.streamIdLow() ^ CORRELATION_MASK_LEAST")
+                .contains("public void registerTrigger(EventBus bus)")
+                .contains("flowEngine.registerChoreographyMapper(this::onTrigger, List.of(TRIGGER_EVENT_TYPE), bus)")
+                .contains("With a snapshot store bound")
+                .doesNotContain("public UUID start(UUID correlationId)");
+    }
+
+    @Test
+    @DisplayName("an API trigger emits start(UUID) over a context shaped as the kernel's own Start builds it")
+    void apiTriggerEmitsStart() {
+        String source = sagaSource(triggered("OrderFulfilment", trigger(SagaMetadata.TriggerType.API, null)));
+
+        assertThat(source)
+                .contains("public UUID start(UUID correlationId)")
+                .contains("private record StartContext(")
+                .contains("FlowState state")
+                .contains("DEFINITION_NAME, 0, FlowState.CREATED,")
+                .contains("System.nanoTime() + started.timeoutDurationNanos()")
+                .contains("public static UUID instanceId(UUID correlationId)")
+                .doesNotContain("registerTrigger")
+                .doesNotContain("TRIGGER_EVENT_TYPE");
+    }
+
+    @Test
+    @DisplayName("a MANUAL trigger and an absent one are emitted as the same bytes, without a trigger member")
+    void manualTriggerChangesNothing() {
+        String manual = sagaSource(triggered("OrderFulfilment", trigger(SagaMetadata.TriggerType.MANUAL, null)));
+        String absent = sagaSource(triggered("OrderFulfilment", null));
+
+        assertThat(manual).isEqualTo(absent)
+                .doesNotContain("CORRELATION_MASK").doesNotContain("registerTrigger").doesNotContain("start(")
+                .doesNotContain("StartContext");
+    }
+
+    @Test
+    @DisplayName("two definitions over one aggregate are masked differently, and the version is not part of the mask")
+    void maskFollowsTheDefinitionName() {
+        long[] first = SagaTriggers.mask("OrderFulfilment");
+
+        assertThat(SagaTriggers.mask("OrderRefund")).isNotEqualTo(first);
+        assertThat(SagaTriggers.mask("OrderFulfilment")).isEqualTo(first);
+        assertThat(first[0] & 0xF000L).as("version nibble cleared").isZero();
+        assertThat(first[1] >>> 62).as("variant cleared").isZero();
+    }
+
+    @Test
+    @DisplayName("a SCHEDULED trigger is refused with EXT-PROC-1036")
+    void scheduledTriggerRefused() {
+        DomainMetadata saga = triggered("OrderFulfilment",
+                trigger(SagaMetadata.TriggerType.SCHEDULED, null));
+
+        assertThatThrownBy(() -> sagaSource(saga))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1036");
+    }
+
+    @Test
+    @DisplayName("an EVENT source that names no event of the build is refused with EXT-PROC-1038")
+    void unresolvedEventSourceRefused() {
+        DomainMetadata saga = triggered("OrderFulfilment",
+                trigger(SagaMetadata.TriggerType.EVENT, "com.other.Nothing"), DomainEventMetadata.simple("OrderPlaced"));
+
+        assertThatThrownBy(() -> sagaSource(saga))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1038")
+                .hasMessageContaining("no @DomainEvent in this build has that type name");
+    }
+
+    @Test
+    @DisplayName("an EVENT trigger that names no source and no topic is refused with EXT-PROC-1038")
+    void eventTriggerWithoutAnythingRefused() {
+        DomainMetadata saga = triggered("OrderFulfilment", trigger(SagaMetadata.TriggerType.EVENT, null));
+
+        assertThatThrownBy(() -> sagaSource(saga))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1038")
+                .hasMessageContaining("names no event: set source, sourceName or topic");
+    }
+
+    @Test
+    @DisplayName("an EVENT trigger that names only a topic subscribes to the one event that carries it")
+    void topicResolvesTheEvent() {
+        String source = sagaSource(triggered("OrderFulfilment", topicTrigger(null, "orders.placed"),
+                eventOnTopic("OrderPlaced", "orders.placed"), eventOnTopic("OrderShipped", "orders.shipped")));
+
+        assertThat(source).contains("private static final String TRIGGER_EVENT_TYPE = \"OrderPlacedEvent\";");
+    }
+
+    @Test
+    @DisplayName("a named source resolves the event and its topic is not read")
+    void namedSourceIgnoresTheTopic() {
+        String source = sagaSource(triggered("OrderFulfilment", topicTrigger("OrderPlaced", "no.such.topic"),
+                eventOnTopic("OrderPlaced", "orders.placed")));
+
+        assertThat(source).contains("private static final String TRIGGER_EVENT_TYPE = \"OrderPlacedEvent\";");
+    }
+
+    @Test
+    @DisplayName("a topic is matched as an exact string")
+    void topicIsAnExactMatch() {
+        DomainMetadata saga = triggered("OrderFulfilment", topicTrigger(null, "orders.placed"),
+                eventOnTopic("OrderPlaced", "Orders.Placed"), eventOnTopic("OrderShipped", "orders.placed "));
+
+        assertThatThrownBy(() -> sagaSource(saga))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1038");
+    }
+
+    @Test
+    @DisplayName("a topic that no event of the build carries is refused with EXT-PROC-1038")
+    void unknownTopicRefused() {
+        DomainMetadata saga = triggered("OrderFulfilment", topicTrigger(null, "orders.placed"),
+                eventOnTopic("OrderShipped", "orders.shipped"));
+
+        assertThatThrownBy(() -> sagaSource(saga))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1038")
+                .hasMessageContaining("names the topic orders.placed")
+                .hasMessageContaining("no @DomainEvent in this build has that topic")
+                .hasMessageContaining("an event of another service is not a trigger before W6");
+    }
+
+    @Test
+    @DisplayName("a topic that two events carry is refused, naming both and asking for sourceName")
+    void ambiguousTopicRefused() {
+        DomainMetadata order = triggered("OrderFulfilment", topicTrigger(null, "orders.placed"),
+                eventOnTopic("OrderPlaced", "orders.placed"));
+        DomainMetadata cart = DomainMetadata.builder("Cart", "com.example.domain")
+                .events(List.of(eventOnTopic("CartPlaced", "orders.placed"))).build();
+
+        KernelSagaGenerator generator = new KernelSagaGenerator();
+        List<DomainMetadata> build = List.of(order, cart);
+
+        assertThatThrownBy(() -> generator.generateMultiple(order, build))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("EXT-PROC-1038")
+                .hasMessageContaining("the topic orders.placed, which is carried by "
+                        + "Order.OrderPlacedEvent and Cart.CartPlacedEvent; name the event by sourceName");
+    }
+
+    @Test
+    @DisplayName("an event type name two entities share is refused as ambiguous, naming both")
+    void ambiguousEventSourceRefused() {
+        DomainMetadata order = triggered("OrderFulfilment",
+                trigger(SagaMetadata.TriggerType.EVENT, "OrderPlaced"), DomainEventMetadata.simple("OrderPlaced"));
+        DomainMetadata other = DomainMetadata.builder("Cart", "com.example.domain")
+                .events(List.of(DomainEventMetadata.simple("OrderPlaced"))).build();
+
+        KernelSagaGenerator generator = new KernelSagaGenerator();
+        List<DomainMetadata> build = List.of(order, other);
+
+        assertThatThrownBy(() -> generator.generateMultiple(order, build))
+                .isInstanceOf(SagaTriggerException.class)
+                .hasMessageContaining("Order.OrderPlacedEvent and Cart.OrderPlacedEvent");
+    }
+
+    @Test
+    @DisplayName("resolving the event of a saga that declares no event trigger is refused as an illegal argument")
+    void eventTypeOfASagaWithoutATriggerRefused() {
+        DomainMetadata manual = triggered("OrderFulfilment", trigger(SagaMetadata.TriggerType.MANUAL, null));
+        List<DomainMetadata> build = List.of(manual);
+
+        assertThatThrownBy(() -> SagaTriggers.eventType(manual, build))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("declares no trigger");
     }
 
     private String sagaSource(DomainMetadata metadata) {

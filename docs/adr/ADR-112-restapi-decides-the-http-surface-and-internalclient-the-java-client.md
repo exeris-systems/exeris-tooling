@@ -9,7 +9,7 @@ slug: adr/ADR-112
 
 # ADR-112 — `@ExerisDomain.restApi` decides whether an entity has an HTTP surface, and `internalClient` whether it has a Java client
 
-- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058)
+- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `API` saga trigger on an entity with `restApi = false` is refused)
 - **Deciders:** Arkadiusz Przychocki
 - **Repo:** `exeris-tooling` (`exeris-processor`, `exeris-codegen-core`, `exeris-codegen-java`, `exeris-codegen-ts`)
 - **Scope:** tooling / codegen — per-repo
@@ -410,6 +410,35 @@ else.**
 5. Migration owner: `exeris-tooling`, 0.12.0, rows J14 and S7, which land in one release. If S7
    lands later, J14's TS behaviour is unchanged until it does, and the contract-coverage states
    move with S7.
+
+## Amendment 1 — an `API` saga trigger on an entity with `restApi = false` is refused (2026-11-30)
+
+- **Status:** ACCEPTED (2026-11-30).
+- **Amends:** obligation 5, the table of `EXT-PROC-1035` cases. Everything else stands.
+
+### Context
+
+ADR-113 serves an `API` saga trigger at `POST {base}/{id}/saga`, a route of the entity's generated
+handler. An entity with `restApi = false` has no handler, so the trigger would be declared and
+served by nothing. Obligation 5 lists the declarations only the HTTP surface honours, and this one
+is not among them.
+
+### Decision
+
+Obligation 5's table gains one row:
+
+| Declaration on a `restApi = false` entity | Anchored on | Message (after `[Exeris] EXT-PROC-1035: `) |
+|---|---|---|
+| a `@Saga` whose trigger is of type `API` | the type and its `@Saga` annotation | `@Saga.SagaTrigger(type = API) on <E>, which declares @ExerisDomain(restApi = false): the saga is started at POST <path>/{id}/saga, a route of the generated handler, and <E> has no handler. Set restApi = true, or start the saga from an event (EVENT) or from application code (MANUAL).` |
+
+An `EVENT` or `MANUAL` trigger on such an entity is accepted: neither needs a route. The pipeline
+emits a start route only for an entity that has a handler, so metadata that reaches it without the
+processor writes no route to a missing handler.
+
+### Consequences
+
+- **[+]** A declared `API` trigger is either served or refused.
+- **[-]** A build that declared both fails until one of the two is changed.
 
 ---
 
