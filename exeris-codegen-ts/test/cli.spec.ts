@@ -53,6 +53,19 @@ function view(dir: string, name: string): void {
 }
 
 describe('exeris-gen generate', () => {
+  it.each(['react', 'vue'])('refuses --framework %s and writes nothing', (framework) => {
+    view(join(work, 'meta'), 'About');
+    const run = generate('-i', 'meta', '-o', 'out', '--framework', framework);
+    expect(run.status).toBe(1);
+    expect(run.output).toContain(`framework '${framework}' is not served`);
+    expect(existsSync(join(work, 'out'))).toBe(false);
+  });
+
+  it('accepts --framework angular', () => {
+    view(join(work, 'meta'), 'About');
+    expect(generate('-i', 'meta', '-o', 'out', '--framework', 'angular').status).toBe(0);
+  });
+
   it('fails on a missing metadata directory and deletes nothing', () => {
     view(join(work, 'meta'), 'About');
     expect(generate('-i', 'meta', '-o', 'out').status).toBe(0);

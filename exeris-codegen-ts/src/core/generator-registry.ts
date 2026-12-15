@@ -97,7 +97,7 @@ export interface GeneratorContext {
 export interface GeneratorConfig {
   inputPath: string;
   outputPath: string;
-  framework: 'angular' | 'react' | 'vue';
+  framework: 'angular';
   styling: 'tailwind' | 'material' | 'bootstrap' | 'none';
   standalone: boolean;
   signals: boolean;

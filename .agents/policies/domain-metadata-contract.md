@@ -6,7 +6,7 @@ The intermediate JSON model `DomainMetadata` is the single contract boundary sep
 
 1. **Strict separation of concerns.**
    - `exeris-processor` reads `javax.lang.model` and writes `DomainMetadata` JSON.
-   - `exeris-codegen-java` and `exeris-codegen-ts` read `DomainMetadata` JSON via `MetadataLoader` and emit code.
+   - `exeris-codegen-java` (`CodegenPipeline.loadMetadata`) and `exeris-codegen-ts` read the `DomainMetadata` JSON files themselves and emit code. `MetadataLoader` in `exeris-codegen-core` is a reader that the e2e tests use; no generator reads anything but the JSON.
 2. **No Element / TypeMirror leakage.**
    Generators MUST NOT import or read `javax.lang.model.element.Element`, `TypeMirror`, or any compiler-internal AST types directly.
 3. **Polyglot decoupling.**

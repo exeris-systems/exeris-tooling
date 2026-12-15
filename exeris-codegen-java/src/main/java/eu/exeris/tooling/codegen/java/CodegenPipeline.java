@@ -406,8 +406,11 @@ public final class CodegenPipeline {
                 if (packages.size() > 1) {
                     LOG.log(Level.WARNING, DiagnosticId.BASE_PACKAGE_INFERRED.format(
                             "No base package given and the entities span " + packages.size()
-                                    + " packages " + packages + "; Application, RuntimeComponents and "
-                                    + "RuntimeLifecycle are emitted in " + basePackage
+                                    + " packages " + packages + "; Application, RuntimeComponents, "
+                                    + "RuntimeLifecycle, GeneratedRoutePolicy, ApplicationRoutePolicyTest, "
+                                    + "GeneratedRoutePolicyIT and the testsupport package are emitted in "
+                                    + basePackage + ", and the peer packages under " + basePackage
+                                    + ".peers"
                                     + " (set exeris.basePackage to choose the package)"));
                 }
             }

@@ -70,8 +70,8 @@ Options:
   --api-base <path>      Prefix in front of every generated service URL (default: "" —
                          the emitted client requests exactly what the emitted
                          kernel router serves)
-  --framework <name>     Target framework: angular, react, vue (default: "angular")
-  --styling <name>       Style system: tailwind, material, bootstrap, none (default: "tailwind")
+  --framework <name>     Target framework: angular only; any other value is refused (default: "angular")
+  --styling <name>       Accepted and printed; no generator reads it (default: "tailwind")
   --no-zod               Skip Zod schema generation
   --no-services          Skip service generation
   --no-forms             Skip form component generation

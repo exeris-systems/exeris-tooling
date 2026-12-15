@@ -33,15 +33,16 @@ Coordinates: groupId `eu.exeris`, packages `eu.exeris.tooling.*`.
 - **Single target: Exeris kernel:** Multi-backend abstractions (Spring/Quarkus/Micronaut/Vanilla) were
   removed in 0.1.0. Do NOT reintroduce them. Spring hosting belongs downstream in `exeris-spring-runtime`
   ([policy](.agents/policies/kernel-target-only.md)).
-- **Annotation processor is build-time only:** `exeris-processor` depends strictly on `javax.lang.model`,
-  `exeris-sdk-source-model`, `exeris-diagnostics` (`java.lang` only), and JDK. Zero runtime libraries (no Jackson databind leaking runtime types,
-  no Spring, no kernel runtime). Diagnostics use `e.toString()`, not `e.getMessage()`
+- **Annotation processor is build-time only:** `exeris-processor` depends only on `javax.lang.model`, `com.sun.source`,
+  `exeris-sdk-source-model`, `exeris-diagnostics`, the JDK; Jackson only for the
+  `DomainMetadata` write-out, `@AutoService` for registration. Zero runtime libraries (no Spring, no kernel runtime, no
+  Jackson runtime types). Diagnostics use `e.toString()`, not `e.getMessage()`
   ([policy](.agents/policies/processor-build-time-only.md)).
 - **Codegen determinism:** Same `DomainMetadata` → byte-identical output across runs, machines, and
   locales. No timestamps, no random UUIDs, no `HashMap`/`HashSet` iteration order leaking into emitted code.
   Use `Locale.ROOT` ([policy](.agents/policies/codegen-determinism.md)).
 - **DomainMetadata is the sole contract:** Generators MUST NOT read `Element` or `TypeMirror` directly.
-  Processor produces JSON; generators consume JSON via `MetadataLoader`
+  Processor produces JSON; generators read the JSON files and never the compiler model
   ([policy](.agents/policies/domain-metadata-contract.md)).
 - **Java/TS emitter parity:** Shared metadata surfaces visible to Java emitters must have matching
   consideration in TS emitters (and vice versa) ([policy](.agents/policies/emitter-parity.md)).

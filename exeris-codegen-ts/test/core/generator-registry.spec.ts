@@ -331,7 +331,6 @@ describe('createGeneratorContext — default-fill behaviour', () => {
   it('explicit overrides win over defaults; backend prop mirrors config.backend', () => {
     const ctx = createGeneratorContext({
       backend: 'KERNEL',
-      framework: 'react',
       styling: 'material',
       apiBasePath: '/v2/api',
       overwrite: true,
@@ -341,7 +340,7 @@ describe('createGeneratorContext — default-fill behaviour', () => {
 
     expect(ctx.config.backend).toBe('KERNEL');
     expect(ctx.backend).toBe('KERNEL');
-    expect(ctx.config.framework).toBe('react');
+    expect(ctx.config.framework).toBe('angular');
     expect(ctx.config.styling).toBe('material');
     expect(ctx.config.apiBasePath).toBe('/v2/api');
     expect(ctx.config.overwrite).toBe(true);

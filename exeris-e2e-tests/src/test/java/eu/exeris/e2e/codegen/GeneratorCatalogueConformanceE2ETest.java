@@ -63,8 +63,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * capability metadata is withheld. The test holds that attribution to the manifests (same set of
  * paths, one writer each) before it holds the catalogue to the attribution.
  *
- * <p>The base package is passed explicitly: the pipeline's fallback reads it from whichever domain
- * the metadata directory lists first.
+ * <p>The base package is passed explicitly: the pipeline's fallback reads it from the domain whose
+ * fully qualified name sorts first.
  *
  * <p>The integration-test tree is written for a build of {@code GLOBAL} entities only (ADR-058
  * Amendment 1), which the main fixture is not, so a second, smaller build reaches its rows.

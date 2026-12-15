@@ -20,10 +20,15 @@ export const GeneratorConfigSchema = z.object({
   /** Output directory for generated code */
   outputPath: z.string().default('src/app/generated'),
 
-  /** Target framework */
-  framework: z.enum(['angular', 'react', 'vue']).default('angular'),
+  /** Target framework. Angular is the only framework emitted; any other value is refused. */
+  framework: z
+    .enum(['angular'], {
+      error: (issue) =>
+        `framework '${String(issue.input)}' is not served: exeris-gen emits Angular only. Use 'angular' or drop the key.`,
+    })
+    .default('angular'),
 
-  /** Style system */
+  /** Style system. Accepted and printed; no generator reads it. */
   styling: z.enum(['tailwind', 'material', 'bootstrap', 'none']).default('tailwind'),
 
   /** Generate standalone components (Angular 22+) */

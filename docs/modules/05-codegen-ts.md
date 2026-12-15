@@ -34,7 +34,7 @@ It is not a module of the Maven reactor. It has its own build (`npm`), its own t
 | `exeris-gen generate` (alias `gen`) | Reads `--input` (default `target/classes/exeris-metadata`) and writes under `--output` (default `src/app/generated`) |
 | `exeris-gen init` | Writes `exeris-codegen.json`; `--views-only` presets a configuration for `@View` pages in an application you own |
 
-`generate` reads `exeris-codegen.json` when present; only the flags typed on the command line override it. The switches are `--api-base`, `--app-name`, `--no-zod`, `--no-services`, `--no-forms`, `--no-lists`, `--no-details`, `--no-stores`, `--no-sagas`, `--no-events`, `--tests`, `--no-scaffold`, `--render csr|ssg`, `--peer <name>=<path>` or `--peer <name>=mvn:<groupId>:<artifactId>:<version>` (repeatable), `--overwrite`, `--dry-run` and `--verbose`. `--framework`, `--styling` and `--backend` are accepted and printed; `--backend` has one value, `KERNEL`, and no generator branches on the other two. What each generator writes and under which flag is the TypeScript section of the [generator catalogue](../generators.md#typescript-generators).
+`generate` reads `exeris-codegen.json` when present; only the flags typed on the command line override it. The switches are `--api-base`, `--app-name`, `--no-zod`, `--no-services`, `--no-forms`, `--no-lists`, `--no-details`, `--no-stores`, `--no-sagas`, `--no-events`, `--tests`, `--no-scaffold`, `--render csr|ssg`, `--peer <name>=<path>` or `--peer <name>=mvn:<groupId>:<artifactId>:<version>` (repeatable), `--overwrite`, `--dry-run` and `--verbose`. `--framework`, `--styling` and `--backend` are accepted and printed; `--framework` and `--backend` have one value each, `angular` and `KERNEL`, and any other value is refused with exit status 1; no generator reads `--styling`. What each generator writes and under which flag is the TypeScript section of the [generator catalogue](../generators.md#typescript-generators).
 
 `generate` also reads the consumer's block directory, `customBlocksDir` (default `src/app/blocks` under the app root), to find the component behind each `@View` CUSTOM block that `customBlocks` has no entry for. It matches the `selector` literal of a `*.ts` file to the kebab-cased `customType`, fails when none or several match, refuses a directory outside the app root, and writes nothing into it.
 
@@ -102,7 +102,7 @@ Trade-off: no TypeScript generator shares a line of code with its Java counterpa
 
 ## Where this does not apply
 
-- **React, Vue or another styling system.** The flags exist and change nothing; the only emitted framework is Angular.
+- **React, Vue or another styling system.** `--framework react` and `--framework vue` are refused; the only emitted framework is Angular. `--styling` is accepted and changes nothing.
 - **The Java backend.** Routes the frontend calls are the ones [codegen-java](04-codegen-java.md) emits, held equal by contract files, not generated from this package.
 - **The ui-kit.** `@exeris/ui-kit` is published by `exeris-sdk` on its own version line.
 - **A machine-readable catalogue.** ADR-097 reserves `outputRoot: ts`; no TypeScript row is published yet.

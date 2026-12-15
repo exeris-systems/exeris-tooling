@@ -81,4 +81,4 @@ audit it backs.
 - Never delete an entry on single-emitter evidence when the field could be consumed by
   the other emitter — verify both sides (ties into emitter-parity).
 - The registries are hand-maintained on purpose; do not propose auto-deriving them from
-  generator reflection — generators consume JSON via `MetadataLoader`, not typed reads.
+  generator reflection — generators consume the `DomainMetadata` JSON, not typed reads.

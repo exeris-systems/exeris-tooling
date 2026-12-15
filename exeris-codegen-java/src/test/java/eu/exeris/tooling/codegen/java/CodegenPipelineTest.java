@@ -1432,7 +1432,10 @@ class CodegenPipelineTest {
             assertThat(warnings).singleElement().asString()
                     .startsWith(DiagnosticId.BASE_PACKAGE_INFERRED.format("No base package given"))
                     .contains("[com.shop.billing, com.shop.order]")
-                    .contains("emitted in com.shop.billing ")
+                    .contains("Application, RuntimeComponents, RuntimeLifecycle, GeneratedRoutePolicy,"
+                            + " ApplicationRoutePolicyTest, GeneratedRoutePolicyIT and the testsupport package"
+                            + " are emitted in com.shop.billing, and the peer packages under"
+                            + " com.shop.billing.peers ")
                     .contains("exeris.basePackage");
         }
 
