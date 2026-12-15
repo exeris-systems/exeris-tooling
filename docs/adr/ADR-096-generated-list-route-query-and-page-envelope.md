@@ -17,6 +17,8 @@ slug: adr/ADR-096
   · amended 2026-11-07 (Amendment 3 — a system role's field is excluded only while the entity's flag
   switches the role on)
   · amended 2026-11-07 (Amendment 4 — the list route reads `search`)
+  · amended 2026-12-15 (Amendment 5 — the regeneration notes are steps of the MIGRATION guide's
+  0.11.0 train)
 - **Deciders:** the founder (server-side paging in 0.9.0; parameter strictness; system fields;
   size bounds)
 - **Repo:** `exeris-tooling`
@@ -458,3 +460,17 @@ Verification:
   PostgreSQL 16 and show that a search does not return a row the tenant policy hides.
 - `list-query-contract.spec.ts`, `service-gen.spec.ts` and `form-gen.spec.ts` hold the service and
   the picker to the contract file.
+
+## Amendment 5 — the regeneration notes are steps of the MIGRATION guide's 0.11.0 train (2026-12-15)
+
+**Status:** ACCEPTED (2026-12-15). *(replaces the two fragment paths that the Consequences of Amendment 3 name as their regeneration notes; no decision changes; the earlier sections and amendments are otherwise unchanged)*
+
+The 0.11.0 release inlined every fragment under `docs/migration/0.11.0/` into the 0.11.0 train of
+`docs/MIGRATION-0.x-to-1.0.md` and deleted the files, as the release does with every train
+([migration fragments](../migration/README.md)). Each regeneration note those Consequences name is
+the step below; the text of the step is the text of the fragment.
+
+| Named in | Fragment, no longer in the repository | Step in the MIGRATION guide |
+| --- | --- | --- |
+| Amendment 3, *Consequences* | `docs/migration/0.11.0/java-26-system-marker-without-flag-is-client-writable.md` | [A system-field marker without its flag is a client-writable field](../MIGRATION-0.x-to-1.0.md#a-system-field-marker-without-its-flag-is-a-client-writable-field) |
+| Amendment 3, *Consequences* | `docs/migration/0.11.0/ts-15-system-marker-without-flag-in-request-types.md` | [`exeris-codegen-ts`: a system-field marker without its flag is an ordinary field of the request types and the views](../MIGRATION-0.x-to-1.0.md#exeris-codegen-ts-a-system-field-marker-without-its-flag-is-an-ordinary-field-of-the-request-types-and-the-views) |

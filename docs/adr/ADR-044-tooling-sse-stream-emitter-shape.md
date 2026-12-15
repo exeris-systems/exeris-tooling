@@ -11,7 +11,7 @@ slug: adr/ADR-044
 
 | Attribute       | Value                                                                                                  |
 |:----------------|:-------------------------------------------------------------------------------------------------------|
-| **Status**      | **ACCEPTED** · amended 2026-10-04 (Amendment 1 — no stream handler for a tenant-partitioned entity) · amended 2026-10-08 (Amendment 2 — the per-action driver runs its action; stream routes isolated by the row they serve) |
+| **Status**      | **ACCEPTED** · amended 2026-10-04 (Amendment 1 — no stream handler for a tenant-partitioned entity) · amended 2026-10-08 (Amendment 2 — the per-action driver runs its action; stream routes isolated by the row they serve) · amended 2026-12-15 (Amendment 3 — an `@Action` parameter without `@ActionParam` or `@QueryParam` is refused for every action) |
 | **Deciders**    | Arkadiusz Przychocki                                                                                    |
 | **Date**        | 2026-06-24                                                                                              |
 | **Scope**       | per-repo (`exeris-tooling`); `tooling/codegen`                                                          |
@@ -290,3 +290,37 @@ Each is decided in, or before, the implementation pull request named beside it:
 - `StreamRouteParityE2ETest` and `stream-route-parity.spec.ts` gain the spectate row.
 - The determinism check covers the new handler bodies; the deadline and the queue capacity are
   emitted as constants.
+
+## Amendment 3 — An `@Action` parameter without `@ActionParam` or `@QueryParam` is refused for every action (2026-12-15)
+
+**Status:** ACCEPTED (2026-12-15).
+
+### Context
+
+The generated handlers bind an `@Action` method's parameters from two sources only: an
+`@ActionParam` parameter from the request body and a `@QueryParam` parameter from the query string.
+A parameter carrying neither annotation has no source, so a handler could not pass it to the action.
+
+### Decision
+
+- **Amends:** nothing in obligations 1 to 6 or Amendments 1 and 2; the amendment records the rule that
+  applies to the parameters of the actions that obligation 1 serves.
+- The processor refuses an `@Action` method parameter that carries neither `@ActionParam` nor
+  `@QueryParam` with `EXT-PROC-1020`. The refusal is made for each parameter of each `@Action` method
+  and has no condition on `streaming`: it applies to a streaming action and to an action that is not.
+- `streaming` changes only the treatment of a `@QueryParam` parameter: on a streaming action it is
+  refused with `EXT-PROC-1023`, because the stream handler does not read the query string.
+
+### Consequences
+
+- An action method annotates every parameter with `@ActionParam(label = "...")` or, on an action that
+  is not streaming, `@QueryParam("key")`; the request body or query string member takes the
+  parameter's name.
+- No generated output changes for an entity that already compiles; an entity with an unannotated
+  parameter fails the build at the parameter.
+- `docs/diagnostics.md` holds the `EXT-PROC-1020` row.
+
+### Verification of the amendment
+
+- `ExerisDomainProcessorTest` — an unannotated parameter is refused with `EXT-PROC-1020`, named by
+  entity, method and parameter.
