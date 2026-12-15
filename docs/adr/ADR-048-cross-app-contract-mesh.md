@@ -9,7 +9,7 @@ slug: adr/ADR-048
 
 # ADR-048 — A peer's contract is a dependency, and its types are the first thing worth generating from it
 
-- **Status:** ACCEPTED (2026-08-28) · amended 2026-09-26 (Amendment 1 — §6's client-slice gate is additive, not a binary break) · amended 2026-10-02 (Amendment 2 — the T58 precondition is met) · amended 2026-11-28 (Amendment 3 — every backend publishes its contract; the registry slice's manifest shape)
+- **Status:** ACCEPTED (2026-08-28) · amended 2026-09-26 (Amendment 1 — §6's client-slice gate is additive, not a binary break) · amended 2026-10-02 (Amendment 2 — the T58 precondition is met) · amended 2026-11-28 (Amendment 3 — every backend publishes its contract; the registry slice's manifest shape) · amended 2026-12-15 (Amendment 4 — a peer's `events.json` is read, and a peer event subscriber is a reference; ADR-115)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / codegen (pipeline input shape)
 - **Visibility:** public
@@ -450,3 +450,59 @@ coordinate or by path; the registry slice adds members to `cap-manifest.json` th
   and builds in TypeScript (`ng build`).
 - A Java peer client's requests reach a generated producer at the authority it was given, with
   the verb and path the producer's router serves.
+
+## Amendment 4 — a peer's `events.json` is read, and a peer event subscriber is a reference (2026-12-15)
+
+- **Status:** ACCEPTED (2026-12-15).
+- **Amends:** Amendment 3, items 10, 14 and 16. Item 15 is unchanged: the name it reserved is
+  filled by [ADR-115](ADR-115-a-generated-service-receives-a-declared-peers-events.md) obligations
+  1–4. Everything else stands.
+- **Issues:** exeris-tooling#553, exeris-tooling#554.
+
+### Context
+
+ADR-115 decides what a contract carries about events and how a consumer receives a declared peer's
+events. It writes `events.json`, adds an opt-in list of events to a peer declaration, and generates
+a subscriber in the peer's package. Three items of Amendment 3 state rules that this changes: the
+files a reader reads by name, what M2 generates from a contract, and what `EXT-PLUG-2006` covers.
+
+[ADR-112](ADR-112-restapi-decides-the-http-surface-and-internalclient-the-java-client.md)
+obligation 19 keeps item 14's rule for a `restApi = false` peer entity: no Java peer client, and a
+Java peer type only when referenced. Decision 2 below widens "referenced" to a payload record of a
+peer event subscriber and keeps the rest of that rule.
+
+### Decision
+
+1. **Item 10 (Readers), the fourth bullet,** reads: files read by name are `cap-manifest.json`,
+   `enum_*.json`, entity files and, for a peer whose declaration lists events, `events.json`.
+   - The Java reader reads `events.json` only for such a peer, and skips it by name for any other.
+     It accepts `schemaVersion` 1 and ignores members it does not know, at every level
+     (ADR-115 obligation 3).
+   - The TS reader keeps skipping `events.json` by name.
+2. **Item 14 (What M2 generates from a contract)** gains a bullet, and its third bullet changes.
+   - **Java peer event subscriber:** one `<Entity>EventSubscriber` per peer entity with at least
+     one event the consumer lists, in `<basePackage>.peers.<segment>`, as ADR-115 obligations 7–13
+     define it. The TS side generates nothing for a peer's events (ADR-115 obligation 15).
+   - **An entity with `restApi = false`:** on the Java side it gets no peer client, and gets a peer
+     type only when an entity that has a peer client, or a payload record of a peer event
+     subscriber, references it. On the TS side it keeps its peer types.
+3. **Item 16 (Diagnostic identifiers).**
+   - `EXT-PLUG-2006` also covers: an `events.json` that is not JSON or whose `schemaVersion` the
+     reader does not accept; a listed event with no `events.json` in the contract; and a listed
+     event that the peer's `events.json` does not carry.
+   - Two events of the build and its opted peers that share an ordinal, or one event name with two
+     specs, is a separate meaning. It takes its own identifier, `EXT-PLUG-2009` (ADR-115
+     obligation 6), with its own row in `docs/diagnostics.md`.
+
+### Consequences
+
+- **[+]** The contract's event specification has a reader, and only a consumer that subscribes
+  reads it.
+- **[-]** A peer declaration that lists events can be refused for a contract that a declaration
+  without them accepts.
+
+### Verification
+
+- The reader tests and the `GenerateMojo` test of ADR-115 obligations 3, 4 and 12.
+- `KernelCodegenCompileTest` compiles a consumer whose peer event payload names a `restApi = false`
+  entity (ADR-115 obligation 7).
