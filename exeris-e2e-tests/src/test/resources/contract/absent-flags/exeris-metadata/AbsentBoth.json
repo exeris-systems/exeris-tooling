@@ -1,0 +1,14 @@
+{
+  "entityName": "AbsentBoth",
+  "packageName": "com.example.absent",
+  "fields": [
+    {
+      "name": "id",
+      "type": "java.util.UUID"
+    },
+    {
+      "name": "title",
+      "type": "java.lang.String"
+    }
+  ]
+}

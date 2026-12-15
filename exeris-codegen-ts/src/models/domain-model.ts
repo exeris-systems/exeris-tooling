@@ -6,6 +6,9 @@
 
 import { z } from 'zod';
 
+/** What an absent `inCreate` or `inUpdate` key reads as; the Java loaders state the same rule. */
+export const ABSENT_LIFECYCLE_FLAG = false;
+
 // ============================================================================
 // Field Metadata
 // ============================================================================
@@ -47,10 +50,10 @@ export const FieldMetadataSchema = z.object({
   // generators; the default render path is unchanged when dataType is absent.
   dataType: z.string().optional(),
   enumType: z.string().optional(),
-  // The processor's wire form omits a `false` (class-level NON_DEFAULT on a primitive), so an
-  // absent key is `false`; a hand-written file names `true` for a field the bodies offer.
-  inCreate: z.boolean().default(false),
-  inUpdate: z.boolean().default(false),
+  // An absent key reads as ABSENT_LIFECYCLE_FLAG whichever SDK wrote the file; a hand-written file
+  // names both keys for a field the bodies offer.
+  inCreate: z.boolean().default(ABSENT_LIFECYCLE_FLAG),
+  inUpdate: z.boolean().default(ABSENT_LIFECYCLE_FLAG),
   computed: z.boolean().default(false),
   // The names of the fields a computed field is derived from.
   computedFrom: z.array(z.string()).optional(),

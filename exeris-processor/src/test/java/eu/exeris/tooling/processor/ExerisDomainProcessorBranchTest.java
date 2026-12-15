@@ -374,9 +374,7 @@ class ExerisDomainProcessorBranchTest {
                     .contains("\"sortable\" : true")
                     .contains("\"filterable\" : true")
                     .contains("\"readOnly\" : true")
-                    // inCreate=true / inUpdate=false both flow through to
-                    // FieldMetadata.Builder, but Jackson serialises only
-                    // the non-default; assert the surviving one.
+                    // FieldMetadata writes both flags, so a field names inCreate and inUpdate whatever they are.
                     .contains("\"inCreate\" : true")
                     // Second field: computed flag + computedFrom array. As of
                     // the extractAnnotationValues array-flattening fix,

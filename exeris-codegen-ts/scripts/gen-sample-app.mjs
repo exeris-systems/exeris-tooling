@@ -45,8 +45,9 @@ const out = resolve(args.find((a) => !a.startsWith('--')) ?? '.fe-sample');
 const { buildGeneratedFiles, SEED_PATHS } = await import(pathToFileURL(join(dist, 'orchestrator.js')).href);
 const { DomainMetadataSchema, ViewMetadataSchema } = await import(pathToFileURL(join(dist, 'models/domain-model.js')).href);
 
-// The schema reads an absent `inCreate` / `inUpdate` as `false` (the wire form omits a false), so
-// the hand-written fixtures name `true` for the fields the create and update bodies offer.
+// Names `true` for each of `inCreate` and `inUpdate` that a fixture omits, so the fixture reaches the
+// schema with both keys named; a key the fixture names itself is kept. The schema on its own reads an
+// absent key as ABSENT_LIFECYCLE_FLAG.
 const parseOffered = (o) =>
   DomainMetadataSchema.parse({
     ...o,

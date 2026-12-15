@@ -107,6 +107,23 @@ class LifecycleFlagsContractE2ETest {
     }
 
     @Test
+    @DisplayName("the processor writes both inCreate and inUpdate, as true, for a field with the @Field defaults")
+    void processorWritesBothFlagsForAFieldWithDefaults() {
+        JsonNode title = null;
+        for (JsonNode field : written.get("fields")) {
+            if ("title".equals(field.get("name").asString())) {
+                title = field;
+            }
+        }
+
+        assertThat(title).as("the title field").isNotNull();
+        assertThat(title.has("inCreate")).as("inCreate written").isTrue();
+        assertThat(title.has("inUpdate")).as("inUpdate written").isTrue();
+        assertThat(title.get("inCreate").asBoolean()).isTrue();
+        assertThat(title.get("inUpdate").asBoolean()).isTrue();
+    }
+
+    @Test
     @DisplayName("the processor writes the actions of the contract file, required and description as set")
     void processorWritesTheContractActions() throws IOException {
         assertThat(written.get("actions")).isEqualTo(resource("exeris-metadata/Ticket.json").get("actions"));

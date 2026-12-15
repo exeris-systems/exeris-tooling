@@ -83,8 +83,7 @@ class UpdateSchemaParityE2ETest {
         URL dir = UpdateSchemaParityE2ETest.class.getResource(CONTRACT_DIR + "/" + MetadataLoader.METADATA_DIR);
         assertThat(dir).as(CONTRACT_DIR + "/" + MetadataLoader.METADATA_DIR + " on the test classpath")
                 .isNotNull();
-        // An absent inCreate / inUpdate key reads as false in MetadataLoader, so the fixtures state
-        // both flags on every field.
+        // The fixtures state both flags on every field; absent-flags/ holds the files that omit them.
         return new MetadataLoader(Path.of(dir.toURI()).getParent()).loadAll(DomainMetadata.class).stream()
                 .sorted(Comparator.comparing(DomainMetadata::entityName))
                 .toList();

@@ -1,9 +1,10 @@
 import { DomainMetadataSchema, type DomainMetadata } from '../../src/models/domain-model.js';
 
 /**
- * Parses hand-written domain metadata whose fields the create and update bodies offer: the schema
- * reads an absent `inCreate` / `inUpdate` as `false`, so a fixture that names neither key would
- * leave every field out of both bodies. A key the fixture names is kept.
+ * Parses hand-written domain metadata whose fields the create and update bodies offer: it names
+ * `true` for each of `inCreate` and `inUpdate` that a fixture omits, so the fixture reaches the
+ * schema with both keys named, and a key the fixture names itself is kept. The schema on its own
+ * reads an absent key as ABSENT_LIFECYCLE_FLAG.
  */
 export function parseOffered(domain: Record<string, unknown>): DomainMetadata {
   const fields = Array.isArray(domain.fields)
