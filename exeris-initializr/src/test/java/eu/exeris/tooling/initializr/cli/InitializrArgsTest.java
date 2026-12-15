@@ -81,8 +81,8 @@ class InitializrArgsTest {
         "--artifact-id                       | --artifact-id takes a value",
         "--artifact-id=                      | --artifact-id takes a value",
         "--force=true                        | --force takes no value",
-        "--topology=E2E                      | --topology is one of backend-only, e2e: E2E",
-        "--topology=frontend-only            | --topology is one of backend-only, e2e: frontend-only",
+        "--topology=E2E                      | --topology is one of backend-only, e2e, workspace: E2E",
+        "--topology=frontend-only            | --topology is one of backend-only, e2e, workspace: frontend-only",
         "--database=mysql                    | --database is one of postgresql, h2: mysql",
         "--entity=item                       | entity must be",
         "--package=com.example.class         | package is not a Java package name",
@@ -105,5 +105,72 @@ class InitializrArgsTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("more than once");
         assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--output-dir=a", "--zip=b.zip"}))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("alternatives");
+    }
+
+    @Test
+    @DisplayName("--topology=workspace reads --services and --frontend, and defaults the root to ./demo")
+    void workspace() {
+        InitializrArgs args = InitializrArgs.parse(new String[] {"--topology=workspace", "--services=a,order-svc",
+            "--frontend=a", "--artifact-id=suite", "--entity=Order"});
+        assertThat(args.addTo()).isNull();
+        assertThat(args.addition()).isNull();
+        assertThat(args.request().topology()).isEqualTo(ProjectTopology.WORKSPACE);
+        assertThat(args.request().services()).containsExactly("a", "order-svc");
+        assertThat(args.request().frontendService()).isEqualTo("a");
+        assertThat(args.outputDir()).isEqualTo(Path.of("suite"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "--topology=workspace                                   | at least one service",
+        "--topology=workspace --services=a,,b                   | none empty",
+        "--topology=workspace --services=a,a                    | same artifactId 'a'",
+        "--topology=workspace --services=Shop                   | must match",
+        "--topology=workspace --services=kafka                  | must not be one of",
+        "--topology=workspace --services=a --package=x.y        | package is not accepted",
+        "--topology=workspace --services=a --frontend=b         | not one of the services",
+        "--topology=workspace --services=a --consumes=a         | no service to consume",
+        "--services=a                                           | belong to a workspace",
+        "--topology=e2e --frontend=a                            | belong to a workspace",
+        "--consumes=a                                           | belong to a workspace",
+        "--add-to=ws                                            | needs --artifact-id",
+        "--add-to=ws --artifact-id=b --topology=workspace       | --topology is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --group-id=x.y             | --group-id is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --database=h2              | --database is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --services=c               | --services is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --output-dir=out           | --output-dir is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --zip=out.zip              | --zip is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --force                    | --force is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --frontend=c               | names the service being added",
+        "--add-to=ws --artifact-id=B                            | must match",
+        "--add-to=ws --artifact-id=b --consumes=a,,c            | none empty",
+        "--add-to=ws --artifact-id=b --consumes=a,a             | consumed once",
+        "--add-to=ws --artifact-id=b --entity=item              | entity must be"
+    })
+    @DisplayName("refuses a workspace request or a run of --add-to that breaks a rule, naming it")
+    void refusesWorkspaceOrAddition(String arguments, String message) {
+        String[] args = arguments.split(" +");
+        assertThatThrownBy(() -> InitializrArgs.parse(args))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
+    }
+
+    @Test
+    @DisplayName("--add-to reads the service, its peers and its frontend, and no request")
+    void addTo() {
+        InitializrArgs args = InitializrArgs.parse(new String[] {"--add-to=ws", "--artifact-id=storefront",
+            "--consumes=catalog,orders", "--frontend=storefront", "--package=org.acme.store", "--name=Store",
+            "--entity=Basket", "--integration-tests"});
+        assertThat(args.request()).isNull();
+        assertThat(args.addTo()).isEqualTo(Path.of("ws"));
+        assertThat(args.outputDir()).isNull();
+        assertThat(args.addition().artifactId()).isEqualTo("storefront");
+        assertThat(args.addition().consumes()).containsExactly("catalog", "orders");
+        assertThat(args.addition().frontend()).isTrue();
+        assertThat(args.addition().packageName()).isEqualTo("org.acme.store");
+        assertThat(args.addition().name()).isEqualTo("Store");
+        assertThat(args.addition().entityName()).isEqualTo("Basket");
+        assertThat(args.addition().integrationTests()).isTrue();
+        assertThat(InitializrArgs.parse(new String[] {"--add-to=ws", "--artifact-id=b"}).addition().frontend())
+                .isFalse();
     }
 }

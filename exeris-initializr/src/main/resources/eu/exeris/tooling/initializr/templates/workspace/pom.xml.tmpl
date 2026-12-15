@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- The root aggregates every service and is their parent, so the tooling version is stated once
+         and one reactor builds them all. exeris-app-parent runs the annotation processor and binds
+         exeris:generate, exeris:verify-capabilities, exeris:verify-runtime and exeris:contract in
+         each service. -->
+    <parent>
+        <groupId>eu.exeris</groupId>
+        <artifactId>exeris-app-parent</artifactId>
+        <version>{{toolingVersion}}</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>{{groupId}}</groupId>
+    <artifactId>{{artifactId}}</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <description>{{nameXml}}</description>
+
+    <!-- The parent carries Exeris's own publication metadata, and an element left out here is
+         inherited. State yours in place of these empty ones. -->
+    <url/>
+    <licenses>
+        <license/>
+    </licenses>
+    <developers>
+        <developer/>
+    </developers>
+    <scm>
+        <connection/>
+        <developerConnection/>
+        <tag/>
+        <url/>
+    </scm>
+
+    <properties>
+        <!-- Emit tests for the generated code under src/test/generated/java in every service. -->
+        <exeris.tests>true</exeris.tests>
+    </properties>
+
+    <!-- One entry per service, in the order the services were added. A consumer builds after the
+         services it consumes whatever the order here. -->
+    <modules>
+{{modules}}    </modules>
+
+    <!-- The versions the services declare without one. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>{{driverGroupId}}</groupId>
+                <artifactId>{{driverArtifactId}}</artifactId>
+                <version>{{driverVersion}}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>{{junitVersion}}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.assertj</groupId>
+                <artifactId>assertj-core</artifactId>
+                <version>{{assertjVersion}}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>

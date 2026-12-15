@@ -103,12 +103,13 @@ entity edit changes a migration Flyway has applied, and the service refuses it: 
 run the application: the generated migrations are PostgreSQL SQL. `--integration-tests` writes the
 backend with the generated integration tests on.
 
-`--topology` picks one of two of the shapes of ADR-091 Amendment 1:
+`--topology` picks one of three shapes, two of them from ADR-091 Amendment 1:
 
 | `--topology` | What it writes |
 |---|---|
 | `backend-only` (default) | The Maven project above. |
 | `e2e` | The Maven project under `backend/`, and under `frontend/` an npm project whose `npm run generate` runs `@exeris/codegen-ts` on the backend build's metadata and writes the Angular application into `frontend/app/`. With PostgreSQL, a `frontend` service builds that application and serves it with nginx, which proxies an API request to the backend. |
+| `workspace` | A root POM that aggregates and parents the services named by `--services=<a>,<b>`, one directory per service, `exeris-workspace.json`, and with PostgreSQL one server with a database and a role per service. `--frontend=<service>` adds `frontend/`. `--add-to=<dir> --artifact-id=<service> [--consumes=<peer>]` adds a service later and declares the peers it consumes (ADR-091 Amendment 8). |
 
 A frontend with no backend of its own is not written yet
 ([#391](https://github.com/exeris-systems/exeris-tooling/issues/391)).

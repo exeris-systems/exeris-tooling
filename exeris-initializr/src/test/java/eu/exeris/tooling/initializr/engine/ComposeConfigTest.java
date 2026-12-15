@@ -3,6 +3,7 @@ package eu.exeris.tooling.initializr.engine;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
+import eu.exeris.tooling.initializr.model.ServiceAddition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +54,7 @@ class ComposeConfigTest {
     @DisplayName("docker compose config accepts the compose file of each topology")
     void composeConfigAccepts(@TempDir Path tmp) throws IOException, InterruptedException {
         assumeTrue(composeAvailable(tmp), "the Docker CLI with the compose plugin is not installed");
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E)) {
             Path project = tmp.resolve(topology.cliValue());
             ProjectWriter.writeDirectory(
                     ProjectGenerator.generate(new ProjectScaffoldRequest("com.example", "null", null, null, topology,
@@ -65,7 +67,7 @@ class ComposeConfigTest {
     @DisplayName("every image name docker compose resolves is lower case, as Docker requires")
     void composeImagesAreLowerCase(@TempDir Path tmp) throws IOException, InterruptedException {
         assumeTrue(composeAvailable(tmp), "the Docker CLI with the compose plugin is not installed");
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E)) {
             Path project = tmp.resolve("images-" + topology.cliValue());
             ProjectWriter.writeDirectory(
                     ProjectGenerator.generate(new ProjectScaffoldRequest("com.example", "shop-api", null, null,
@@ -77,5 +79,28 @@ class ComposeConfigTest {
             assertThat(images.lines().filter(line -> !line.isBlank())).isNotEmpty()
                     .allSatisfy(image -> assertThat(image).isEqualTo(image.toLowerCase(java.util.Locale.ROOT)));
         }
+    }
+
+    @Test
+    @DisplayName("docker compose config accepts the compose file of a workspace, before and after a service is added")
+    void composeConfigAcceptsWorkspace(@TempDir Path tmp) throws IOException, InterruptedException {
+        assumeTrue(composeAvailable(tmp), "the Docker CLI with the compose plugin is not installed");
+        Path workspace = tmp.resolve("workspace");
+        ProjectWriter.writeDirectory(ProjectGenerator.generate(new ProjectScaffoldRequest("com.example", "Suite.X",
+                null, null, ProjectTopology.WORKSPACE, DatabaseType.POSTGRESQL, null,
+                List.of("order-svc", "billing"), List.of(), "order-svc", false), VERSIONS), workspace, false);
+        assertThat(run(workspace, "docker", "compose", "config", "--quiet")).as("written").isZero();
+
+        WorkspaceAdder.add(workspace, new ServiceAddition("shipping", null, null, null, List.of("billing"), false,
+                false));
+        assertThat(run(workspace, "docker", "compose", "config", "--quiet")).as("after an addition").isZero();
+
+        Process process = new ProcessBuilder("docker", "compose", "config", "--images").directory(workspace.toFile())
+                .redirectErrorStream(true).start();
+        String images = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+        assertThat(images.lines().filter(line -> !line.isBlank())).isNotEmpty()
+                .contains("suite-x-shipping", "suite-x-billing", "suite-x-order-svc", "suite-x-frontend")
+                .allSatisfy(image -> assertThat(image).isEqualTo(image.toLowerCase(java.util.Locale.ROOT)));
     }
 }

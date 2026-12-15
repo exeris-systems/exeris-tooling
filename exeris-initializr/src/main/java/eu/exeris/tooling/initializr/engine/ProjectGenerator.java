@@ -1,5 +1,6 @@
 package eu.exeris.tooling.initializr.engine;
 
+import eu.exeris.tooling.initializr.engine.Workspace.WorkspaceService;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * Builds the file tree of a new project from a {@link ProjectScaffoldRequest}.
@@ -38,6 +40,7 @@ public final class ProjectGenerator {
     private static final String DOCKERFILE = "Dockerfile";
     private static final String DOCKERIGNORE = ".dockerignore";
     private static final String FRONTEND = "frontend/";
+    private static final String BACKEND_SERVICE = "backend";
 
     /** The port a backend-only project is run on: the kernel's default HTTP port. */
     private static final int BACKEND_PORT = 8080;
@@ -72,41 +75,41 @@ public final class ProjectGenerator {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(versions, "versions");
         Objects.requireNonNull(images, "images");
+        if (request.topology() == ProjectTopology.WORKSPACE) {
+            return workspace(request, versions, images);
+        }
         Map<String, Object> context = context(request, versions);
         boolean postgresql = request.database() == DatabaseType.POSTGRESQL;
         ServiceSpec service = new ServiceSpec(request.artifactId(),
-                request.topology() == ProjectTopology.E2E ? "backend" : "",
+                request.topology() == ProjectTopology.E2E ? BACKEND_SERVICE : "",
                 request.topology() == ProjectTopology.E2E ? E2E_BACKEND_PORT : BACKEND_PORT);
         List<ServiceSpec> services = List.of(service);
         List<ScaffoldFile> files = new ArrayList<>();
 
         files.add(ScaffoldFile.text(".gitignore", template("gitignore", context)));
-        switch (request.topology()) {
-            case BACKEND_ONLY -> {
-                files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/backend-only", context)));
-                files.add(ScaffoldFile.text("README.md", template("readme/backend-only.md", context)));
-                backend(request, "", context, files);
-                if (postgresql) {
-                    files.add(ScaffoldFile.text(DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
-                    files.add(ScaffoldFile.text(DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
-                }
+        if (request.topology() == ProjectTopology.E2E) {
+            files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/e2e", context)));
+            files.add(ScaffoldFile.text("README.md", template("readme/e2e.md", context)));
+            backend(request, BACKEND, context, files);
+            if (postgresql) {
+                files.add(ScaffoldFile.text(BACKEND + DOCKERFILE,
+                        ComposeFiles.backendDockerfile(service, images)));
+                files.add(ScaffoldFile.text(BACKEND + DOCKERIGNORE,
+                        ComposeFiles.backendDockerignore(service)));
             }
-            case E2E -> {
-                files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/e2e", context)));
-                files.add(ScaffoldFile.text("README.md", template("readme/e2e.md", context)));
-                backend(request, BACKEND, context, files);
-                if (postgresql) {
-                    files.add(ScaffoldFile.text(BACKEND + DOCKERFILE,
-                            ComposeFiles.backendDockerfile(service, images)));
-                    files.add(ScaffoldFile.text(BACKEND + DOCKERIGNORE,
-                            ComposeFiles.backendDockerignore(service)));
-                }
-                files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
-                if (postgresql) {
-                    files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
-                    files.add(ScaffoldFile.text(FRONTEND + "nginx.conf", ComposeFiles.nginxConf(service)));
-                    files.add(ScaffoldFile.text(FRONTEND + DOCKERIGNORE, ComposeFiles.frontendDockerignore()));
-                }
+            files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
+            if (postgresql) {
+                files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
+                files.add(ScaffoldFile.text(FRONTEND + "nginx.conf", ComposeFiles.nginxConf(service)));
+                files.add(ScaffoldFile.text(FRONTEND + DOCKERIGNORE, ComposeFiles.frontendDockerignore()));
+            }
+        } else {
+            files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/backend-only", context)));
+            files.add(ScaffoldFile.text("README.md", template("readme/backend-only.md", context)));
+            backend(request, "", context, files);
+            if (postgresql) {
+                files.add(ScaffoldFile.text(DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
+                files.add(ScaffoldFile.text(DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
             }
         }
         if (postgresql) {
@@ -115,6 +118,38 @@ public final class ProjectGenerator {
                     ComposeFiles.compose(request.artifactId(), services, frontend ? service : null, images)));
             files.add(ScaffoldFile.text("compose/databases.sql", ComposeFiles.databases(services)));
         }
+        return new ProjectTree(files);
+    }
+
+    /**
+     * A workspace: the root, one directory per service, the frontend of the service that carries it,
+     * and the descriptor, which is last because it records the hash of the shared files above it.
+     */
+    private static ProjectTree workspace(ProjectScaffoldRequest request, ScaffoldVersions versions, Images images) {
+        List<WorkspaceService> services = new ArrayList<>();
+        for (String artifactId : request.services()) {
+            boolean frontend = artifactId.equals(request.frontendService());
+            services.add(new WorkspaceService(artifactId,
+                    ProjectScaffoldRequest.derivePackage(request.groupId(), artifactId),
+                    Workspace.nextPort(services, frontend), List.of(), frontend));
+        }
+        Workspace workspace = new Workspace(request.artifactId(), request.name(), request.groupId(),
+                request.database(), versions, images, services, Map.of());
+        Map<String, String> shared = WorkspaceFiles.shared(workspace);
+        Map<String, String> owned = new TreeMap<>();
+        shared.forEach((path, text) -> owned.put(path, Workspace.sha256(text)));
+        workspace = workspace.withOwned(owned);
+
+        List<ScaffoldFile> files = new ArrayList<>(WorkspaceFiles.root(workspace));
+        shared.forEach((path, text) -> files.add(ScaffoldFile.text(path, text)));
+        for (WorkspaceService service : workspace.services()) {
+            files.addAll(WorkspaceFiles.service(workspace, service, service.artifactId(), request.entityName(),
+                    request.integrationTests()));
+        }
+        if (workspace.frontendService() != null) {
+            files.addAll(WorkspaceFiles.frontend(workspace, workspace.frontendService()));
+        }
+        files.add(ScaffoldFile.text(Workspace.DESCRIPTOR, workspace.toJson()));
         return new ProjectTree(files);
     }
 
@@ -141,6 +176,7 @@ public final class ProjectGenerator {
         context.put("entityName", request.entityName());
         context.put("entityModule", Names.plural(Names.kebab(request.entityName())));
         context.put("npmName", Names.npmName(request.artifactId()));
+        context.put("metadataService", BACKEND_SERVICE);
         context.put("toolingVersion", versions.tooling());
         context.put("junitVersion", versions.junit());
         context.put("assertjVersion", versions.assertj());

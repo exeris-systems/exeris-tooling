@@ -1,0 +1,16 @@
+        <plugins>
+            <plugin>
+                <groupId>eu.exeris</groupId>
+                <artifactId>exeris-codegen-maven-plugin</artifactId>
+                <configuration>
+                    <!-- The services this one consumes: the generated code gets their types and a
+                         client from the contract each service's jar carries. -->
+                    <peers>
+{{peers}}                    </peers>
+                </configuration>
+                <!-- Builds each producer before this service without putting it on this service's
+                     classpath. Its own dependencies are not wanted in the plugin's realm. -->
+                <dependencies>
+{{dependencies}}                </dependencies>
+            </plugin>
+        </plugins>

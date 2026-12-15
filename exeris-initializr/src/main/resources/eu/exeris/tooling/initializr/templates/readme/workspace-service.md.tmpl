@@ -1,0 +1,166 @@
+# {{nameXml}}
+
+A service of the workspace in the parent directory, with one entity,
+`{{packageName}}.domain.{{entityName}}`. Its build generates the rest from it: the HTTP handler,
+service and repository, the database migration, the OpenAPI document, the application's entry point,
+and tests for all of them. It builds on `eu.exeris:exeris-app-starter` {{toolingVersion}}, and its
+`pom.xml` adds only what the starter leaves to the application: the {{databaseLabel}} JDBC driver, and
+JUnit 5 and AssertJ for the generated tests. The versions are the root's.
+
+## Build
+
+From the workspace root, `sh first-build.sh` is the first build, and later `mvn -pl {{artifactId}} -am verify`
+builds this service and the services it consumes. `mvn verify` writes `target/lib/` and
+`target/{{artifactId}}.jar`. That jar starts from any directory with `java -jar`: its manifest names
+`{{packageName}}.Application`, lists the jars in `lib/` as its class path and grants native access.
+{{#hasPeers}}
+## Peers
+
+This service consumes the services below. Its build reads each one's contract from the service's jar
+and generates the peer types under `{{packageName}}.peers.<peer>`, and a client for each.
+A peer client takes the peer's authority as a constructor argument and reads no configuration key,
+so the code that constructs it passes one:
+
+| Peer | Authority in the compose network | Authority on the host |
+|---|---|---|
+{{peers}}{{/hasPeers}}{{#frontend}}
+## Frontend
+
+This service carries the workspace's frontend, `frontend/` in the workspace root. Its development
+server forwards API requests to `localhost:{{httpPort}}`, which is this service's port.
+
+```bash
+cd ../frontend
+npm install
+npm run generate
+cd app
+npm install
+npm start
+```
+
+`npm run generate` reads `../{{artifactId}}/target/classes/exeris-metadata` and writes the Angular
+application into `frontend/app/`. Run it again after a build that changed an entity.
+{{#hasPeers}}`frontend/exeris-codegen.json` names each peer's contract directory, `../<peer>/target/classes`,
+which holds `META-INF/exeris/contract/` once the peer's build has run `process-classes`.
+{{/hasPeers}}{{/frontend}}
+## Consuming another service
+
+A service consumes the services written before it, because `--consumes` names services that exist.
+To make this service consume another by hand, add to its `pom.xml` the two blocks the initializr
+writes for a peer. Under `<build><plugins>`:
+
+```xml
+<plugin>
+    <groupId>eu.exeris</groupId>
+    <artifactId>exeris-codegen-maven-plugin</artifactId>
+    <configuration>
+        <peers>
+            <peer>
+                <name>other</name>
+                <coordinate>${project.groupId}:other:${project.version}</coordinate>
+            </peer>
+        </peers>
+    </configuration>
+    <dependencies>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>other</artifactId>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+    </dependencies>
+</plugin>
+```
+
+The plugin dependency orders the reactor, so `other` builds first, and puts nothing of it on this
+service's classpath. If `other` already consumes this service, directly or through others, the edit
+closes a cycle, and Maven refuses a reactor with a cycle.
+{{#postgresql}}
+## Run
+
+From the workspace root:
+
+```bash
+sh first-build.sh
+{{#frontend}}(cd frontend && npm install && npm run generate)
+{{/frontend}}docker compose up --build
+```
+
+This service is the compose services `migrate-{{artifactId}}`, which applies
+`{{artifactId}}/src/main/generated/java/db/migration` to the database `{{databaseName}}` and exits, and
+`{{artifactId}}`, built from `{{artifactId}}/Dockerfile`, which starts after it. The role `{{databaseName}}`
+owns its database and cannot bypass row-level security, which the kernel requires of an application
+that registers a tenant policy. Its password is `{{databaseName}}`, as `compose/databases.sql` writes it.
+The passwords are literals for local development, and a deployment sets the `EXERIS_PERSISTENCE_*`
+variables itself.
+
+The service publishes host port {{httpPort}} and the PostgreSQL server publishes 5432. Another
+workspace or project that publishes the same port cannot run beside this one: change the host side of
+`ports:` under `{{artifactId}}` and `postgres` in `docker-compose.yml`.
+
+### The service on the host
+
+| System property | Value |
+|---|---|
+| `exeris.http.port` | `{{httpPort}}` |
+| `exeris.persistence.jdbcUrl` | `{{jdbcUrl}}` |
+| `exeris.persistence.username` | `{{databaseName}}` |
+| `exeris.persistence.password` | `{{databaseName}}` |
+| `exeris.persistence.runMigrations` | `true` |
+
+After a build, from the workspace root:
+
+```bash
+docker compose run --rm migrate-{{artifactId}}
+java -Dexeris.http.port={{httpPort}} \
+    -Dexeris.persistence.jdbcUrl={{jdbcUrl}} \
+    -Dexeris.persistence.username={{databaseName}} -Dexeris.persistence.password={{databaseName}} \
+    -Dexeris.persistence.runMigrations=true \
+    -jar {{artifactId}}/target/{{artifactId}}.jar
+```
+
+`docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
+`{{artifactId}}` service before starting it on the host, which uses the same port.
+
+### After you change an entity
+
+Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
+entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change rewrites
+`V3000000__foreign_keys.sql`. A renamed or removed entity, or a change of tenancy, leaves an applied
+migration with no file. `migrate-{{artifactId}}` then exits with `Migration checksum mismatch` or
+`Detected applied migration not resolved locally`, and `{{artifactId}}` does not start. In development,
+drop the data and start again:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+An entity added with no relation only adds migrations, and applies on the next start. A schema that
+holds data you keep needs a migration you write; the generated ones describe an empty database.
+
+A database that holds only the kernel's tables, because the service started before
+`migrate-{{artifactId}}` ran, is refused too: Flyway will not migrate a schema that has no history
+table. Baseline it at version 0, which applies every generated migration:
+
+```bash
+docker compose run --rm migrate-{{artifactId}} -url=jdbc:postgresql://postgres:5432/{{databaseName}} \
+    -user={{databaseName}} -password={{databaseName}} -baselineVersion=0 baseline
+docker compose run --rm migrate-{{artifactId}}
+```
+
+A database whose tables were created by hand, with `psql`, cannot be baselined: Flyway never applies a
+migration below the baseline, so an entity added later would get no table. Drop it with
+`docker compose down -v`.
+{{/postgresql}}{{^postgresql}}
+## Run
+
+H2 builds the service and runs its generated tests with no database server, but it does not run the
+generated migrations, so a service started on it has no tables of its own. To run the service,
+generate the workspace with `--database=postgresql`.
+{{/postgresql}}
