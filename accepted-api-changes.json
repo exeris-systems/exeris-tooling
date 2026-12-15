@@ -153,5 +153,11 @@
     "since": "0.12",
     "adr": "ADR-091",
     "justification": "The initializr writes the integration-tests option as a request component, which is what a form binds to, so the canonical constructor and a record pattern over the request take an eighth value; a caller that builds the request with seven values is unchanged. A project written for PostgreSQL gets a role and a database named after its artifactId, so a name PostgreSQL refuses or already holds, a name that collides with a service of the compose file, and a name that is not lower-case letters and digits in hyphen-separated runs starting with a letter, which Docker refuses as the image name of the compose file, are refused on construction where they were written into a compose file that could not start. docs/migration/0.12.0/java-09-a-project-written-by-exeris-initializr-runs-with-one-command.md carries the steps."
+  },
+  {
+    "signature": "exeris.integrationTests (exeris-codegen-maven-plugin): a build with a TENANT or UNIVERSE entity whose routes declare access gets the integration-test tree, where EXT-GEN-3105 withheld it; the tree needs org.testcontainers:testcontainers-postgresql and org.postgresql:postgresql at test scope (EXT-PLUG-2004 names a missing one) and a Docker daemon or -Dexeris.it.postgres.url at run time",
+    "since": "0.12",
+    "adr": "ADR-058",
+    "justification": "Tenant isolation and row-level security are properties of PostgreSQL, so the tree of a tenant-partitioned build runs there or not at all (ADR-058 Amendment 2). The property asks for the tests, and a second property would leave a tenant build that set the first one without them. A build that has it on and does not want the tests sets it to false. A build whose entities are all GLOBAL is unchanged. docs/migration/0.12.0/java-12-integration-tests-on-postgresql-for-tenant-scopes.md carries the steps."
   }
 ]

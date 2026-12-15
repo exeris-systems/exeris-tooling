@@ -27,9 +27,13 @@ import java.util.Objects;
  *       ({@code KernelRepositoryGenerator.importsJackson}).</li>
  *   <li>{@code org.junit.jupiter:junit-jupiter-api} and {@code org.assertj:assertj-core} — for the
  *       generated tests, the only two libraries ADR-058 lets them import.</li>
- *   <li>{@code com.h2database:h2} — for the generated integration tests (ADR-058 Amendment 1),
- *       which import nothing from it: their JDBC URL loads it at test runtime. Listed so a build
- *       without it is told before the boot fails.</li>
+ *   <li>{@code com.h2database:h2} — for the generated integration tests of a build whose entities
+ *       are all {@code GLOBAL} (ADR-058 Amendment 1), which import nothing from it: their JDBC URL
+ *       loads it at test runtime. Listed so a build without it is told before the boot fails.</li>
+ *   <li>{@code org.testcontainers:testcontainers-postgresql} and {@code org.postgresql:postgresql}
+ *       — for the generated integration tests of a build with a tenant-partitioned entity (ADR-058
+ *       Amendment 2), which boot on PostgreSQL. {@code ApplicationUnderTest} imports the first; the
+ *       second is the driver its JDBC URL loads at test runtime.</li>
  * </ul>
  *
  * <p>The emitted {@code Application} Javadoc names the same main-source artefacts under the same
@@ -135,20 +139,32 @@ public final class RequiredCompileArtifacts {
 
     /**
      * Returns the artefacts the generated integration tests need beyond the main sources' own
-     * (ADR-058 Amendment 1): the two the generated tests import, and the H2 database they boot the
-     * application on, which no emitted file imports and the JDBC URL loads at test runtime.
+     * (ADR-058 Amendments 1 and 2): the two the generated tests import, and the database they boot
+     * the application on. A build whose entities are all {@code GLOBAL} boots on H2, which no
+     * emitted file imports and the JDBC URL loads at test runtime. A build with a tenant-partitioned
+     * entity boots on PostgreSQL: the support class imports {@code testcontainers-postgresql}, and
+     * the PostgreSQL driver is loaded by the JDBC URL.
      *
      * @param domains every entity this build emits integration tests for
-     * @return JUnit 5's API, AssertJ and H2; empty when {@code domains} is empty, because no
-     *         integration test is emitted without a domain
+     * @return JUnit 5's API, AssertJ and the database; empty when {@code domains} is empty, because
+     *         no integration test is emitted without a domain
      */
     public static List<Requirement> forGeneratedIntegrationTests(List<DomainMetadata> domains) {
         if (domains == null || domains.isEmpty()) {
             return List.of();
         }
         List<Requirement> required = new ArrayList<>(forGeneratedTests(domains));
-        required.add(new Requirement("com.h2database", "h2", Classpath.TEST,
-                "the generated integration tests, which boot the application on an in-memory H2 database"));
+        if (KernelIntegrationSupportGenerator.bootsOnPostgres(domains)) {
+            required.add(new Requirement("org.testcontainers", "testcontainers-postgresql", Classpath.TEST,
+                    "the generated ApplicationUnderTest, which starts PostgreSQL with Testcontainers"
+                            + " (the build has a tenant-partitioned entity)"));
+            required.add(new Requirement("org.postgresql", "postgresql", Classpath.TEST,
+                    "the generated integration tests, which boot the application on PostgreSQL"
+                            + " (the build has a tenant-partitioned entity)"));
+        } else {
+            required.add(new Requirement("com.h2database", "h2", Classpath.TEST,
+                    "the generated integration tests, which boot the application on an in-memory H2 database"));
+        }
         return List.copyOf(required);
     }
 }

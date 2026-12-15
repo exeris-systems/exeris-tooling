@@ -1,0 +1,75 @@
+package com.shop.handler;
+
+import com.shop.testsupport.IntegrationHttp;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Generated integration test of the {@code /ledgers} routes of {@code Ledger}, on the booted
+ * application (ADR-058 Amendment 1). Failsafe runs it, by name.
+ * <p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at
+ * test runtime, and nothing else.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+@DisplayName("Ledger over HTTP on the booted application")
+public final class LedgerCrudIT {
+    private static final String PATH = "/ledgers";
+
+    private static final String KEY = "id";
+
+    private static final String ABSENT_ID = "00000000-0000-4000-8000-000000000001";
+
+    @Test
+    @DisplayName("a GET of a row that does not exist is 404")
+    void anAbsentRowIsNotFound() {
+        IntegrationHttp.Response response = IntegrationHttp.send("GET", PATH + "/" + ABSENT_ID, null, bearer());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("a GET of a key that is not a UUID is 400")
+    void aMalformedKeyIsBadRequest() {
+        IntegrationHttp.Response response = IntegrationHttp.send("GET", PATH + "/not-a-uuid", null, bearer());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("POST 201, GET 200 with the posted values, listed, PUT 200, DELETE 204, then 404 and unlisted")
+    void aRowRoundTripsThroughEveryRoute() {
+        String id = postRow(PATH, "{\"name\":\"sample\"}");
+        IntegrationHttp.Response read = IntegrationHttp.send("GET", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(read.status()).as(read.body()).isEqualTo(200);
+        Assertions.assertThat(read.body()).contains("\"name\":\"sample\"");
+        IntegrationHttp.Response listed = IntegrationHttp.send("GET", PATH + "?size=100", null, bearer());
+        Assertions.assertThat(listed.status()).as(listed.body()).isEqualTo(200);
+        Assertions.assertThat(IntegrationHttp.listed(PATH, id, bearer())).as("listed").isTrue();
+        IntegrationHttp.Response updated = IntegrationHttp.send("PUT", PATH + "/" + id, "{\"name\":\"sample\",\"version\":0}", bearer());
+        Assertions.assertThat(updated.status()).as(updated.body()).isEqualTo(200);
+        IntegrationHttp.Response deleted = IntegrationHttp.send("DELETE", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(deleted.status()).as(deleted.body()).isEqualTo(204);
+        IntegrationHttp.Response gone = IntegrationHttp.send("GET", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(gone.status()).as(gone.body()).isEqualTo(404);
+        Assertions.assertThat(IntegrationHttp.listed(PATH, id, bearer())).as("listed after the delete").isFalse();
+    }
+
+    @Test
+    @DisplayName("a PUT carrying the version an earlier PUT replaced is 409")
+    void anUpdateCarryingAReplacedVersionIsConflict() {
+        String id = postRow(PATH, "{\"name\":\"sample\"}");
+        IntegrationHttp.Response first = IntegrationHttp.send("PUT", PATH + "/" + id, "{\"name\":\"sample\",\"version\":0}", bearer());
+        Assertions.assertThat(first.status()).as(first.body()).isEqualTo(200);
+        IntegrationHttp.Response stale = IntegrationHttp.send("PUT", PATH + "/" + id, "{\"name\":\"sample\",\"version\":0}", bearer());
+        Assertions.assertThat(stale.status()).as(stale.body()).isEqualTo(409);
+    }
+
+    private static String bearer() {
+        return null;
+    }
+
+    private static String postRow(String path, String json) {
+        IntegrationHttp.Response created = IntegrationHttp.send("POST", path, json, bearer());
+        Assertions.assertThat(created.status()).as(created.body()).isEqualTo(201);
+        return IntegrationHttp.idOf(created.body(), KEY);
+    }
+}

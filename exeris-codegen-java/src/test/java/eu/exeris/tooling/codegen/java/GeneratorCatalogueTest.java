@@ -286,7 +286,8 @@ class GeneratorCatalogueTest {
         assertThat(writers).contains("KernelApplicationGenerator", "KernelTestSupportGenerator",
                 "KernelHandlerTestGenerator", "KernelServiceTestGenerator",
                 "KernelRepositoryTestGenerator", "KernelSagaTestGenerator", "KernelIntegrationSupportGenerator",
-                "KernelCrudIntegrationTestGenerator", "KernelRoutePolicyIntegrationTestGenerator");
+                "KernelCrudIntegrationTestGenerator", "KernelRoutePolicyIntegrationTestGenerator",
+                "KernelTenantIsolationIntegrationTestGenerator", "KernelRowLevelSecurityIntegrationTestGenerator");
         Set<String> named = new TreeSet<>();
         rows.forEach(row -> named.add(row.get("generator").asText()));
         assertThat(named).containsExactlyElementsOf(writers);

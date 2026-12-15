@@ -1,0 +1,120 @@
+package com.shop.testsupport;
+
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.security.interfaces.RSAPublicKey;
+import java.util.Arrays;
+import java.util.Base64;
+
+/**
+ * Mints the tokens the generated integration tests present, and publishes the key
+ * that verifies them (ADR-058 Amendment 1).
+ * <p>The RSA key pair is made when this class is first used, never stored in source.
+ * A token is a compact RS256 JWT carrying the key id, the issuer and audience the
+ * kernel is configured with, a fixed UUID subject, an expiry an hour ahead and, when
+ * scopes are given, a space-delimited {@code scope} claim.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+public final class IntegrationTokens {
+    /**
+     * The signing key's id.
+     */
+    public static final String KEY_ID = "exeris-it";
+
+    /**
+     * The issuer of every token.
+     */
+    public static final String ISSUER = "urn:exeris:it";
+
+    /**
+     * The audience of every token.
+     */
+    public static final String AUDIENCE = "urn:exeris:it";
+
+    /**
+     * The subject of every token.
+     */
+    public static final String SUBJECT = "01890000-0000-7000-8000-000000000001";
+
+    private static final KeyPair KEYS = generate();
+
+    private IntegrationTokens() {
+    }
+
+    /**
+     * Returns an {@code Authorization} header value carrying a fresh token.
+     * @param scopes the scopes the token carries; none for a token without the claim
+     * @return {@code Bearer <token>}
+     */
+    public static String bearer(String... scopes) {
+        return "Bearer " + token(scopes);
+    }
+
+    /**
+     * Mints a token.
+     * @param scopes the scopes the token carries; none for a token without the claim
+     * @return the compact JWT
+     */
+    public static String token(String... scopes) {
+        long now = System.currentTimeMillis() / 1000;
+        String header = "{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"" + KEY_ID + "\"}";
+        StringBuilder claims = new StringBuilder()
+                .append("{\"iss\":\"").append(ISSUER)
+                .append("\",\"aud\":\"").append(AUDIENCE)
+                .append("\",\"sub\":\"").append(SUBJECT)
+                .append("\",\"iat\":").append(now)
+                .append(",\"exp\":").append(now + 3600);
+        if (scopes.length > 0) {
+            claims.append(",\"scope\":\"").append(String.join(" ", scopes)).append('"');
+        }
+        claims.append('}');
+        String signingInput = encode(header.getBytes(StandardCharsets.UTF_8)) + "."
+                + encode(claims.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            Signature signature = Signature.getInstance("SHA256withRSA");
+            signature.initSign(KEYS.getPrivate());
+            signature.update(signingInput.getBytes(StandardCharsets.US_ASCII));
+            return signingInput + "." + encode(signature.sign());
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("signing a token failed", e);
+        }
+    }
+
+    /**
+     * Returns the JWKS document publishing the verification key.
+     * @return the document, one RS256 signing key under {@link #KEY_ID}
+     */
+    public static String jwks() {
+        RSAPublicKey key = (RSAPublicKey) KEYS.getPublic();
+        return "{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"" + KEY_ID
+                + "\",\"alg\":\"RS256\",\"use\":\"sig\",\"n\":\""
+                + unsigned(key.getModulus())
+                + "\",\"e\":\"" + unsigned(key.getPublicExponent()) + "\"}]}";
+    }
+
+    private static KeyPair generate() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("no RSA key pair generator", e);
+        }
+    }
+
+    private static String encode(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String unsigned(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return encode(bytes);
+    }
+}

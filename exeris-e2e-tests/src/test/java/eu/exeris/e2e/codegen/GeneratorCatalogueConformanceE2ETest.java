@@ -18,6 +18,8 @@ import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationSupportGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRoutePolicyIntegrationTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelRowLevelSecurityIntegrationTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelTenantIsolationIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelSagaTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelServiceTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelTestSupportGenerator;
@@ -66,8 +68,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The base package is passed explicitly: the pipeline's fallback reads it from the domain whose
  * fully qualified name sorts first.
  *
- * <p>The integration-test tree is written for a build of {@code GLOBAL} entities only (ADR-058
- * Amendment 1), which the main fixture is not, so a second, smaller build reaches its rows.
+ * <p>The integration-test tree is written for a build whose tenant-partitioned entities declare access
+ * (ADR-058 Amendments 1 and 2), which the main fixture's are not, so a second, smaller build reaches its
+ * rows: a {@code GLOBAL} entity and a {@code TENANT} one.
  */
 @Tag("e2e")
 @Tag("codegen")
@@ -306,7 +309,16 @@ class GeneratorCatalogueConformanceE2ETest {
         for (DomainMetadata domain : domains) {
             attribute(writers, crud.generate(domain, IT_BASE_PACKAGE, domains),
                     KernelCrudIntegrationTestGenerator.class.getSimpleName());
+            GeneratedFile isolation = new KernelTenantIsolationIntegrationTestGenerator()
+                    .generate(domain, IT_BASE_PACKAGE, domains);
+            if (isolation != null) {
+                attribute(writers, isolation, KernelTenantIsolationIntegrationTestGenerator.class.getSimpleName());
+            }
         }
+        GeneratedFile rowLevelSecurity = new KernelRowLevelSecurityIntegrationTestGenerator()
+                .generate(domains, IT_BASE_PACKAGE);
+        assertThat(rowLevelSecurity).as("the tenant entity yields the row-level-security test").isNotNull();
+        attribute(writers, rowLevelSecurity, KernelRowLevelSecurityIntegrationTestGenerator.class.getSimpleName());
         GeneratedFile routePolicy = new KernelRoutePolicyIntegrationTestGenerator()
                 .generate(domains, IT_BASE_PACKAGE);
         assertThat(routePolicy).as("the scoped entity yields the route-policy integration test").isNotNull();
@@ -314,9 +326,38 @@ class GeneratorCatalogueConformanceE2ETest {
         return writers;
     }
 
-    /** A build the integration tests are written for: one GLOBAL entity whose routes demand a scope. */
+    /**
+     * A build the integration tests are written for: one GLOBAL entity whose routes demand a scope,
+     * and one TENANT entity whose routes demand an identity.
+     */
     private static Map<String, String> integrationSources() {
-        return Map.of("eu/exeris/e2e/catalogueit/domain/Permit.java", """
+        return Map.of("eu/exeris/e2e/catalogueit/domain/Dossier.java", """
+                package eu.exeris.e2e.catalogueit.domain;
+
+                import eu.exeris.sdk.annotation.ExerisDomain;
+                import eu.exeris.sdk.annotation.Field;
+                import eu.exeris.sdk.annotation.RouteAccess;
+                import eu.exeris.sdk.annotation.system.TenantId;
+
+                import java.util.UUID;
+
+                @ExerisDomain(module = "permits", path = "/dossiers", dataScope = ExerisDomain.DataScope.TENANT)
+                @RouteAccess(RouteAccess.Level.AUTHENTICATED)
+                public class Dossier {
+                    private UUID id;
+                    @Field(label = "Subject")
+                    private String subject;
+                    @Field(label = "Tenant")
+                    @TenantId
+                    private UUID tenantId;
+                    public UUID getId() { return id; }
+                    public void setId(UUID id) { this.id = id; }
+                    public String getSubject() { return subject; }
+                    public void setSubject(String subject) { this.subject = subject; }
+                    public UUID getTenantId() { return tenantId; }
+                    public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
+                }
+                """, "eu/exeris/e2e/catalogueit/domain/Permit.java", """
                 package eu.exeris.e2e.catalogueit.domain;
 
                 import eu.exeris.sdk.annotation.ExerisDomain;

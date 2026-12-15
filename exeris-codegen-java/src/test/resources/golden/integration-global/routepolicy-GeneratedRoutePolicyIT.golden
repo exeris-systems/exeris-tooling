@@ -1,0 +1,103 @@
+package com.shop;
+
+import com.shop.testsupport.IntegrationHttp;
+import com.shop.testsupport.IntegrationTokens;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Generated integration test of the route policy the booted application binds
+ * (ADR-058 Amendment 1, ADR-105). Failsafe runs it, by name.
+ * <p>Each expected requirement comes from the declarations; each request is built
+ * from the entity's path, not from the routing table {@code GeneratedRoutePolicy}
+ * holds, so the router and that table are compared on a real boot.
+ * <p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at
+ * test runtime, and nothing else.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+@DisplayName("The generated route policy, on the booted application")
+public final class GeneratedRoutePolicyIT {
+    private static final String KEY = "00000000-0000-4000-8000-000000000001";
+
+    @Test
+    @DisplayName("every route of /notes is 401 without a token, with a query string and on HEAD")
+    void noteRoutesRefuseAnAnonymousCaller() {
+        status("GET", "/notes", null, null, 401);
+        status("GET", "/notes?x=1", null, null, 401);
+        status("GET", "/notes/" + KEY, null, null, 401);
+        status("GET", "/notes/" + KEY + "?x=1", null, null, 401);
+        status("HEAD", "/notes/" + KEY, null, null, 401);
+        status("POST", "/notes", "{}", null, 401);
+        status("PUT", "/notes/" + KEY, "{}", null, 401);
+        status("DELETE", "/notes/" + KEY, null, null, 401);
+    }
+
+    @Test
+    @DisplayName("/notes is 403 for a verified caller holding none of [note:read, note:write]")
+    void noteRoutesRefuseACallerWithoutTheScope() {
+        status("GET", "/notes/" + KEY, null, IntegrationTokens.bearer(), 403);
+    }
+
+    @Test
+    @DisplayName("/notes passes for a caller holding any one of [note:read, note:write]")
+    void noteRoutesAdmitEachDeclaredScope() {
+        admitted("GET", "/notes/" + KEY, IntegrationTokens.bearer("note:read"));
+        admitted("GET", "/notes/" + KEY, IntegrationTokens.bearer("note:write"));
+    }
+
+    @Test
+    @DisplayName("POST /notes/{id}/actions/archive is 401 without a token")
+    void noteArchiveActionRefusesAnAnonymousCaller() {
+        status("POST", "/notes/" + KEY + "/actions/archive", "{}", null, 401);
+    }
+
+    @Test
+    @DisplayName("POST /notes/{id}/actions/archive is 403 for a verified caller holding none of [note:archive]")
+    void noteArchiveActionRefusesACallerWithoutTheScope() {
+        status("POST", "/notes/" + KEY + "/actions/archive", "{}", IntegrationTokens.bearer(), 403);
+        status("POST", "/notes/" + KEY + "/actions/archive", "{}", IntegrationTokens.bearer("note:read", "note:write"), 403);
+    }
+
+    @Test
+    @DisplayName("POST /notes/{id}/actions/archive passes for a caller holding any one of [note:archive]")
+    void noteArchiveActionAdmitsEachDeclaredScope() {
+        admitted("POST", "/notes/" + KEY + "/actions/archive", IntegrationTokens.bearer("note:archive"));
+    }
+
+    @Test
+    @DisplayName("every route of /drafts is 401 without a token, with a query string and on HEAD")
+    void draftRoutesRefuseAnAnonymousCaller() {
+        status("GET", "/drafts", null, null, 401);
+        status("GET", "/drafts?x=1", null, null, 401);
+        status("GET", "/drafts/" + KEY, null, null, 401);
+        status("GET", "/drafts/" + KEY + "?x=1", null, null, 401);
+        status("HEAD", "/drafts/" + KEY, null, null, 401);
+        status("POST", "/drafts", "{}", null, 401);
+        status("PUT", "/drafts/" + KEY, "{}", null, 401);
+        status("DELETE", "/drafts/" + KEY, null, null, 401);
+    }
+
+    @Test
+    @DisplayName("/drafts passes for a verified caller with no scope")
+    void draftRoutesAdmitAnyVerifiedCaller() {
+        admitted("GET", "/drafts/" + KEY, IntegrationTokens.bearer());
+    }
+
+    @Test
+    @DisplayName("the public routes of /notices reach the handler without a token")
+    void noticeRoutesAdmitAnAnonymousCaller() {
+        status("GET", "/notices/" + KEY, null, null, 404);
+    }
+
+    private static void status(String method, String path, String json, String bearer,
+            int expected) {
+        IntegrationHttp.Response response = IntegrationHttp.send(method, path, json, bearer);
+        Assertions.assertThat(response.status()).as(method + " " + path + ": " + response.body()).isEqualTo(expected);
+    }
+
+    private static void admitted(String method, String path, String bearer) {
+        IntegrationHttp.Response response = IntegrationHttp.send(method, path, "POST".equals(method) ? "{}" : null, bearer);
+        Assertions.assertThat(response.status()).as(method + " " + path + ": " + response.body()).isNotIn(401, 403);
+    }
+}

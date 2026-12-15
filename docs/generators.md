@@ -164,15 +164,17 @@ existing key is removed or changes meaning or type.
 
 | Row | Generator | Artefact | Path template | Cardinality | Condition | ADR |
 |---|---|---|---|---|---|---|
-| `integration-test-support` | `KernelIntegrationSupportGenerator` | The class that boots the generated application once per test JVM on in-memory H2, and the HTTP helper the integration tests send their requests through. | `{app}/testsupport/{ApplicationUnderTest,IntegrationHttp}.java` | fixed-set | every entity `GLOBAL`, none with graph metadata or a `@Blob` field, and no `@CapabilityModule`; otherwise nothing is written (`EXT-GEN-3105`) | ADR-058 |
+| `integration-test-support` | `KernelIntegrationSupportGenerator` | The class that boots the generated application once per test JVM, on in-memory H2 or, for a build with a tenant-partitioned entity, on PostgreSQL, and the HTTP helper the integration tests send their requests through. | `{app}/testsupport/{ApplicationUnderTest,IntegrationHttp}.java` | fixed-set | no entity with graph metadata or a `@Blob` field, no `@CapabilityModule`, and every tenant-partitioned entity with routes declaring access on them; otherwise nothing is written (`EXT-GEN-3105`) | ADR-058 |
 | `integration-test-tokens` | `KernelIntegrationSupportGenerator` | The RSA key pair made at test runtime, its JWKS document, and the RS256 tokens the integration tests present. | `{app}/testsupport/IntegrationTokens.java` | zero-or-one | as `integration-test-support`, and some route demands a verified identity (ADR-105) | ADR-058 |
 | `route-policy-integration-test` | `KernelRoutePolicyIntegrationTestGenerator` | The integration test of the route policy the booted application binds: 401, 403 and admission per declared requirement. | `{app}/GeneratedRoutePolicyIT.java` | zero-or-one | as `integration-test-support`, and some route demands a verified identity (ADR-105) | ADR-058 |
+| `row-level-security-integration-test` | `KernelRowLevelSecurityIntegrationTestGenerator` | The integration test of the row-level security of the PostgreSQL the application boots on: the role, the forced policies and what a session sees per tenant setting. | `{app}/RowLevelSecurityIT.java` | zero-or-one | as `integration-test-support`, and some entity is tenant-partitioned | ADR-058 |
 
 ### Integration test root, entity scope
 
 | Row | Generator | Artefact | Path template | Cardinality | Condition | ADR |
 |---|---|---|---|---|---|---|
 | `crud-integration-test` | `KernelCrudIntegrationTestGenerator` | The integration test of the entity's CRUD routes on the booted application. | `{base}/handler/{E}CrudIT.java` | zero-or-one | `@ExerisDomain(restApi = true)`, the default, when `integration-test-support` is written | ADR-058 |
+| `tenant-isolation-integration-test` | `KernelTenantIsolationIntegrationTestGenerator` | The integration test of the isolation of two tenants on the entity's routes of the application booted on PostgreSQL. | `{base}/handler/{E}TenantIsolationIT.java` | zero-or-one | `@ExerisDomain(restApi = true)` on a tenant-partitioned entity whose create body can be synthesized, when `integration-test-support` is written | ADR-058 |
 
 ## Ambiguous rows
 

@@ -184,14 +184,16 @@ public class GenerateMojo extends AbstractMojo {
     File testOutputDir;
 
     /**
-     * Emit the generated integration tests (ADR-058 Amendment 1), which boot the generated
-     * application on an in-memory H2 database and call it over HTTP. Opt-in, for the reason
-     * {@link #generateTests} is, and because it costs more: {@code com.h2database:h2} at test scope,
-     * a kernel driver on the test runtime classpath and a {@code maven-failsafe-plugin} binding,
-     * which {@code exeris-app-parent}'s {@code exeris-integration-tests} profile supplies once the
-     * default root exists. A build whose entities are not all {@code GLOBAL},
-     * or that boots the graph or storage subsystem or a capability composition, gets none and a
-     * warning ({@code EXT-GEN-3105}).
+     * Emit the generated integration tests (ADR-058 Amendments 1 and 2), which boot the generated
+     * application on a database and call it over HTTP: in-memory H2 for a build whose entities are
+     * all {@code GLOBAL}, PostgreSQL for a build with a tenant-partitioned entity. Opt-in, for the
+     * reason {@link #generateTests} is, and because it costs more: {@code com.h2database:h2} at test
+     * scope, or {@code org.testcontainers:testcontainers-postgresql} and
+     * {@code org.postgresql:postgresql} with Docker or a server, a kernel driver on the test runtime
+     * classpath and a {@code maven-failsafe-plugin} binding, which {@code exeris-app-parent}'s
+     * {@code exeris-integration-tests} profile supplies once the default root exists. A build whose
+     * tenant-partitioned entity declares no access on its routes, or that boots the graph or storage
+     * subsystem or a capability composition, gets none and a warning ({@code EXT-GEN-3105}).
      */
     @Parameter(property = "exeris.integrationTests", defaultValue = "false")
     boolean generateIntegrationTests;
@@ -598,7 +600,7 @@ public class GenerateMojo extends AbstractMojo {
     /**
      * Warns, with {@code EXT-PLUG-2004}, for each artefact the emitted code needs that this
      * module's collected dependencies do not put on its classpath: what it imports, on the classpath
-     * that compiles it, and H2, which the generated integration tests load at test runtime.
+     * that compiles it, and the database driver the generated integration tests load at test runtime.
      *
      * <p>Runs only where this module compiles the generated tree, which is what registering it as
      * a source root means: with {@code exeris.addCompileSourceRoot=false} another module compiles
@@ -655,7 +657,7 @@ public class GenerateMojo extends AbstractMojo {
                     "javac will fail on a missing package, or the integration tests on a missing driver",
                     "needed by",
                     "Declare each at test scope; " + STARTER + " declares no test library "
-                            + "(ADR-058), and exeris-app-bom manages the H2 version.")));
+                            + "(ADR-058), and exeris-app-bom manages the H2 and Testcontainers versions.")));
         }
         if (missingMain.isEmpty() && missingTest.isEmpty()) {
             getLog().info("Classpath carries all " + required.size()

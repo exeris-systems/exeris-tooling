@@ -64,7 +64,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The fixture holds one entity per kind of case: a plain one with length and numeric bounds, a
  * versioned, soft-deleted and audited one, a pair joined by a required {@code MANY_TO_ONE} and an
  * optional self reference, one whose routes and an action demand scopes, one that demands an
- * identity only, and a public one. A second build with a {@code TENANT} entity gets no tree.
+ * identity only, and a public one. A second build, with a {@code TENANT} entity whose routes declare
+ * no access, gets no tree; a build whose tenant entities declare it is
+ * {@code GeneratedPostgresIntegrationTestsCompileE2ETest}'s.
  */
 @Tag("e2e")
 @Tag("boot")
@@ -166,7 +168,7 @@ class GeneratedIntegrationTestsE2ETest {
     }
 
     @Test
-    @DisplayName("a build with a TENANT entity gets no integration-test tree and is told why (EXT-GEN-3105)")
+    @DisplayName("a TENANT entity whose routes declare no access gets no integration-test tree and is told why (EXT-GEN-3105)")
     void tenantBuildIsWithheld() throws IOException {
         Path tenantWorkspace = workspace.resolve("tenant");
         Path classes = tenantWorkspace.resolve("target/classes");
@@ -200,7 +202,8 @@ class GeneratedIntegrationTestsE2ETest {
 
         assertThat(withheld.withheld()).isTrue();
         assertThat(withheld.filesWritten()).isZero();
-        assertThat(withheld.withheldReason()).contains("eu.exeris.e2e.ittenant.domain.Invoice", "TENANT");
+        assertThat(withheld.withheldReason()).contains("eu.exeris.e2e.ittenant.domain.Invoice", "TENANT",
+                "declare no access");
         assertThat(itRoot).doesNotExist();
     }
 

@@ -118,8 +118,8 @@ None: build-time. Each goal runs once per module per build.
 | `generate` | Reading metadata or writing the main tree fails | Error `EXT-PLUG-2002`, ending with the cause |
 | `generate` | Writing the generated-test tree fails | Error `EXT-PLUG-2003` |
 | `generate` | Writing the generated integration-test tree fails | Error `EXT-PLUG-2005` |
-| `generate` | `exeris.integrationTests` on a build the integration tests do not boot: an entity not `GLOBAL`, a graph entity, a `@Blob` field or a `@CapabilityModule` | Warning `EXT-GEN-3105` naming the reason; nothing written or pruned in that root |
-| `generate` | A generated import's artifact, or H2 under `exeris.integrationTests`, is not on the classpath | Warning `EXT-PLUG-2004` naming `groupId:artifactId`; `javac` fails next on a missing import, the integration tests on a missing H2 driver; add H2 at test scope (ADR-058 Amendment 1) |
+| `generate` | `exeris.integrationTests` on a build the integration tests do not boot: a tenant-partitioned entity whose routes declare no access or are public, a graph entity, a `@Blob` field or a `@CapabilityModule` | Warning `EXT-GEN-3105` naming the reason; nothing written or pruned in that root |
+| `generate` | A generated import's artifact, or the database under `exeris.integrationTests` (H2; PostgreSQL's driver for a tenant build), is not on the classpath | Warning `EXT-PLUG-2004` naming `groupId:artifactId`; `javac` fails next on a missing import, the integration tests on a missing driver; add H2, or Testcontainers' PostgreSQL module and the PostgreSQL driver for a tenant build, at test scope (ADR-058 Amendments 1 and 2) |
 | `generate` | A refusal from the pipeline (`EXT-PROC-1033`, `EXT-GEN-3003`) | Failure carrying the pipeline's message |
 | `generate`, `verify-capabilities` | The capability graph does not resolve | Failure `EXT-PLUG-2201`, every problem listed |
 | `verify-capabilities` | Capability metadata cannot be read | Error `EXT-PLUG-2202` |
@@ -149,7 +149,7 @@ Trade-off: binding `generate` before `compile` makes the generated sources part 
 |---|---|
 | [ADR-078](../adr/ADR-078-runtime-driver-gate.md) | `verify-runtime` |
 | [ADR-055](../adr/ADR-055-cap-tier-wall-guard.md) | The Wall scan behind `verify-capabilities` |
-| [ADR-058](../adr/ADR-058-generated-test-emission-channel.md) | `exeris.tests` and the separate test root; Amendment 1, `exeris.integrationTests` and the integration-test root |
+| [ADR-058](../adr/ADR-058-generated-test-emission-channel.md) | `exeris.tests` and the separate test root; Amendment 1, `exeris.integrationTests` and the integration-test root; Amendment 2, PostgreSQL for a tenant build |
 | [ADR-095](../adr/ADR-095-stable-diagnostic-identifiers.md) | The `EXT-PLUG` identifiers, grouped by goal |
 | [ADR-091](../adr/ADR-091-opt-in-application-starter.md) | Which goals `exeris-app-parent` binds, and where |
 | [ADR-048](../adr/ADR-048-cross-app-contract-mesh.md) | The contract artifact `contract` writes and the `peers` `generate` reads: Amendment 3 |

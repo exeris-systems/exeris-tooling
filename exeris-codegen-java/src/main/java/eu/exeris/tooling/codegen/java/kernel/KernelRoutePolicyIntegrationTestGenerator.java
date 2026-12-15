@@ -121,10 +121,9 @@ public final class KernelRoutePolicyIntegrationTestGenerator {
                 .addJavadoc("(ADR-058 Amendment 1, ADR-105). Failsafe runs it, by name.\n")
                 .addJavadoc("<p>Each expected requirement comes from the declarations; each request is built\n")
                 .addJavadoc("from the entity's path, not from the routing table {@code GeneratedRoutePolicy}\n")
-                .addJavadoc("holds, so the router and that table are compared on a real boot.\n")
-                .addJavadoc("<p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at\n")
-                .addJavadoc("test runtime, and nothing else.\n")
-                .addJavadoc("<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n")
+                .addJavadoc("holds, so the router and that table are compared on a real boot.\n");
+        KernelIntegrationSupportGenerator.addRuntimeNeeds(type, allDomains);
+        type.addJavadoc("<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n")
                 .addAnnotation(displayName("The generated route policy, on the booted application"))
                 .addField(FieldSpec.builder(STRING, KEY, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
                         .initializer("$S", KernelTestSamples.FIXED_ID)

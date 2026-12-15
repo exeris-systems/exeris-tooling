@@ -65,6 +65,21 @@ it afterwards. `SharedScopePostgresE2ETest`, `TenantIsolationPostgresBootE2ETest
 `NOSUPERUSER NOBYPASSRLS` role to act as and drop it afterwards; `PostgresTypeMatrixE2ETest` creates
 no role.
 
+`GeneratedIntegrationTestsPostgresE2ETest` is in the same group: it runs the generated integration tests of a build with
+`TENANT`, `UNIVERSE` and `GLOBAL` entities against that server. Its login must be allowed to create roles and databases;
+each run creates its own role and database and drops them afterwards.
+
+The `@Tag("containers")` classes and the `app-integration-tests-postgres` fixture of `exeris-app-starter-it` start PostgreSQL
+through Testcontainers, so they need a reachable Docker. The default build excludes them. The `e2e-containers` profile
+selects them, and the `e2e-containers` CI job runs it; once selected they fail without Docker and never skip.
+
+```bash
+mvn -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
+```
+
+The job then makes Docker unreachable and runs `app-integration-tests-no-docker`, whose build must fail with the message
+that names the three ways out (start Docker, `-Dexeris.it.postgres.url`, `-DskipITs`).
+
 ### SDK examples gate
 
 `SdkExamplesE2ETest` runs the processor and the Java pipeline over the SDK's example sources

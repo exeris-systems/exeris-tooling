@@ -39,6 +39,8 @@ import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRoutePolicyIntegrationTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelRowLevelSecurityIntegrationTestGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelTenantIsolationIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelSagaTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.SagaTriggers;
 import eu.exeris.tooling.codegen.java.kernel.KernelServiceTestGenerator;
@@ -131,6 +133,10 @@ public final class CodegenPipeline {
             new KernelCrudIntegrationTestGenerator();
     private final KernelRoutePolicyIntegrationTestGenerator routePolicyIntegrationTestGenerator =
             new KernelRoutePolicyIntegrationTestGenerator();
+    private final KernelTenantIsolationIntegrationTestGenerator tenantIsolationIntegrationTestGenerator =
+            new KernelTenantIsolationIntegrationTestGenerator();
+    private final KernelRowLevelSecurityIntegrationTestGenerator rowLevelSecurityIntegrationTestGenerator =
+            new KernelRowLevelSecurityIntegrationTestGenerator();
     private final KernelPeerTypeGenerator peerTypeGenerator = new KernelPeerTypeGenerator();
     private final KernelPeerClientGenerator peerClientGenerator = new KernelPeerClientGenerator();
 
@@ -805,10 +811,11 @@ public final class CodegenPipeline {
      * one more: the root has its own {@link OutputWriter} and manifest, so switching either test
      * channel on or off never prunes the other's tree.
      *
-     * <p>The tests boot the generated application on an in-memory H2 database, so they are emitted
-     * only for a build {@link KernelIntegrationScope#withheldReason} accepts. For any other build
-     * nothing is written and nothing is pruned, and the reason is logged as {@code EXT-GEN-3105}
-     * and returned. Zero domains is a no-op, as in {@link #runTests}.
+     * <p>The tests boot the generated application on an in-memory H2 database, or on PostgreSQL
+     * when an entity is tenant-partitioned (ADR-058 Amendment 2), so they are emitted only for a
+     * build {@link KernelIntegrationScope#withheldReason} accepts. For any other build nothing is
+     * written and nothing is pruned, and the reason is logged as {@code EXT-GEN-3105} and returned.
+     * Zero domains is a no-op, as in {@link #runTests}.
      *
      * @param metadataDir         directory holding processor-emitted JSON
      * @param itOutputDir         target root for the integration tests (created if absent);
@@ -858,6 +865,16 @@ public final class CodegenPipeline {
                 continue;
             }
             writeFile(writer, crudIntegrationTestGenerator.generate(domain, basePackage, domains));
+            filesGenerated++;
+            GeneratedFile isolation = tenantIsolationIntegrationTestGenerator.generate(domain, basePackage, domains);
+            if (isolation != null) {
+                writeFile(writer, isolation);
+                filesGenerated++;
+            }
+        }
+        GeneratedFile rowLevelSecurity = rowLevelSecurityIntegrationTestGenerator.generate(domains, basePackage);
+        if (rowLevelSecurity != null) {
+            writeFile(writer, rowLevelSecurity);
             filesGenerated++;
         }
         GeneratedFile routePolicy = routePolicyIntegrationTestGenerator.generate(domains, basePackage);

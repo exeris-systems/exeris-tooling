@@ -129,6 +129,13 @@
                         <pomInclude>*/pom.xml</pomInclude>
                         <pomInclude>initializr-*</pomInclude>
                     </pomIncludes>
+                    <!-- The two fixtures that need Docker, or its absence, run in the e2e-containers
+                         profile and in the job that names them with -Dinvoker.test, which
+                         overrides these lists. -->
+                    <pomExcludes>
+                        <pomExclude>app-integration-tests-postgres/pom.xml</pomExclude>
+                        <pomExclude>app-integration-tests-no-docker/pom.xml</pomExclude>
+                    </pomExcludes>
                     <preBuildHookScript>prebuild</preBuildHookScript>
                     <postBuildHookScript>verify</postBuildHookScript>
                     <streamLogsOnFailures>true</streamLogsOnFailures>
@@ -153,4 +160,28 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The fixture that runs the generated integration tests of a tenant build on PostgreSQL
+             started by Testcontainers, so it needs a reachable Docker. Selected by the e2e-containers
+             job of .github/workflows/build.yml beside exeris-e2e-tests' profile of the same name.
+             app-integration-tests-no-docker is never part of it: it needs Docker to be absent. -->
+        <profile>
+            <id>e2e-containers</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-invoker-plugin</artifactId>
+                        <configuration>
+                            <pomIncludes>
+                                <pomInclude>app-integration-tests-postgres/pom.xml</pomInclude>
+                            </pomIncludes>
+                            <pomExcludes combine.self="override"/>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
