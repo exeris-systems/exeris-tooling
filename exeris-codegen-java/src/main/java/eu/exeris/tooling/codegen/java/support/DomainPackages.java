@@ -78,4 +78,31 @@ public final class DomainPackages {
     public static String sibling(DomainMetadata metadata, String segment) {
         return basePackage(metadata) + "." + segment;
     }
+
+    /**
+     * Returns the package a saga's generated flow lives in. An entity's saga lives in the
+     * {@link #SAGA} sibling of the entity's package. A standalone saga needs no {@code .domain}
+     * package: its flow lives in {@code saga} under the package with a trailing {@code .domain}
+     * removed, when it has one, and under the package itself otherwise.
+     *
+     * @param metadata a domain that declares a saga
+     * @return the package of the flow; never {@code null}
+     */
+    public static String flowPackage(DomainMetadata metadata) {
+        String base = lenientBasePackage(metadata);
+        return base.isEmpty() ? SAGA : base + "." + SAGA;
+    }
+
+    /**
+     * Returns the package without its trailing {@code .domain} segment when it has one, and the
+     * package itself otherwise. The application base package of a build that has no entity, and
+     * only standalone sagas, is derived from it.
+     *
+     * @param metadata a domain, entity or standalone saga
+     * @return the base package; the empty string for the unnamed package
+     */
+    public static String lenientBasePackage(DomainMetadata metadata) {
+        String packageName = metadata.packageName() == null ? "" : metadata.packageName();
+        return packageName.endsWith(DOMAIN_SUFFIX) ? basePackage(packageName) : packageName;
+    }
 }

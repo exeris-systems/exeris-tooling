@@ -268,7 +268,7 @@
       "pathTemplate": "{base}/saga/{Flow}.java",
       "scope": "entity",
       "cardinality": "zero-or-one",
-      "condition": "`@Saga`; `{Flow}` is `@Saga(name)`, default `{E}Saga`, with `Flow` appended unless it already ends in `Flow`",
+      "condition": "`@Saga`, on an entity or on a type with no `@ExerisDomain` (a standalone saga, which is a flow and not an entity); `{Flow}` is `@Saga(name)`, default `{E}Saga`, with `Flow` appended unless it already ends in `Flow`",
       "ambiguousWith": [],
       "adr": null,
       "since": "0.10.0"
@@ -354,7 +354,7 @@
       "pathTemplate": "{app}/Application.java",
       "scope": "project",
       "cardinality": "one",
-      "condition": "at least one `@ExerisDomain`",
+      "condition": "at least one `@ExerisDomain`, or a standalone `@Saga`",
       "ambiguousWith": [],
       "adr": null,
       "since": "0.10.0"
@@ -368,7 +368,7 @@
       "pathTemplate": "{app}/RuntimeComponents.java",
       "scope": "project",
       "cardinality": "one",
-      "condition": "at least one `@ExerisDomain`",
+      "condition": "at least one `@ExerisDomain`, or a standalone `@Saga`",
       "ambiguousWith": [],
       "adr": "ADR-070",
       "since": "0.10.0"
@@ -382,7 +382,7 @@
       "pathTemplate": "{app}/RuntimeLifecycle.java",
       "scope": "project",
       "cardinality": "one",
-      "condition": "at least one `@ExerisDomain`",
+      "condition": "at least one `@ExerisDomain`, or a standalone `@Saga`",
       "ambiguousWith": [],
       "adr": "ADR-070",
       "since": "0.10.0"
@@ -396,7 +396,7 @@
       "pathTemplate": "{app}/GeneratedRoutePolicy.java",
       "scope": "project",
       "cardinality": "one",
-      "condition": "at least one `@ExerisDomain`",
+      "condition": "at least one `@ExerisDomain`, or a standalone `@Saga`",
       "ambiguousWith": [],
       "adr": "ADR-105",
       "since": "0.10.0"
@@ -471,7 +471,7 @@
       "pathTemplate": "{app}/testsupport/Recording{HttpExchange,Persistence,Flow,RequestBody,EventEngine,StreamExchange}.java",
       "scope": "project",
       "cardinality": "fixed-set",
-      "condition": "at least one `@ExerisDomain`",
+      "condition": "at least one `@ExerisDomain`, or a standalone `@Saga`",
       "ambiguousWith": [],
       "adr": "ADR-058",
       "since": "0.10.0"
@@ -541,7 +541,7 @@
       "pathTemplate": "{base}/saga/{Flow}Test.java",
       "scope": "entity",
       "cardinality": "zero-or-one",
-      "condition": "`@Saga`",
+      "condition": "`@Saga`, on an entity or on a standalone type with no `@ExerisDomain`",
       "ambiguousWith": [],
       "adr": "ADR-058",
       "since": "0.10.0"

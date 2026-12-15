@@ -87,6 +87,19 @@ public final class RequiredSubsystems {
      *         left out
      */
     public static List<String> forDomains(List<DomainMetadata> domains) {
+        return forDomains(domains, List.of());
+    }
+
+    /**
+     * Returns the subsystem names the default {@code Application.subsystems()} lists for a build
+     * that also has standalone sagas, which count for the flow subsystem and for nothing else.
+     *
+     * @param domains         every entity this build emits code for
+     * @param standaloneSagas every standalone saga of this build
+     * @return the names {@link #forDomains(List)} lists, with {@code flow} also when a standalone
+     *         saga is present
+     */
+    public static List<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
         List<DomainMetadata> all = domains == null ? List.of() : domains;
         List<String> names = new ArrayList<>(8);
         names.add(HTTP);
@@ -94,7 +107,7 @@ public final class RequiredSubsystems {
         if (usesGraph(all)) {
             names.add(GRAPH);
         }
-        if (usesFlow(all)) {
+        if (usesFlow(all, standaloneSagas)) {
             names.add(FLOW);
         }
         if (usesEvents(all)) {
@@ -121,6 +134,18 @@ public final class RequiredSubsystems {
     }
 
     /**
+     * Returns the selector string the default {@code Application.subsystems()} emits for a build
+     * that also has standalone sagas.
+     *
+     * @param domains         every entity this build emits code for
+     * @param standaloneSagas every standalone saga of this build
+     * @return {@link #forDomains(List, List)} joined with commas
+     */
+    public static String selector(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
+        return String.join(",", forDomains(domains, standaloneSagas));
+    }
+
+    /**
      * Reports whether some entity carries graph metadata — the predicate
      * {@code KernelGraphSyncGenerator} emits under.
      *
@@ -140,6 +165,18 @@ public final class RequiredSubsystems {
      */
     public static boolean usesFlow(List<DomainMetadata> domains) {
         return domains.stream().anyMatch(d -> d.isSaga() && d.sagaMetadata() != null);
+    }
+
+    /**
+     * Reports whether some entity or standalone saga declares a saga — the predicate
+     * {@code KernelSagaGenerator} emits under.
+     *
+     * @param domains         every entity this build emits code for
+     * @param standaloneSagas every standalone saga of this build
+     * @return {@code true} when a standalone saga is present, or an entity declares a saga
+     */
+    public static boolean usesFlow(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
+        return !standaloneSagas.isEmpty() || usesFlow(domains);
     }
 
     /**

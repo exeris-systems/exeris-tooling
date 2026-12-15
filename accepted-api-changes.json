@@ -123,5 +123,11 @@
     "since": "0.12",
     "adr": "ADR-113",
     "justification": "A trigger the generated application cannot serve was accepted and ignored: a scheduled start runs with no principal bound, which the kernel issues no service principal for at 1.0; an API route needs the entity that hosts it; an EVENT subscription needs the one event it subscribes to. A build that declared one of these now fails on the declaration, where it built an application that never started the saga. The refusals of the pipeline are for metadata that did not come from the processor. docs/diagnostics.md lists the identifiers and docs/migration/0.12.0/java-05-saga-trigger-reaches-the-generated-application.md carries the steps."
+  },
+  {
+    "signature": "CodegenPipeline.loadDomains (exeris-codegen-java): + LoadedDomains; RequiredSubsystems.forDomains, selector and usesFlow, RequiredDrivers.forDomains (exeris-codegen-core): + overloads taking the standalone sagas; KernelApplicationGenerator.generateAll: + overload taking the standalone sagas; DomainPackages: + flowPackage, + lenientBasePackage; processor metadata: + standaloneSaga for a @Saga type without @ExerisDomain; generated output: a @Saga type without @ExerisDomain no longer gets <Name>Repository, <Name>Service, <Name>Handler, <Name>Client, a Flyway migration, an OpenAPI document, a graph sync, routes, route-policy rows or CRUD, handler, service and repository tests, and gets <Flow> and <Flow>Test only; its flow needs no .domain package",
+    "since": "0.12",
+    "adr": "ADR-113",
+    "justification": "A standalone @Saga is a saga flow and not an entity: the processor marks its metadata with standaloneSaga and the generator emits the flow and the flow's test for it, where it emitted every entity file and demanded getId, setId and a .domain package. A metadata file with no key reads as an entity, so an application is recompiled with the 0.12.0 processor to get the new output. The table a removed migration created stays in a deployed database. docs/migration/0.12.0/java-07-standalone-saga-is-a-flow-and-not-an-entity.md carries the steps."
   }
 ]

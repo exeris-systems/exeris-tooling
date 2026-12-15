@@ -5886,6 +5886,89 @@ class ExerisDomainProcessorTest {
             assertThat(trust.schemaVersion()).isEqualTo(SchemaVersion.CURRENT);
             assertThat(trust.sourceDigest()).isNotBlank();
         }
+
+        @Test
+        @DisplayName("A @Saga without @ExerisDomain is written with standaloneSaga true beside the trust fields")
+        void standaloneSagaCarriesItsKey() throws IOException {
+            JavaFileObject source = JavaFileObjects.forSourceString(
+                    "com.example.OrderSaga",
+                    """
+                    package com.example;
+
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @Saga(name = "OrderSaga")
+                    public class OrderSaga {
+                        @SagaStep(order = 1, name = "validate", service = "order-service",
+                                command = "ValidateCommand", compensation = "CancelCommand")
+                        public void step1() {}
+                        public void CancelCommand() {}
+                    }
+                    """);
+
+            Compilation compilation = javac()
+                    .withOptions(METADATA_ONLY)
+                    .withProcessors(new ExerisDomainProcessor())
+                    .compile(source);
+
+            assertThat(compilation).succeeded();
+            JavaFileObject file = compilation.generatedFile(
+                    StandardLocation.CLASS_OUTPUT, "exeris-metadata/OrderSaga.json").orElseThrow();
+            var tree = mapper.readTree(readContent(file));
+            assertThat(tree.path("standaloneSaga").isBoolean()).isTrue();
+            assertThat(tree.path("standaloneSaga").asBoolean()).isTrue();
+            assertThat(tree.has("schemaVersion")).isTrue();
+        }
+
+        @Test
+        @DisplayName("An @ExerisDomain entity that declares a @Saga is written without a standaloneSaga key")
+        void entitySagaHasNoStandaloneKey() throws IOException {
+            JavaFileObject source = JavaFileObjects.forSourceString(
+                    "com.example.domain.Order",
+                    """
+                    package com.example.domain;
+
+                    import eu.exeris.sdk.annotation.ExerisDomain;
+                    import eu.exeris.sdk.annotation.Saga;
+                    import eu.exeris.sdk.annotation.SagaStep;
+
+                    @ExerisDomain(module = "sales", path = "/orders")
+                    @Saga(name = "OrderSaga")
+                    public class Order {
+                        private java.util.UUID id;
+                        @SagaStep(order = 1, name = "validate", service = "order-service",
+                                command = "ValidateCommand", compensation = "CancelCommand")
+                        public void step1() {}
+                        public void CancelCommand() {}
+                    }
+                    """);
+
+            Compilation compilation = javac()
+                    .withOptions(METADATA_ONLY)
+                    .withProcessors(new ExerisDomainProcessor())
+                    .compile(source);
+
+            assertThat(compilation).succeeded();
+            JavaFileObject file = compilation.generatedFile(
+                    StandardLocation.CLASS_OUTPUT, "exeris-metadata/Order.json").orElseThrow();
+            assertThat(mapper.readTree(readContent(file)).has("standaloneSaga")).isFalse();
+        }
+
+        @Test
+        @DisplayName("The tree of a type that is not a standalone saga is the tree written without the flag")
+        void entityTreeIsUnchangedByTheFlagParameter() {
+            DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                    .module("sales").path("/orders").build();
+
+            var plain = ExerisDomainProcessor.buildMetadataNode(mapper, metadata, "class Order {}");
+            var notStandalone = ExerisDomainProcessor.buildMetadataNode(mapper, metadata, "class Order {}", false);
+            var standalone = ExerisDomainProcessor.buildMetadataNode(mapper, metadata, "class Order {}", true);
+
+            assertThat(notStandalone).isEqualTo(plain);
+            assertThat(notStandalone.has("standaloneSaga")).isFalse();
+            assertThat(standalone.path("standaloneSaga").asBoolean()).isTrue();
+        }
     }
 
     @Nested

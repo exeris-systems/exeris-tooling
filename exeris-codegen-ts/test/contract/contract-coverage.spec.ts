@@ -472,6 +472,13 @@ function fixture(recs: Recorders) {
       actions: [{ name: 'track', streaming: true }],
       fields: [{ name: 'id', type: 'java.util.UUID' }],
     }),
+    // A @Saga declared without @ExerisDomain: a saga state machine, and none of an entity's surface.
+    d({
+      entityName: 'Settlement',
+      packageName: 'com.shop.billing',
+      standaloneSaga: true,
+      sagaMetadata: { name: 'Settlement', steps: [{ name: 'capture', compensation: 'refund' }] },
+    }),
   ];
   const enums: EnumMetadataForGen[] = [
     {
