@@ -9,7 +9,7 @@ slug: adr/ADR-091
 
 # ADR-091 — Publish an opt-in application starter, so a consumer does not hand-write its build
 
-- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests)
+- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start)
 - **Deciders:** the founder (scope); `exeris-tooling` (module layout)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / build (consumer-build contract)
@@ -523,3 +523,685 @@ every generated `*IT`. `app-on-starter`, with the channel off, carries an `*IT` 
 that fails if run, and checks that no Failsafe report exists and the effective POM binds no
 Failsafe. Lands in 0.11.0. Migration owner: `exeris-tooling`.
 
+## Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start (2026-12-15)
+
+- **Status:** ACCEPTED (2026-12-15).
+- **Deciders:** Arkadiusz Przychocki
+- **Plan rows:** W5 and T1 of `docs/0.12.0-release-plan.md`. It feeds M4, M5, M6 and T1.
+- **Issues:** exeris-tooling#551, exeris-tooling#423, exeris-tooling#516.
+- **Amends:** obligation 2 (`exeris-app-parent` writes a launchable layout at `package`);
+  obligation 6 (`exeris:verify-runtime` gains one check, and ADR-078's check is unchanged);
+  Amendment 5, points 1, 4, 5, 6, 7 and 8 (what a written backend declares, the compose file and
+  the run, the first build of a workspace, a third topology, the command line, the fixtures);
+  Amendment 6 (the `.gitattributes` of a workspace and of the integration-test tree). Amendment 7
+  and every other point are unchanged.
+- **Relates to:** ADR-048 Amendment 3 (peer references), ADR-058 Amendment 1 (generated
+  integration tests), ADR-078 (runtime-driver gate), ADR-095 Amendment 2 (the `INIT` groups);
+  kernel ADR-073 §2 (a checksum mismatch refuses the boot) and §5 (a database without a ledger)
+  and kernel ADR-012 §4c.4 (a role that bypasses row-level security).
+
+### What this amendment rests on
+
+The pins are kernel 0.13.2 and SDK 0.13.3. Kernel sources are read at tag `v0.13.2`, kernel jars
+from Maven Central, and this repository at `origin/main` `cb7c7da7`.
+
+| # | Fact | Source |
+|---|---|---|
+| F1 | The kernel applies only its own migrations. `MIGRATION_RESOURCES` is a fixed list of seven kernel scripts, and it is the only list handed to `CommunityPersistenceMigrationRunner.runIfEnabled`. The SPI carries one boolean, `runMigrations`. No SPI type takes an application's migrations. | `exeris-kernel-community/.../persistence/CommunityPersistenceEngine.java:69-77,128-133`; `exeris-kernel-spi/.../config/ConfigProvider.java:443-451` |
+| F2 | The kernel states that it does not manage application schemas, and recommends Flyway or Liquibase executed before the kernel boots (the Kubernetes `initContainer` pattern). | `docs/subsystems/persistence.md:645-646,695` |
+| F3 | The kernel's runner takes no lock: two kernels booting against one database can both apply a script. Kernel ADR-073 keeps the single-node assumption. Postgres advisory locks cannot be taken through `PersistenceEngine`'s pooled connections. | kernel `docs/adr/ADR-073-schema-history-ledger.md:131-135`; kernel `docs/ROADMAP.md:1884` on `origin/development/1.0.0` (`dd612e99`) |
+| F4 | No class in `eu.exeris:exeris-kernel-spi` (325), `exeris-kernel-core` (388) or `exeris-kernel-community` (405) 0.13.2 is preview-compiled (class-file minor `0xFFFF`), and every one is major 69 (Java 25). The kernel asks for `--enable-native-access=ALL-UNNAMED` for its FFM paths and for no `--enable-preview`. The separate `eu.exeris.preview:*` line targets the newest JDK and requires `--enable-preview`. The initializr's README passes no JVM flag. | the three jars in `~/.m2`; kernel `docs/support-matrix.md:24`; `readme/run.md.tmpl:27-31` |
+| F5 | On JDK 25 (Temurin 25.0.3), a jar started with `java -jar` whose manifest has `Enable-Native-Access: ALL-UNNAMED` lets code in the jars of its `Class-Path` call restricted FFM methods without the warning, and `ServiceLoader` finds a provider in a `Class-Path` jar. Without the attribute the JDK prints the restricted-method warning. | a two-jar sample run on Temurin 25.0.3 |
+| F6 | `exeris-kernel-community-0.13.2.jar` registers sixteen `META-INF/services/` files, one of them `eu.exeris.kernel.spi.events.EventProvider`. The Kafka binding registers a file of the same name. The PostgreSQL driver registers `java.sql.Driver`. | the community jar; `exeris-kernel-community-kafka/src/main/resources/META-INF/services/eu.exeris.kernel.spi.events.EventProvider`; `postgresql-42.7.14.jar` |
+| F7 | The generated application binds `HTTP_SERVER_HANDLER` and wires no `HealthEndpointHandler`. The kernel installs its default `/health*` routes only when no handler is bound. A generated backend therefore serves no probe route. | `KernelApplicationGenerator.java:677`; kernel `docs/subsystems/bootstrap.md:612-615` |
+| F8 | Once a row-level-security interceptor is registered, the kernel probes the pool's role for `rolsuper` and `rolbypassrls` and refuses it unless `persistence.rlsAllowBypassRole` is set. The official image's `POSTGRES_USER` is a superuser, and the scaffold's compose file connects the application as that user. | `RlsRoleCheck.java:37`; `CommunityPersistenceConfigResolver.java:104-105`; `CommunityPersistenceEngine.java:360-371`; the `postgres` image documentation; `docker-compose.yml.tmpl:7` |
+| F9 | The image runs `/docker-entrypoint-initdb.d` scripts only when its data directory is empty. | the `postgres` image documentation |
+| F10 | The community driver reads `exeris.<key>` as a system property, then `EXERIS_<KEY>` as an environment variable, with dots and hyphens turned into underscores and the key upper-cased. | `CommunityConfigProvider.java:222-235` |
+| F11 | A generated migration is named `V<tier><nnnnnn>__<name>.sql`, where `<nnnnnn>` is a hash of the entity's qualified name and the tier follows the entity's tenancy. Each entity's `CREATE TABLE` file holds its whole table shape, so a field change rewrites that file. Every foreign key of the build is in one file, `V3000000__foreign_keys.sql`, so a relation added, changed or removed rewrites it. A renamed or removed entity, or a change of tier, leaves the old version with no file. A shared-scope entity also gets a tier-4 file, `V4<nnnnnn>__shared_scope_<table>.sql`, and every tenant-scoped entity a tier-5 file, `V5<nnnnnn>__tenant_policy_<table>.sql`, both with the entity's hash. `CREATE TABLE` and `CREATE INDEX` are guarded with `IF NOT EXISTS`. The tenant policy of a create-table migration and the foreign keys are not guarded. The MIGRATION guide already assumes Flyway's checksum validation. | `KernelFlywayGenerator.java:84-92,106-132,157-161,295-320`; `KernelApplicationGenerator.java:202,364-403`; `KernelSharedScopeMigrationGenerator.java:118-131`; `KernelTenantPolicyMigrationGenerator.java:112-136`; `docs/MIGRATION-0.x-to-1.0.md:315-318` |
+| F12 | Flyway 11.19.1 is Apache 2.0. On PostgreSQL it serialises migrations with `pg_try_advisory_lock`. It refuses a non-empty schema that has no history table ("Use baseline() or set baselineOnMigrate"), and, unless `outOfOrder` is set, a resolved migration that sorts below one already applied. It reads `FLYWAY_*` variables and `-key=value` arguments. Its history table is `flyway_schema_history`, and its default `baselineVersion` is 1. | `flyway-parent-11.19.1.pom:29-30`; `PostgreSQLAdvisoryLockTemplate` in `flyway-database-postgresql-11.19.1.jar`; `Flyway.class` and `ConfigUtils.class` in `flyway-core-11.19.1.jar`; `FlywayModel.java:70` and `ClassicConfiguration.java:1024` in its sources jar |
+| F13 | `exeris:generate` takes `peers`. A consumer in the same reactor as its producer names it by coordinate and lists the producer under the plugin's `<dependencies>`; a `<path>` inside the reactor, and a name that is not a letter followed by letters, digits and single hyphens, are refused with `EXT-PLUG-2006`. | `GenerateMojo.java:222-223`; `exeris-app-starter-it/src/it/contract-3-reactor/consumer/pom.xml:17-41`; `docs/diagnostics.md:140` |
+| F14 | `@exeris/codegen-ts` takes `peers[]` with a `path` or a `coordinate`, from a configuration file it looks for from the working directory upwards. A SNAPSHOT coordinate resolves from the local Maven repository only. A path may be a directory that holds `META-INF/exeris/contract/`. | `exeris-codegen-ts/src/config.ts:117-125,364-383`; ADR-048 Amendment 3, items 7 and 9 |
+| F15 | The emitted Angular dev proxy forwards to `http://localhost:8443` and tells a page from an API request by its `Accept` header. The initializr runs an `e2e` backend on 8443 for that reason. | `app-structure-gen.ts:1480-1511`; `ProjectGenerator.java:37-39` |
+| F16 | Two artifactIds can give one database name (`order-svc`, `order_svc`) or one package (`a-b`, `a.b`). | `Names.databaseName`; `ProjectScaffoldRequest.derivePackage` |
+| F17 | Tooling's CI pins `postgres:16-alpine` by digest. The kernel's reference deployment is PostgreSQL 16. The scaffold's compose file uses `postgres:17-alpine` with no digest. | `.github/workflows/build.yml:186`; kernel `docs/operations/reference-deployment.md:29`; `docker-compose.yml.tmpl:4` |
+| F18 | No web form for `exeris-initializr` exists. The module is a command line (Amendment 5, point 7), and exeris-web reads only the initializr's Maven Central metadata. | `exeris-initializr/src/main`; `exeris-web/docs/build-time-data.md:40` |
+| F19 | Before it migrates, Flyway 11.19.1 validates by default. It refuses an applied migration whose file now has another checksum (`CHECKSUM_MISMATCH`), and an applied migration with no file (`APPLIED_VERSIONED_MIGRATION_NOT_RESOLVED`). The default `ignoreMigrationPatterns` is `*:future`, so only an applied version above every file's version is let through. | `MigrationInfoImpl.java:245-258,301-302`, `FlywayModel.java:73` and `CoreErrorCode.java:42,47` in `flyway-core-11.19.1-sources.jar` |
+| F20 | The kernel's ledger is `exeris_schema_history`, and its seven scripts create and alter only `exeris_outbox`, `exeris_outbox_dlq`, `exeris_saga_state` and `exeris_event_log`, with their indexes and one `BIGSERIAL` sequence. No script creates an extension, a function, a role or a grant, so a role that owns the database applies them. | kernel `SchemaHistoryLedger.java:38`; `exeris-kernel-community/src/main/resources/db/migration/*.sql` at `v0.13.2` |
+| F21 | From PostgreSQL 15 the `public` schema of a new database is owned by `pg_database_owner`, so the database's owner may create tables in it. A table's owner bypasses its row-level-security policies unless the table is altered with `FORCE ROW LEVEL SECURITY`. Every tenant-scoped table the generators write is forced. | PostgreSQL 15.0 release notes; PostgreSQL 16 documentation, "Row Security Policies"; `KernelFlywayGenerator.java:84-88`; `KernelSharedScopeMigrationGenerator.java:17` |
+| F22 | PostgreSQL refuses the role names `public` and `none` and every role name that starts with `pg_`. A new cluster already holds the databases `postgres`, `template0` and `template1`. | PostgreSQL 16 `gram.y:16737-16786`, `catalog.c:291-297`; `initdb` |
+| F23 | `exeris-app-parent` pins `maven-enforcer-plugin`, `maven-compiler-plugin` and `maven-surefire-plugin`, and neither `maven-jar-plugin` nor `maven-dependency-plugin`. `maven-jar-plugin` 3.4.2 builds on `maven-archiver` 3.6.2, which writes no `Main-Class` for a null or empty main class. `maven-dependency-plugin` 3.8.1, which `exeris-codegen-cli` already uses, has `excludeTypes` on `copy-dependencies` and skips on `mdep.skip`. `exeris-app-starter` is a `pom`-type dependency. | `exeris-app-parent/pom.xml:64-85`; `maven-jar-plugin-3.4.2.pom:78`; `MavenArchiver.getManifest` in `maven-archiver-3.6.2.jar`; the plugin descriptor of `maven-dependency-plugin-3.8.1.jar`; `exeris-codegen-cli/pom.xml:205-206`; `exeris-app-starter/pom.xml:14` |
+| F24 | A Java peer client takes its peer's authority (`host:port`) as a constructor argument. It reads no configuration key for it. | `KernelPeerClientGenerator.java:27-30,104-122` |
+| F25 | In Flyway 11.19.1 a resolved migration whose version is below the applied baseline is `BELOW_BASELINE`. That state is decided before `outOfOrder` is read, such a migration is never applied, and validation reports nothing for it. | `ResolvedMigration.java:71-82` and `MigrationInfoImpl.java:214-321` in `flyway-core-11.19.1-sources.jar` |
+
+### Context
+
+A project written by the initializr is one service. A second service that consumes the first is
+assembled by hand: a second Maven project, the peer declaration of ADR-048 Amendment 3, a second
+database. Starting a written project takes six steps (#423): the compose file, a `psql` loop over
+the generated migrations that fails on a database that already has the tables, a classpath file,
+a long `java -cp` line, and a jar that `java -jar` cannot start. Nothing builds a container.
+
+**The question this amendment answers:** what the initializr writes for a workspace of several
+services and how it adds one; what `exeris-app-parent` produces so that one command starts a
+backend; where the application's migrations run; and what the integration-tests option writes.
+
+### Decision
+
+**The initializr writes a workspace: a root POM that aggregates and parents every service, one
+directory per service, one PostgreSQL server with a database and a role per service, and a
+command that adds a service and declares the peers it consumes. `exeris-app-parent` packages an
+application as a jar whose manifest names its main class, a `Class-Path` of `lib/` and the
+native-access grant, so `java -jar` starts it and the Dockerfile copies it. The generated
+application does not apply its migrations: a Flyway one-shot service in the compose file applies
+them before the application starts, and refuses a migration that changed after it was applied;
+in development the loop is `docker compose down -v`. A shared file edited by hand is left alone,
+and the lines to add are printed. No generator changes, and generated output is byte-identical.**
+
+Each obligation names its compatibility class and the test that holds it.
+
+#### A. The workspace (M4)
+
+1. **A third topology.** `--topology=workspace --services=<a>[,<b>…]` writes:
+
+   ```
+   <output-dir>/
+     pom.xml                 the aggregator, and the parent of every service
+     exeris-workspace.json   the workspace descriptor (obligation 6)
+     first-build.sh          the two passes over the reactor
+     README.md  .gitignore  .gitattributes
+     docker-compose.yml      PostgreSQL only
+     compose/databases.sql   PostgreSQL only
+     <service>/pom.xml  <service>/README.md
+     <service>/src/main/java/<package>/domain/<Entity>.java
+     <service>/Dockerfile  <service>/.dockerignore      PostgreSQL only
+     frontend/                                          with --frontend only (obligation 5)
+   ```
+
+   `--package` is refused with `--topology=workspace` (`EXT-INIT-5001`): each service derives its
+   own. `--entity` applies to every service written in the run.
+   *Class:* additive. *Held by:* a `ProjectGeneratorTest` golden tree of a two-service workspace,
+   and the `initializr-workspace` invoker fixture (obligation 9).
+
+2. **The root POM aggregates and parents.** It has packaging `pom`, `exeris-app-parent` at the
+   initializr's version as its parent, the workspace's groupId and artifactId (`--group-id`,
+   `--artifact-id`), version `0.1.0-SNAPSHOT`, the empty publication elements of Amendment 2,
+   `exeris.tests=true`, a `<modules>` entry per service in descriptor order, and
+   `dependencyManagement` for the JDBC driver, JUnit 5 and AssertJ at the versions of Amendment 5,
+   point 2. A service POM has the root as its parent, its artifactId, `exeris.mainClass`
+   (obligation 19), `<finalName>` equal to its artifactId, and the dependencies of Amendment 5
+   without a version. This is the shape of the `contract-3-reactor` fixture.
+   - One reactor is what lets a consumer resolve a producer's coordinate in the same build
+     (F13). The parent states the tooling version once for the workspace.
+   - The root is not only an aggregator: an aggregator that is not the parent would leave each
+     service stating the tooling version on its own, and a workspace could build two services on
+     two toolings.
+
+   *Class:* additive. *Held by:* the `initializr-workspace` fixture builds every service from the
+   root in one reactor.
+
+3. **Names.** A service's artifactId in a workspace matches `[a-z][a-z0-9]*(-[a-z0-9]+)*`, has at
+   most 63 characters (PostgreSQL's identifier limit), is none of `postgres`, `db-init`, `frontend`
+   and `kafka`, and does not start with `migrate-`. Everything else is derived from it:
+
+   | Derived | Rule |
+   |---|---|
+   | directory, compose service, peer name | the artifactId |
+   | migration service | `migrate-<artifactId>` |
+   | database and role | the artifactId with `-` turned into `_` |
+   | package | `derivePackage(groupId, artifactId)`, or `--package` when a service is added |
+   | Java peer segment | the artifactId with hyphens removed (ADR-048 Amendment 3, item 14) |
+
+   The pattern makes the database name, the compose name and the peer name injective, closes
+   F16 for them, and makes every service a valid peer name (F13). A Java peer segment that is a
+   keyword or a literal is refused. Two services with the same artifactId, package or Java peer
+   segment are refused. In one request that is `EXT-INIT-5001` (exit 2); against a workspace that
+   exists it is `EXT-INIT-5005` (exit 1). Nothing is written in either case. A database or role
+   name PostgreSQL reserves is refused as obligation 11 states, in every topology.
+   *Class:* additive. *Held by:* `ModelTest` cases for each rule and each collision.
+
+4. **Ports.** Each service has an HTTP port, recorded in the descriptor when the service is
+   written and never changed after:
+   - 8443 for the service that carries the frontend, which is where the emitted dev proxy forwards
+     (F15);
+   - otherwise the lowest port from 8080 upwards that no other service of the workspace has,
+     skipping 8443.
+
+   The port is `exeris.http.port` in the service's README and `EXERIS_HTTP_PORT` in the compose
+   file, and the compose file publishes it on the host under the same number.
+   - Ports are unique inside a workspace, not across workspaces. Two workspaces on one machine
+     both publish 5432 and the same service ports, so one of them fails to start while the other
+     runs. Each service's README says so for its own port and for the server's, and names the lines
+     to change. The root README names no service and no port, because `--add-to` never rewrites it
+     (obligation 7).
+   *Class:* additive. *Held by:* a unit test of the derivation, including a gap left by a port
+   given to the frontend's service.
+
+5. **At most one frontend.** `--frontend=<service>` names a service written in the same run. It
+   writes `frontend/` as the `e2e` topology writes it, with the `generate` script reading
+   `../<service>/target/classes/exeris-metadata`, plus, with PostgreSQL, `frontend/Dockerfile`,
+   `frontend/nginx.conf` and `frontend/.dockerignore` (obligation 25). A second frontend is refused
+   with `EXT-INIT-5005`: the emitted dev proxy has one target (F15), and the workspace has one
+   `frontend/` directory.
+   *Class:* additive. *Held by:* a `ProjectGeneratorTest` case for each, and the refusal test.
+
+6. **The descriptor.** `exeris-workspace.json` holds `format: 1`, the groupId, the database
+   (`postgresql` or `h2`), and per service its artifactId, package, database name, port, the
+   services it consumes and whether it carries the frontend. It also holds `owned`: for each file
+   obligation 7 may rewrite, the SHA-256 of the bytes the initializr last wrote there. Keys are
+   sorted, lines end in LF, and nothing in it depends on the time or the machine, so the same
+   request writes the same bytes. It is the initializr's file, and the README says so.
+   - `owned` holds no entry for `exeris-workspace.json`: a file cannot hold the hash of its own
+     bytes. `--add-to` always rewrites the descriptor, after reading it.
+   - The initializr reads the descriptor with a JSON reader of its own, part of M4: its one
+     dependency is `exeris-diagnostics` (Amendment 5, point 7). The reader accepts objects, arrays,
+     strings, integers and booleans, which is everything the initializr writes there. Anything
+     else is `EXT-INIT-5004`.
+
+   *Class:* additive. *Held by:* a round-trip test, a reader test per refused form, and the byte
+   comparison of obligation 7.
+
+7. **Adding a service.** `--add-to=<workspace dir> --artifact-id=<service>` adds one service.
+   `--artifact-id` is required with `--add-to`. The options are `--package`, `--name`,
+   `--entity`, `--consumes`, `--frontend=<artifactId>` and `--integration-tests`. With `--add-to`,
+   `--frontend` names the service being added, and any other name is refused with
+   `EXT-INIT-5001`. `--topology`, `--group-id`, `--database`, `--services`, `--output-dir`, `--zip`
+   and `--force` are refused with it (`EXT-INIT-5001`): the group and the database are the
+   workspace's.
+   - **It may create** `<service>/` and every file in it, and with `--frontend` the `frontend/`
+     directory. It refuses with `EXT-INIT-5002` when either exists.
+   - **It may rewrite** the root `pom.xml`, `docker-compose.yml` and `compose/databases.sql`,
+     each only as the next bullet allows, and `exeris-workspace.json`. It rewrites no other
+     existing file: no file of another service, and not `README.md`, `.gitattributes`,
+     `.gitignore` or `first-build.sh`.
+   - **A file edited by hand is left as it is, and the change is printed.** A file is rewritten
+     only when its bytes hash to the value `owned` records. Otherwise the initializr leaves it,
+     prints `EXT-INIT-5101` naming the file, and prints the lines to add under it: the `<module>`
+     line, the compose services, the statements of `compose/databases.sql`. The descriptor keeps
+     the recorded hash of a file it left.
+   - The run writes the new files first and the descriptor last. It exits 0 when everything is
+     written, including when it printed `EXT-INIT-5101`. A write that fails exits 1 with
+     `EXT-INIT-5003`, and the descriptor still describes the workspace as it was.
+   - Not refusing: the new service's own files are correct whatever the state of the shared ones,
+     and a refusal would leave them to be written by hand. Not merging: the initializr's one
+     dependency is `exeris-diagnostics` (Amendment 5, point 7), so it has no XML or YAML parser
+     that keeps a hand edit where it was, and a merge that moves or drops one is worse than a
+     printed line.
+
+   *Class:* additive. *Held by:* a test that adds `b` to a workspace written with `a` and compares
+   the bytes with a workspace written with `--services=a,b`; a test that edits the root `pom.xml`,
+   adds a service, and checks that the file is unchanged, that `EXT-INIT-5101` and the `<module>`
+   line are printed, and that the exit status is 0.
+
+8. **Peers.** `--consumes=<p>[,<q>…]` names services the workspace already has. A name it does not
+   have, or the service being added, is refused with `EXT-INIT-5006`. For each peer, sorted by
+   name, the added service's POM declares:
+   - in `exeris-codegen-maven-plugin`'s configuration, `<peer><name>p</name>
+     <coordinate>${project.groupId}:p:${project.version}</coordinate></peer>`;
+   - under the plugin's `<dependencies>`, the producer `${project.groupId}:p:${project.version}`
+     with every transitive dependency excluded (`*:*`), which orders the reactor and puts nothing
+     of the producer on the consumer's classpath (F13).
+
+   A coordinate, not a `<path>`: a path inside the reactor is refused (F13). When the added
+   service carries the frontend, `frontend/exeris-codegen.json` holds `peers[]` with
+   `{ "name": "p", "path": "../p/target/classes" }` per peer, a directory that holds
+   `META-INF/exeris/contract/` once the producer has run `process-classes`. A path, not a
+   coordinate: a SNAPSHOT coordinate resolves from the local repository only (F14), and the
+   workspace build is `mvn verify`, which installs nothing.
+   - Only a service being added consumes, and no existing service's POM is edited. A service
+     therefore consumes only services written before it, so the peer graph has no cycle and the
+     reactor order the plugin dependencies create always exists.
+   - Making an existing service consume another is a hand edit. The service README shows the two
+     blocks. It also says that a hand edit making a service consume one written after it closes a
+     cycle when the later service already consumes it, directly or through others, and that Maven
+     refuses a reactor with a cycle.
+   - The service README gives each peer's authority, which the code constructing the peer client
+     passes (F24): `<p>:<port>` inside the compose network, where `<p>` is the compose service,
+     and `localhost:<port>` on the host. The compose file sets no variable for it, because the
+     generated application reads none.
+
+   *Class:* additive. *Held by:* the `initializr-workspace` fixture adds a consumer with
+   `--consumes` and compiles its peer types and peer client; a unit test checks the written
+   `exeris-codegen.json`.
+
+9. **The first build.** `first-build.sh` at the root runs Amendment 5's two passes over the
+   reactor. In the second pass the reactor builds each producer before its consumers, so the
+   producer's contract exists when the consumer generates. The `initializr-workspace` invoker
+   fixture writes a workspace of two services with `--database=h2`, adds a third with
+   `--consumes`, runs the two passes from the root, and checks the generated sources, the peer
+   types, each jar's `META-INF/exeris/contract/`, and that the generated tests pass.
+   - After the first build, the workspace README builds with `mvn package` or `mvn verify` from
+     the root, and one service with `mvn -pl <s> -am verify`. It says why the other two forms fail
+     for a consumer. `mvn compile` with code generation on stops before the producer's
+     `process-classes`, so the consumer finds no contract (ADR-048 Amendment 3, Risks).
+     `-pl <s>` without `-am` leaves the producer out of the reactor, and its SNAPSHOT coordinate
+     is in no repository, since the workspace build installs nothing.
+
+   *Class:* additive. *Held by:* that fixture, and a README template test.
+
+#### B. The compose file (M4, M5)
+
+These obligations apply to every topology written with `--database=postgresql`. With `h2` the
+initializr writes no compose file, no Dockerfile and no migration service, as before.
+
+10. **One server.** The `postgres` service runs the pinned image (obligation 14), with the
+    superuser `postgres` and the password `exeris`, a named volume `pgdata`, host port 5432, and
+    the healthcheck `pg_isready -U postgres -h 127.0.0.1`. The host is named because the image runs
+    a temporary server on the socket only while it initialises a new volume, and that server must
+    not count as ready. One server, not one per service: one container and one host port to start, the kernel's reference deployment is one server (F17), and a database
+    and a role per service give each service its own schema and credentials.
+    *Class:* additive for a new project. *Held by:* `docker compose config` on each written
+    compose file in the initializr's tests, and the compose CI job (Verification).
+
+11. **A database and a role per service, made on every start.** `compose/databases.sql` holds, per
+    service in artifactId order: the role created if absent, with `LOGIN`, `NOSUPERUSER`,
+    `NOBYPASSRLS` and the role's name as its password; the database created if absent, owned by
+    that role (through `psql`'s `\gexec`); and `REVOKE CONNECT` on the database from `PUBLIC`.
+    A name is written as a quoted identifier, through `format('%I', …)` in a `\gexec` query and
+    in double quotes elsewhere, and the password through `format('%L', …)`. A name that is an SQL
+    keyword, such as `order` or `user`, therefore works. A one-shot service `db-init`, on the same
+    image, runs the file with `psql -v ON_ERROR_STOP=1` after `postgres` is healthy, on every
+    `docker compose up`.
+    - Not `/docker-entrypoint-initdb.d`: the image runs it only on an empty data directory (F9),
+      so a service added to a workspace whose volume exists would get no database.
+    - Not the superuser: the kernel refuses a role that bypasses row-level security once a tenant
+      policy is registered (F8), and a service's credentials reach only its own database.
+    - **The owner's rights are enough.** The role owns its database, so it may create tables in
+      `public` on PostgreSQL 15 and later (F21). The kernel's scripts need nothing more (F20), and
+      neither do the generated ones. Both ledgers live in that database without meeting: the
+      kernel's `exeris_schema_history` and Flyway's `flyway_schema_history` (F12, F20). The kernel's
+      tables are all named `exeris_*`.
+    - **Owning a table does not bypass its policy.** The role owns every table it creates, and an
+      owner bypasses row-level security unless the table is forced. Every tenant-scoped table the
+      generators write is forced (F21), so the tenant policy holds for the service's own role.
+    - **Reserved names are refused, in every topology.** A database and role name that is
+      `public`, `none`, `postgres`, `template0` or `template1`, or that starts with `pg_`, is
+      refused with `EXT-INIT-5001` before anything is written (F22). `CREATE ROLE` fails on the
+      first two and on `pg_*`, and the last three already exist, so the database would not be the
+      service's own.
+    - **A PostgreSQL artifactId follows the pattern of obligation 3, in every topology.** The image
+      compose builds is `<project>-<service>`, and a name such as `Shop`, `shop-` or `a..b` gives
+      one Docker refuses. Such a name is refused with `EXT-INIT-5001`. An `h2` project has no
+      compose file and keeps its rule.
+    - The passwords are literals for local development, and the README says so. The initializr's
+      output is a function of the request (`ProjectGenerator` Javadoc), which rules out generated
+      secrets. A deployment sets `EXERIS_PERSISTENCE_*` itself.
+    - `backend-only` and `e2e` write the same file with one database and role, named
+      `Names.databaseName(artifactId)`. `POSTGRES_DB` and the `exeris` user leave the template.
+
+    *Class:* additive for a new project. *Held by:* a template test of the statements, with a
+    service named `order`; the compose CI job starts the stack twice on one volume, the second
+    time with a service added.
+
+12. **The order of start.** Each service `<s>` has `migrate-<s>` (obligation 21), which waits for
+    `db-init` to complete successfully, and the application `<s>`, which waits for `migrate-<s>`
+    to complete successfully. The application has no healthcheck: a generated backend serves no
+    probe route (F7). The top-level `name:` is the root artifactId, normalised to the characters
+    compose accepts in a project name, so two workspaces on one machine do not share containers;
+    they do share host ports (obligation 4). Services are
+    written in a fixed order: `postgres`, `db-init`, then `migrate-<s>` and `<s>` per service in
+    artifactId order, then `frontend`.
+    *Class:* additive. *Held by:* a golden compose file per topology.
+
+13. **The application service.** `<s>` builds `./<s>` (`./backend` for `e2e`, `.` for
+    `backend-only`) and sets `EXERIS_HTTP_PORT`, `EXERIS_PERSISTENCE_JDBCURL`
+    (`jdbc:postgresql://postgres:5432/<database>`), `EXERIS_PERSISTENCE_USERNAME`,
+    `EXERIS_PERSISTENCE_PASSWORD` and `EXERIS_PERSISTENCE_RUNMIGRATIONS=true` (F10). `frontend`
+    builds `./frontend`, waits for its service to start, and publishes container port 80 on host
+    port 8000. In `backend-only` and `e2e`, `<s>` is the project's artifactId.
+    *Class:* additive. *Held by:* the golden compose files and the compose CI job.
+
+14. **Images pinned by digest.** Every `image:` and every `FROM` the initializr writes is
+    `<name>:<tag>@sha256:<64 hex>`. The five references (PostgreSQL, Flyway, the Java runtime,
+    Node, nginx) are literals in one resource of the initializr jar,
+    `META-INF/exeris/initializr/images.properties`.
+    - A unit test refuses an entry without a digest.
+    - The Flyway entry's tag is on the 11.19 line, the version F12 and F19 were read on. The same
+      unit test holds it.
+    - The same test holds the PostgreSQL entry equal to the image `build.yml` pins (F17), so a new
+      project runs the server tooling's CI runs. A new project moves from `postgres:17-alpine` to
+      that PostgreSQL 16 image.
+    - The digests are refreshed by hand as a step of each release's cut.
+
+    *Class:* additive for a new project. *Held by:* that unit test.
+
+#### C. Running a backend (M5)
+
+15. **`exeris-app-parent` writes a launchable layout at `package`.** For a project with `jar`
+    packaging:
+    - `maven-dependency-plugin` `copy-dependencies`, runtime scope, `excludeTypes` `pom`, into
+      `${project.build.directory}/lib`; `mdep.skip=true` turns it off. `exeris-app-starter` is a
+      `pom`-type dependency (F23), and the `Class-Path` the archiver writes lists only the runtime
+      classpath, which holds no `pom` artefact. Without the exclusion, `lib/` would hold a `.pom`
+      file that no entry names;
+    - `maven-jar-plugin`'s manifest: `addClasspath`, `classpathPrefix` `lib/`, `useUniqueVersions`
+      false (so a SNAPSHOT entry names the file `copy-dependencies` wrote), `mainClass`
+      `${exeris.mainClass}`, and the entry `Enable-Native-Access: ALL-UNNAMED`;
+    - the parent declares `exeris.mainClass` empty. An empty main class writes no `Main-Class`
+      (F23), so an application that does not set it gets the jar it gets today, plus `Class-Path`
+      and the grant;
+    - the parent's `pluginManagement` pins `maven-jar-plugin` 3.4.2 and `maven-dependency-plugin`
+      3.8.1. It pins neither today (F23), and the empty-main-class behaviour belongs to the
+      archiver of the pinned `maven-jar-plugin`. A later bump verifies that behaviour in the new
+      archiver before it lands.
+
+    The two plugin entries sit inside the parent's `BEGIN exeris build block`, so the copy in the
+    repository README (route 2) carries them and changes in the same pull request. The entries
+    spell both versions, as the codegen plugin's entry already does, because a build without the
+    parent gets no `pluginManagement` from the BOM. The version a build uses is the entry's. The
+    `app-on-starter` assertion reads that version from the effective POM and checks that the
+    parent's `pluginManagement` names the same one, so the two places cannot drift. The README's
+    quick start also keeps the manual launch for a build that takes neither: the `-cp` command
+    with `--enable-native-access=ALL-UNNAMED`, and Flyway run before the application.
+
+    A `pom`-packaged project on the parent, such as a workspace root, binds no `jar` goal. The
+    `copy-dependencies` execution still runs at its `package` and copies nothing, because the root
+    declares no dependency.
+
+    `java -jar target/<finalName>.jar` then starts the application from any working directory,
+    configured by `-Dexeris.<key>` or `EXERIS_<KEY>` (F10). On the `eu.exeris` kernel line it needs
+    no other JVM flag: those kernel jars are not preview-compiled, and the manifest carries the
+    native-access grant (F4, F5). An application on the `eu.exeris.preview` line adds
+    `--enable-preview` itself (F4).
+    *Class:* additive for every `exeris-app-parent` user (a `target/lib` directory and three
+    manifest attributes), with a migration fragment (obligation 31). *Held by:* `app-on-starter`
+    asserts the manifest, the two pinned plugin versions in the effective POM, and that every
+    `Class-Path` entry exists in `target/lib` and nothing else does; a new `app-launch` fixture
+    starts `java -jar` on H2 with `runMigrations=true` and the URL
+    `jdbc:h2:mem:…;MODE=PostgreSQL;DB_CLOSE_DELAY=-1`, the form `DatabaseType` and the generated
+    integration-test support use. It waits for an answer other than 503 from a path no route
+    serves, as the generated integration-test support does, and stops the process.
+
+16. **Not a shaded jar, not a `-cp` launch.** A shaded jar must merge `META-INF/services/`, and
+    with the Kafka binding of M6 two files of one name meet (F6); it also stops each dependency
+    being the jar that was published. A `-cp` launch of an exploded layout gets no manifest, so
+    the native-access flag returns to every command line and every Dockerfile (F5). The layout of
+    obligation 15 keeps every jar whole, so every service file survives (F5, F6).
+
+17. **No `run` goal in 0.12.0.** The jar is the one artefact a developer, the Dockerfile and CI
+    all start. A goal would assemble a second classpath inside the plugin and fork a JVM from the
+    build, and every goal of `exeris-codegen-maven-plugin` today is a build step (`generate`,
+    `detach`, `verify-capabilities`, `verify-runtime`, `contract`). A goal added later takes
+    the next diagnostics group, `25xx`.
+
+18. **`exeris:verify-runtime` checks the main class.** When `exeris.mainClass` is set and the
+    class file is not in `${project.build.outputDirectory}`, the goal fails with
+    `EXT-PLUG-2303`, naming the class. With `exeris.verifyRuntime.skip` it is reported as a warning
+    and not enforced, as the driver check of ADR-078 is, which is unchanged.
+    *Class:* additive: it reads a property no build sets today. *Held by:* `VerifyRuntimeMojoTest`
+    cases for a present class, an absent class, an unset property and the skip property.
+
+19. **What a written backend declares, and its README.** Every backend the initializr writes sets
+    `exeris.mainClass` to `<package>.Application` and `<finalName>` to its artifactId. Its README
+    runs it in two ways:
+    - the whole system: `sh first-build.sh`, then `docker compose up --build`;
+    - the backend on the host: `docker compose run --rm migrate-<s>`, which starts `postgres` and
+      `db-init` first, then one `java -D… -jar target/<s>.jar` line with the five keys of
+      obligation 13.
+
+    The `psql` loop, `dependency:build-classpath` and the `java -cp` line leave the README.
+    *Class:* additive for a new project. *Held by:* README template tests, and the compose CI job
+    that runs the README's commands.
+
+#### D. The application's migrations (M5)
+
+20. **The generated application does not apply its migrations.** No generator changes. The kernel
+    has no seam that takes an application's migrations (F1), and it states that an application's
+    schema is applied before the kernel boots (F2). Inside the generated application a runner
+    would either put Flyway on every application's runtime classpath through the starter, or be a
+    second hand-written runner beside the kernel's, without a lock it can take through the
+    kernel (F3).
+    *Class:* none. *Held by:* `KernelCodegenE2ETest` and the byte comparison of the generated tree
+    in the invoker fixtures, both unchanged.
+
+21. **A Flyway one-shot service per service.** `migrate-<s>` runs the pinned `flyway/flyway` image
+    with the service's `src/main/generated/java/db/migration` mounted read-only at `/flyway/sql`,
+    and the arguments `-url=jdbc:postgresql://postgres:5432/<database> -user=<role>
+    -password=<role> -locations=filesystem:/flyway/sql -outOfOrder=true migrate`.
+    - **Who brings Flyway:** the image. No Flyway artefact is on the application's classpath or on
+      the plugin's.
+    - **`outOfOrder=true`:** a version is a hash inside a tier (F11), so an entity added later can
+      sort below one already applied, which Flyway refuses by default (F12).
+    - **Several at once:** Flyway serialises on a PostgreSQL advisory lock (F12), so two runs
+      against one database apply each script once. The kernel's own scripts run in each
+      application instance at boot with no lock (F3). The compose file starts one instance per
+      service; a deployment that scales a service starts one instance first.
+    - **A schema that predates it is refused.** Flyway refuses a non-empty schema with no history
+      table (F12); `baselineOnMigrate` is not set. There are two such databases, and the README
+      gives the way out of each:
+      - one the application booted before `migrate-<s>` ran. It holds only the kernel's
+        `exeris_*` tables (F20), so `flyway -baselineVersion=0 baseline`, then `migrate`, applies
+        every generated migration;
+      - one the 0.10 and 0.11 README's `psql` loop filled: `docker compose down -v`, which drops
+        the data. A baseline is not a way out here. It would sit at the highest version the
+        database holds, which is at least the highest tier-1 or tier-2 hash. Flyway never applies
+        a migration below the baseline and reports nothing for it (F25), so an entity added later
+        whose hash sorts lower would get no table, and its service would start without it. A
+        project that keeps such a database writes the migrations of every later entity by hand.
+    - **A baseline is not automatic.** Kernel ADR-073 §5 brings a database without a ledger under
+      the ledger by replaying its scripts, which is safe there only because every kernel statement
+      is guarded. Two kinds of generated statement are not (F11), so a replay would stop partway
+      on a tenant-scoped or related entity.
+    - **An ordinary edit changes an applied migration, and the migration is refused.** A field
+      change rewrites the entity's tier-1 or tier-2 file, and a relation change rewrites
+      `V3000000__foreign_keys.sql`; Flyway refuses the checksum mismatch. A renamed or removed
+      entity, or a change of tenancy, leaves an applied version with no file; Flyway refuses it
+      unless it sorts above every file (F11, F19). Either way `migrate-<s>` exits non-zero and
+      `<s>` does not start. This is the rule kernel ADR-073 §2 applies to its own ledger: a
+      database that no longer matches its code does not start.
+      - **In development the loop is `docker compose down -v`, then `docker compose up --build`.**
+        It drops the data and applies the current migrations to an empty database. The README
+        states the refusal, its two Flyway messages, and this loop.
+      - **A deployed schema is migrated by its owner.** The generated migrations describe an empty
+        database. A change to a deployed one is a migration its owner writes, as the MIGRATION
+        guide describes; tooling writes none.
+      - No generator changes for this. Generated migrations that never rewrite an applied file
+        would be a generator change, decided in its own ADR.
+
+    *Class:* additive for a new project. *Held by:* the compose CI job: a first start applies the
+    migrations and `GET /<path>` answers 200; a second start applies nothing; a start after an
+    entity with no relation is added applies only that entity's migrations; a start after a field
+    of an applied entity changes ends with `migrate-<s>` failing on a checksum mismatch and `<s>`
+    not started.
+
+22. **Opt-in and opt-out.** The `migrate-<s>` service is the opt-in: a project without a compose
+    file has none. Deleting the service is the opt-out. No property is added.
+
+23. **What replaces it later.** The step stays outside the application while the kernel applies
+    only its own scripts and places application schemas before boot (F1, F2). If a later kernel
+    takes an application's migrations through its persistence SPI, the `migrate-<s>` services
+    leave the scaffold, the change to the generated application is decided in its own ADR, and a
+    migration fragment tells a written workspace to remove the services. The service maps one to
+    one onto an `initContainer`, the pattern F2 names for a deployment.
+
+#### E. Dockerfiles (M5)
+
+24. **The backend image copies the host build's layout.** `<s>/Dockerfile` (`backend/Dockerfile`
+    for `e2e`, `Dockerfile` for `backend-only`) has one stage:
+    - `FROM` the pinned Java 25 runtime image, which ships OpenSSL 3: the kernel loads
+      `libssl.so.4` or `libssl.so.3` for TLS, and looks its socket calls up in the C library
+      through FFM (kernel `CoreOpenSslLoader.java:129-142`, `CoreSyscallLoader.java:97` at
+      `v0.13.2`);
+    - `COPY target/lib/ lib/`, then `COPY target/<s>.jar`, so a change to the application's code
+      leaves the dependency layer cached;
+    - a numeric non-root `USER`, `EXPOSE <port>`, and `ENTRYPOINT ["java", "-jar", "<s>.jar"]`,
+      with no JVM flag (obligation 15).
+
+    `<s>/.dockerignore` admits only `target/lib/` and the jar. The image does not run Maven: the
+    build takes two passes and, with peers, the whole reactor.
+    *Class:* additive for a new project. *Held by:* a template test, and the compose CI job.
+
+25. **The frontend image builds the Angular application and serves it.** `frontend/Dockerfile`
+    has two stages. The first, on the pinned Node image, runs `npm install` and `npm run build` in
+    `app/`, and reads the output directory from `angular.json`'s `outputPath` as
+    `exeris-postbuild.mjs` does (`app-structure-gen.ts:897-919`). The second, on the pinned nginx
+    image, serves it with `frontend/nginx.conf`:
+    - a request for a file that exists gets the file;
+    - a request whose `Accept` includes `text/html` gets `index.html`;
+    - any other request is proxied to `http://<service>:<port>`.
+
+    The rule names no entity path, unlike the emitted dev proxy (F15), so it does not change when
+    an entity is added. The Angular application must have been generated (`npm run generate`)
+    before the image is built, and the README says so.
+    *Class:* additive for a new project. *Held by:* the compose CI job requests a page and an API
+    path through the frontend.
+
+#### F. The integration-tests option (T1, #516)
+
+26. **`--integration-tests`,** in every topology, and with `--add-to` for the service added:
+    - sets `<exeris.integrationTests>true</exeris.integrationTests>` in the written backend POM;
+    - adds `com.h2database:h2` at `test` scope with no version, which `exeris-app-bom` manages
+      (Amendment 7). With `--database=h2` the runtime-scope driver is already on the test
+      classpath, and no second declaration is written;
+    - adds `src/test/generated-it/** text eol=lf` to the written `.gitattributes` (Amendment 6):
+      `src/test/generated-it/**` for `backend-only`, `backend/src/test/generated-it/**` for `e2e`,
+      and the workspace pattern of obligation 27;
+    - extends the `initializr-backend` invoker fixture: it passes `--integration-tests`, runs the
+      two passes and a third `mvn verify`, and checks that a Failsafe report exists for every
+      generated `*IT` and that none failed. Amendment 7 makes the build that first writes the root
+      compile the integration tests and the next build run them.
+
+    **The web checkbox has no form to live in** (F18). `ProjectScaffoldRequest` gains a boolean
+    `integrationTests`, which is what a form binds to. T1 closes on the flag and the fixture.
+    *Class:* breaking for the Java API of `exeris-initializr` (a record component; obligation 30),
+    additive for the command line. *Held by:* the fixture, and `ProjectGeneratorTest` cases for
+    the PostgreSQL POM, the H2 POM and the `.gitattributes` of each topology.
+
+27. **A workspace's `.gitattributes`** pins `**/src/main/generated/**`, `**/src/test/generated/**`,
+    `**/src/test/generated-it/**` and `frontend/app/**` to LF. It covers every service, so adding
+    one never edits it.
+    *Class:* additive. *Held by:* the workspace golden tree.
+
+#### G. Diagnostic identifiers (ADR-095)
+
+28. At `origin/main` `cb7c7da7`, `EXT-INIT` ends at `5003` and the `exeris:verify-runtime` group at
+    `EXT-PLUG-2302`.
+    If a number below is taken when its pull request lands, the row takes the next free number in
+    its group.
+
+    | Identifier | Severity | Meaning |
+    |---|---|---|
+    | `EXT-INIT-5004` | error, exit 1 | `--add-to` names a directory with no `exeris-workspace.json`, one that is not JSON, or one of a format other than 1. Nothing is written. A `backend-only` or `e2e` project is not a workspace. |
+    | `EXT-INIT-5005` | error, exit 1 | The service to add has the artifactId, package or Java peer segment of a service of the workspace, or is a second frontend. Nothing is written. |
+    | `EXT-INIT-5006` | error, exit 1 | `--consumes` names a service the workspace does not have, or the service being added. Nothing is written. |
+    | `EXT-INIT-5101` | warning, exit 0 | A file `--add-to` would rewrite has changed since the initializr wrote it. It is left as it is, and the lines to add follow. The first identifier in the `51xx` group, which ADR-095 Amendment 2, point 3, defines for warnings. |
+    | `EXT-PLUG-2303` | error | `exeris.mainClass` names a class that is not in the build's output directory. |
+
+    Each enters `DiagnosticId` and `docs/diagnostics.md` with the pull request that prints it. The
+    initializr section of `docs/diagnostics.md` states that a `51xx` warning is printed on exit 0.
+    *Class:* additive. *Held by:* the `DiagnosticId` registry test and a test per identifier.
+
+#### H. Records
+
+29. **Generated output does not change.** No generator, no `DomainMetadata` field and no TS emitter
+    changes. There is no TS parity work.
+
+30. **Java API ledger.** `ProjectScaffoldRequest` gains four components after its seven:
+    `List<String> services` (the services of a workspace request, in request order),
+    `List<String> consumes` (the peers of a service being added), `String frontendService` (the
+    service that carries the frontend, or `null`) and `boolean integrationTests`.
+    `ProjectTopology` gains `WORKSPACE`. The directory `--add-to` names is an input of the
+    command line and of the engine's add operation, not a component. The root
+    `accepted-api-changes.json` gains one `"since": "0.12"`, `"adr": "ADR-091"` entry naming the
+    four components and the constant. The seven-argument constructor is kept, defaulting the two
+    lists to empty, `frontendService` to `null` and `integrationTests` to `false`. The pull
+    request is `Compatibility impact: breaking (ADR-091)`.
+
+31. **Migration fragments** under `docs/migration/0.12.0/` (`java` area, next free numbers):
+    - "`exeris-app-parent` writes a launchable jar": `target/lib`, the three manifest attributes,
+      `exeris.mainClass`, `mdep.skip`, the two plugin versions the parent pins, and what an
+      application with its own `maven-jar-plugin` archive configuration sees after the merge;
+    - "A project written by exeris-initializr runs with one command": for a project written by
+      0.10 or 0.11, the two POM properties, the Dockerfile, `compose/databases.sql`, the
+      `db-init` and `migrate-<s>` services, and why a database the `psql` loop filled is dropped
+      rather than baselined (obligation 21).
+      It also states what the old compose file left in its volume. That data directory was
+      initialised by `postgres:17-alpine`, which the PostgreSQL 16 image does not open. Its
+      superuser is `exeris`, so it has no `postgres` role for `db-init` and the healthcheck. Its
+      tables are owned by `exeris`, so a service role cannot alter them. The fragment therefore
+      says to run `docker compose down -v` with the old compose file before taking the new one,
+      which drops the data. A project that keeps its data keeps its old compose file and its
+      `psql` loop: Flyway would need the baseline obligation 21 rules out. The fragment also
+      names a narrowing. A PostgreSQL `backend-only` or `e2e` artifactId that obligation 11 refuses,
+      such as `Shop`, `shop_`, `postgres` or `pg-tools`, was accepted in 0.11 and is refused in 0.12.
+
+### Consequences
+
+#### Positive Outcomes
+
+- **[+] A system of services from one command line.** A workspace builds in one reactor, and a
+  consumer's peer types come from its producer's jar in the same build.
+- **[+] One artefact to start.** `java -jar`, the Dockerfile and CI start the same jar, with the
+  native-access grant inside it.
+- **[+] The schema is applied before the kernel starts**, by a tool that locks, records and
+  checks checksums, and the generated application keeps depending on the kernel only.
+- **[+] The written database setup passes the kernel's row-level-security check** for a
+  tenant-scoped entity, which the superuser of today's compose file would fail.
+
+#### Trade-offs
+
+- **[-] Every `exeris-app-parent` build copies its runtime dependencies at `package`.** It costs
+  time and disk for an application that never starts from `target/`; `mdep.skip` opts out.
+- **[-] Every jar on the parent carries `Enable-Native-Access: ALL-UNNAMED`.** It applies only to
+  `java -jar`, and it grants native access to all classpath code, not to the kernel alone.
+- **[-] A database that predates the migration service is refused.** One that holds only the
+  kernel's tables is baselined at version 0; one the `psql` loop filled is dropped.
+- **[-] An ordinary entity edit stops the stack on a database that applied the old migrations.**
+  A field, relation, rename or removal changes or drops an applied migration, Flyway refuses it,
+  and the service does not start. In development the loop is `docker compose down -v`, which
+  drops the data; a deployed schema needs a migration its owner writes.
+- **[-] Digests go stale between releases.** A new project starts on the images of the
+  initializr's release, security fixes included or not.
+- **[-] A hand-edited shared file is left alone.** The new service is written, and its
+  `<module>` line, compose services and SQL statements are printed for the user to add.
+- **[-] Two workspaces cannot run at once on one machine** without editing ports: both publish
+  5432 and the same service ports on the host.
+- **[-] No healthcheck on a backend.** The frontend waits for its backend to start, not to be
+  ready.
+
+#### What is NOT in scope
+
+- Turning a `backend-only` or `e2e` project into a workspace, and removing or renaming a service.
+- Making an existing service consume another by command (obligation 8).
+- More than one frontend per workspace, and a frontend-only service (Amendment 5, point 6).
+- A probe route in the generated application; it is a generator change with its own row.
+- A broker in the compose file (M6, after W6). The names `kafka` and the unique artifactId it
+  derives a group id from are reserved here.
+- An application with a `@CapabilityModule`: its `cap-manifest.json` is read from the working
+  directory (`KernelApplicationGenerator.java:862-863`), because reading it from the jar is out of
+  scope of ADR-048 Amendment 3. The Dockerfile of such an application copies the file itself.
+- Kubernetes manifests, secrets management, and a Gradle build.
+
+#### Risks and Assumptions
+
+- **Assumes:** the kernel keeps reading `EXERIS_*` variables and keeps placing application schemas
+  before boot (F2, F10).
+- **Assumes:** the Java runtime image ships `libssl.so.3` or `libssl.so.4`; the compose CI job
+  fails when it does not.
+- **Risk:** `exeris:detach` moves the generated tree into `src/main/java` (`DetachMojo.java:43-45`),
+  so a detached service (L2) edits its `migrate-<s>` mount by hand.
+- **Risk:** Docker Hub rate limits or an image withdrawn under its digest fail the compose CI job,
+  not a user's build.
+- **Risk:** a scaled service's first boot runs the kernel's own scripts in two instances at once
+  (F3).
+- **Reversed by:** a kernel that takes application migrations (obligation 23), or a generated
+  probe route, which would give the backend a healthcheck and the frontend a readiness wait.
+
+### Verification
+
+- `ProjectGeneratorTest`, `ModelTest` and an add-service test hold obligations 1 to 8, 11 to 14,
+  19 and 24 to 27 as unit tests.
+- The `initializr-workspace` fixture (obligation 9) and the extended `initializr-backend` fixture
+  (obligation 26) run in the reactor build, offline, on H2.
+- `app-on-starter` and the new `app-launch` fixture hold obligations 15 and 18.
+- **The compose CI job.** It writes an `e2e` project and a workspace of two services with a
+  consumer, on PostgreSQL, with the reactor's initializr jar, builds them against the reactor's
+  artefacts, runs `docker compose up --build`, and checks that `GET /<path>` answers 200 on each
+  backend, and that the frontend answers a page and proxies an API request. A second start on the
+  same volume, with a service added (obligation 11) and an entity with no relation added to an
+  existing service (obligation 21), applies only the migrations of the new service and of the new
+  entity. A third start, after a field of an applied entity is changed and the service rebuilt, ends with `migrate-<s>` exiting non-zero on a checksum mismatch and `<s>` not started;
+  after `docker compose down -v` the next start applies every migration. It is not a required
+  check. It must pass on the commit that is tagged, as R3 must.
+- Row 091 of `exeris-docs/adr-index.md` gains its `upd.` entry.
+
+Lands in 0.12.0. Migration owner: `exeris-tooling`.
