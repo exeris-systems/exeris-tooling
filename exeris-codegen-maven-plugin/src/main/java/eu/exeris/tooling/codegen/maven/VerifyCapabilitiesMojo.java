@@ -4,17 +4,20 @@ import eu.exeris.tooling.codegen.core.capability.CapTierWallException;
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.ResolutionScope;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Set;
 
 /**
  * {@code exeris:verify-capabilities} — the authoritative capability-graph gate,
@@ -40,7 +43,10 @@ import java.nio.file.Path;
  *
  * @since 0.6
  */
-@Mojo(name = VerifyCapabilitiesMojo.GOAL, defaultPhase = LifecyclePhase.PROCESS_CLASSES, threadSafe = true)
+@Mojo(name = VerifyCapabilitiesMojo.GOAL,
+        defaultPhase = LifecyclePhase.PROCESS_CLASSES,
+        requiresDependencyResolution = ResolutionScope.COMPILE,
+        threadSafe = true)
 public class VerifyCapabilitiesMojo extends AbstractMojo {
 
     /** Goal name — referenced by {@link GenerateMojo} to detect that this gate is bound. */
@@ -59,6 +65,14 @@ public class VerifyCapabilitiesMojo extends AbstractMojo {
      */
     @Parameter(property = "exeris.classesDir", defaultValue = "${project.build.outputDirectory}")
     File classesDir;
+
+    /**
+     * The main-scope dependencies of the module, where the pinned kernel's SPI jar is. A
+     * {@code @Requires} on a kernel SPI type is checked against it by class-file presence; no class
+     * is loaded.
+     */
+    @Parameter(defaultValue = "${project.artifacts}", readonly = true)
+    Set<Artifact> artifacts;
 
     /** Skip the whole codegen pipeline, this gate included. */
     @Parameter(property = "exeris.codegen.skip", defaultValue = "false")
@@ -120,6 +134,7 @@ public class VerifyCapabilitiesMojo extends AbstractMojo {
             return;
         }
 
+        pipeline.kernelResolution(() -> ClasspathPaths.mainScopeClasspath(artifacts));
         try {
             int modules = validator.validate(metadataDir.toPath());
             if (modules == 0) {

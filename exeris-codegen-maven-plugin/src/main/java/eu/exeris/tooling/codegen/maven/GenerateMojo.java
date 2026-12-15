@@ -1,8 +1,10 @@
 package eu.exeris.tooling.codegen.maven;
 
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
+import eu.exeris.tooling.codegen.core.capability.KernelTypeCatalog;
 import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.core.contract.PeerContractException;
+import eu.exeris.tooling.codegen.core.contract.PeerReference;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 import eu.exeris.tooling.codegen.java.EmptyMetadataException;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts;
@@ -323,6 +325,8 @@ public class GenerateMojo extends AbstractMojo {
 
         refuseMetadataOlderThanSources();
 
+        defaultPipeline.kernelResolution(this::kernelClasspath);
+
         // Defer a capability-graph failure to the post-compile gate ONLY when that gate
         // is provably bound in this project — leniency on the stale generate-sources
         // input is sound exactly when the fresh-input hard-fail is guaranteed to run
@@ -417,6 +421,53 @@ public class GenerateMojo extends AbstractMojo {
         } catch (IllegalArgumentException e) {
             return StandardCharsets.UTF_8;
         }
+    }
+
+    /**
+     * The classpath a kernel requirement is checked against: the files of this module's
+     * main-scope dependencies, the same entries {@code exeris:verify-capabilities} reads. Dependency
+     * collection downloads nothing, so an artifact whose file is not yet resolved is resolved here,
+     * once, and only because a capability requires a kernel type. An artifact that cannot be
+     * resolved is warned about, named with its cause, and listed as unresolved: the classpath is then
+     * incomplete, so a kernel requirement not found on the resolved entries stays unverified for the
+     * {@code verify-capabilities} gate to decide.
+     */
+    KernelTypeCatalog.Classpath kernelClasspath() {
+        List<Path> elements = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        if (project == null) {
+            return new KernelTypeCatalog.Classpath(elements, unresolved);
+        }
+        for (Artifact artifact : project.getArtifacts()) {
+            if (!ClasspathPaths.isMainScope(artifact)) {
+                continue;
+            }
+            try {
+                elements.add(fileOf(artifact));
+            } catch (IOException e) {
+                getLog().warn("Dependency " + artifact + " could not be resolved: " + e
+                        + "; a kernel requirement not found on the other dependencies is unverified");
+                unresolved.add(artifact.toString());
+            }
+        }
+        return new KernelTypeCatalog.Classpath(elements, unresolved);
+    }
+
+    /**
+     * The artifact's file, resolved from the project's repositories when it has none yet. A
+     * coordinate names no classifier, so a classified artifact without a file is unresolved: the main
+     * jar of the same coordinate is another file.
+     */
+    private Path fileOf(Artifact artifact) throws IOException {
+        if (artifact.getFile() != null) {
+            return artifact.getFile().toPath();
+        }
+        if (artifact.hasClassifier()) {
+            throw new IOException("the classifier '" + artifact.getClassifier() + "' is not looked up");
+        }
+        return new AetherCoordinateResolver(repositorySystem, repositorySession,
+                project.getRemoteProjectRepositories()).resolve(new PeerReference.Coordinate(
+                        artifact.getGroupId(), artifact.getArtifactId(), artifact.getVersion()));
     }
 
     /**

@@ -292,4 +292,132 @@ class CapabilityGraphTest {
         assertThat(CapabilityGraph.build(List.of(billing, auditNoOwner)).stamp().contentBinding())
                 .isEqualTo("sha256:83aae84863de8480b0c1ec943f7d350900a1ff2aab78b4c311684ca2ecc79e96");
     }
+
+    private static final String KERNEL_TYPE = "eu.exeris.kernel.spi.persistence.TransactionalExecutor";
+
+    private static final KernelTypeCatalog KERNEL_HAS_TRANSACTIONAL_EXECUTOR =
+            type -> KERNEL_TYPE.equals(type) ? KernelTypeCatalog.Presence.PRESENT : KernelTypeCatalog.Presence.ABSENT;
+
+    @Test
+    @DisplayName("a required kernel SPI type present on the classpath is satisfied by the kernel")
+    void kernelRequirementResolves() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of(KERNEL_TYPE)));
+
+        CapabilityGraph graph = CapabilityGraph.build(List.of(consumer), null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR);
+
+        assertThat(graph.resolutions()).singleElement().satisfies(r -> {
+            assertThat(r.satisfied()).isTrue();
+            assertThat(r.providedByKernel()).isTrue();
+            assertThat(r.providers()).isEmpty();
+        });
+        assertThat(graph.warnings()).isEmpty();
+        assertThat(graph.unverifiedKernelRequirements()).isEmpty();
+        assertThat(graph.initOrder()).containsExactly("com.app.Checkout");
+    }
+
+    @Test
+    @DisplayName("a kernel SPI type absent from the pinned kernel fails with EXT-PLUG-2207 naming type and module")
+    void unknownKernelTypeFails() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of("eu.exeris.kernel.spi.persistence.NoSuchThing")));
+        List<CapabilityModuleDescriptor> modules = List.of(consumer);
+
+        CapabilityGraphException ex = catchThrowableOfType(
+                () -> CapabilityGraph.build(modules, null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR),
+                CapabilityGraphException.class);
+
+        assertThat(ex).isNotNull();
+        assertThat(ex.problems()).singleElement().satisfies(p -> assertThat(p).contains(
+                "EXT-PLUG-2207", "com.app.Checkout", "eu.exeris.kernel.spi.persistence.NoSuchThing",
+                "pinned kernel has no such type"));
+    }
+
+    @Test
+    @DisplayName("an optional kernel SPI type absent from the pinned kernel is a warning")
+    void optionalUnknownKernelTypeWarns() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.optional("eu.exeris.kernel.spi.persistence.NoSuchThing")));
+
+        CapabilityGraph graph = CapabilityGraph.build(List.of(consumer), null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR);
+
+        assertThat(graph.warnings()).singleElement()
+                .satisfies(w -> assertThat(w).contains("NoSuchThing", "optional"));
+        assertThat(graph.resolutions()).singleElement()
+                .satisfies(r -> assertThat(r.providedByKernel()).isFalse());
+    }
+
+    @Test
+    @DisplayName("a version range on a kernel requirement is refused with EXT-PLUG-2207")
+    void rangeOnKernelRequirementIsRefused() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of(KERNEL_TYPE, "[1.0,2.0)")));
+        List<CapabilityModuleDescriptor> modules = List.of(consumer);
+
+        CapabilityGraphException ex = catchThrowableOfType(
+                () -> CapabilityGraph.build(modules, null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR),
+                CapabilityGraphException.class);
+
+        assertThat(ex).isNotNull();
+        assertThat(ex.problems()).singleElement().satisfies(p -> assertThat(p).contains(
+                "EXT-PLUG-2207", "com.app.Checkout", KERNEL_TYPE, "[1.0,2.0)", "no range"));
+    }
+
+    @Test
+    @DisplayName("a capability that provides a kernel-namespace type does not satisfy a kernel requirement")
+    void providesDoesNotStandInForTheKernel() {
+        CapabilityModuleDescriptor provider = module("com.app.Fake",
+                List.of(ProvidesMetadata.of("eu.exeris.kernel.spi.persistence.NoSuchThing", "1.0")), List.of());
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of("eu.exeris.kernel.spi.persistence.NoSuchThing")));
+        List<CapabilityModuleDescriptor> modules = List.of(provider, consumer);
+
+        assertThatThrownBy(() -> CapabilityGraph.build(modules, null,
+                KERNEL_HAS_TRANSACTIONAL_EXECUTOR))
+                .isInstanceOf(CapabilityGraphException.class)
+                .hasMessageContaining("EXT-PLUG-2207");
+    }
+
+    @Test
+    @DisplayName("without a classpath a kernel requirement is unverified, never present")
+    void kernelRequirementWithoutClasspathIsUnverified() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of(KERNEL_TYPE)));
+
+        CapabilityGraph graph = CapabilityGraph.build(List.of(consumer));
+
+        assertThat(graph.unverifiedKernelRequirements()).singleElement()
+                .satisfies(l -> assertThat(l).contains("com.app.Checkout", KERNEL_TYPE, "unverified, not satisfied"));
+        assertThat(graph.resolutions()).singleElement().satisfies(r -> {
+            assertThat(r.satisfied()).isFalse();
+            assertThat(r.providedByKernel()).isFalse();
+        });
+    }
+
+    @Test
+    @DisplayName("the stamp says validated only when every requirement that is not optional is satisfied")
+    void unverifiedRequirementLeavesTheStampNotValidated() {
+        CapabilityModuleDescriptor required = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of(KERNEL_TYPE)));
+        CapabilityModuleDescriptor optional = module("com.app.Checkout",
+                List.of(), List.of(new RequiresMetadata(KERNEL_TYPE, null, true)));
+
+        assertThat(CapabilityGraph.build(List.of(required)).stamp().validated()).isFalse();
+        assertThat(CapabilityGraph.build(List.of(optional)).stamp().validated()).isTrue();
+        assertThat(CapabilityGraph.build(List.of(required), null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR)
+                .stamp().validated()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a requirement outside the kernel namespace is resolved against the providers")
+    void nonKernelRequirementIsUnchanged() {
+        CapabilityModuleDescriptor consumer = module("com.app.Checkout",
+                List.of(), List.of(RequiresMetadata.of("eu.exeris.kernelish.Api")));
+        List<CapabilityModuleDescriptor> modules = List.of(consumer);
+
+        assertThatThrownBy(() -> CapabilityGraph.build(modules, null, KERNEL_HAS_TRANSACTIONAL_EXECUTOR))
+                .isInstanceOf(CapabilityGraphException.class)
+                .hasMessageContaining("no @CapabilityModule provides it")
+                .hasMessageNotContaining("EXT-PLUG-2207");
+    }
 }

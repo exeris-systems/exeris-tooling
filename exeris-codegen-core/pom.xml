@@ -46,6 +46,12 @@
             <artifactId>exeris-sdk-composition-spec</artifactId>
         </dependency>
 
+        <!-- Stable diagnostic identifiers for the capability graph's refusals (ADR-095). -->
+        <dependency>
+            <groupId>eu.exeris</groupId>
+            <artifactId>exeris-diagnostics</artifactId>
+        </dependency>
+
         <!-- Jackson for metadata loading -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>

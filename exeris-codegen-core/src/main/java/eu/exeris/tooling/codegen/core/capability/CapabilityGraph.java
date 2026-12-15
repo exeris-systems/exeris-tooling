@@ -3,6 +3,10 @@ package eu.exeris.tooling.codegen.core.capability;
 import eu.exeris.sdk.sourcemodel.ast.CapabilityModuleMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ProvidesMetadata;
 import eu.exeris.sdk.sourcemodel.ast.RequiresMetadata;
+import eu.exeris.tooling.diagnostics.DiagnosticId;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,7 +32,10 @@ import java.util.TreeMap;
  * <p>{@link #build(List)} resolves every {@code @Requires} against the providers, then fails the
  * build (via {@link CapabilityGraphException}) on any unsatisfied non-optional requirement, version
  * mismatch, or dependency cycle. An unsatisfied <em>optional</em> requirement is a warning, not an
- * error. Output is fully deterministic (all collections sorted) so the manifest is byte-stable.
+ * error. A {@code @Requires} on a type of the kernel SPI namespace ({@link KernelTypeCatalog#NAMESPACE})
+ * is a kernel requirement: the kernel the build pins satisfies it, no capability's {@code @Provides}
+ * does, and it is checked against a {@link KernelTypeCatalog} rather than against the providers.
+ * Output is fully deterministic (all collections sorted) so the manifest is byte-stable.
  *
  * @param schemaVersion the manifest schema version, {@link #SCHEMA_VERSION} for a built graph
  * @param stamp         the composition validation stamp; never {@code null}
@@ -37,6 +44,9 @@ import java.util.TreeMap;
  * @param initOrder     module qualified names with every provider ahead of the modules that
  *                      require it
  * @param warnings      one line per unsatisfied optional requirement, sorted
+ * @param unverifiedKernelRequirements one line per requirement on a kernel SPI type that could not
+ *                      be checked because the build had no classpath to read, sorted; not part of
+ *                      the manifest
  * @since 0.5
  */
 public record CapabilityGraph(
@@ -45,7 +55,8 @@ public record CapabilityGraph(
         List<CapabilityModuleDescriptor> modules,
         List<Resolution> resolutions,
         List<String> initOrder,
-        List<String> warnings
+        List<String> warnings,
+        @JsonIgnore List<String> unverifiedKernelRequirements
 ) {
 
     /**
@@ -80,7 +91,10 @@ public record CapabilityGraph(
      * @param versionRange declared range, or {@code null}
      * @param optional     whether the requirement is optional
      * @param satisfied    whether at least one provider matched
-     * @param providers    qualified names of modules whose provided version matched (sorted)
+     * @param providers    qualified names of modules whose provided version matched (sorted); empty
+     *                     for a requirement the kernel provides
+     * @param providedByKernel whether the requirement names a kernel SPI type the pinned kernel
+     *                     has; omitted from the manifest when {@code false}
      */
     public record Resolution(
             String module,
@@ -88,8 +102,25 @@ public record CapabilityGraph(
             String versionRange,
             boolean optional,
             boolean satisfied,
-            List<String> providers
-    ) {}
+            List<String> providers,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean providedByKernel
+    ) {
+
+        /**
+         * A requirement a capability satisfies, or fails to: not provided by the kernel.
+         *
+         * @param module       requiring module's qualified name
+         * @param service      required service FQN
+         * @param versionRange declared range, or {@code null}
+         * @param optional     whether the requirement is optional
+         * @param satisfied    whether at least one provider matched
+         * @param providers    qualified names of modules whose provided version matched (sorted)
+         */
+        public Resolution(String module, String service, String versionRange, boolean optional,
+                          boolean satisfied, List<String> providers) {
+            this(module, service, versionRange, optional, satisfied, providers, false);
+        }
+    }
 
     private record Provider(String module, String version) {}
 
@@ -109,8 +140,8 @@ public record CapabilityGraph(
      * Resolves and validates the graph, then stamps it with the ADR-024
      * {@link CompositionStamp} (obligation 7). The stamp is computed only on the
      * validation-success path — an unsatisfied non-optional requirement, version mismatch,
-     * or cycle throws before any stamp is produced, so an emitted manifest is always
-     * {@code validated:true} over a content-bound cap set.
+     * or cycle throws before any stamp is produced. With no classpath to check a kernel
+     * requirement against, one that is not optional leaves the stamp {@code validated:false}.
      *
      * @param input              the capability module descriptors (any order)
      * @param compositionVersion the composition release identity (the
@@ -120,28 +151,37 @@ public record CapabilityGraph(
      * @throws CapabilityGraphException on unsatisfied requirement / version mismatch / cycle
      */
     public static CapabilityGraph build(List<CapabilityModuleDescriptor> input, String compositionVersion) {
+        return build(input, compositionVersion, KernelTypeCatalog.UNAVAILABLE);
+    }
+
+    /**
+     * Resolves and validates the graph, checking each requirement on a kernel SPI type against
+     * {@code kernelTypes}. A kernel requirement is satisfied by the kernel when the type is present,
+     * fails the build when the type is absent from the pinned kernel or carries a version range, and
+     * is reported through {@link #unverifiedKernelRequirements()} when the catalog cannot say;
+     * the stamp of a graph with such a requirement, unless it is optional, says
+     * {@code validated: false}.
+     *
+     * @param input              the capability module descriptors (any order)
+     * @param compositionVersion the composition release identity, or {@code null}/blank for
+     *                           {@link CompositionStamp#UNVERSIONED}
+     * @param kernelTypes        what the build's compile classpath says about kernel SPI types
+     * @return the resolved, deterministic, stamped graph
+     * @throws CapabilityGraphException on unsatisfied requirement / version mismatch / cycle /
+     *         refused kernel requirement
+     * @since 0.12
+     */
+    public static CapabilityGraph build(List<CapabilityModuleDescriptor> input, String compositionVersion,
+                                        KernelTypeCatalog kernelTypes) {
+        Objects.requireNonNull(kernelTypes, "kernelTypes");
         List<CapabilityModuleDescriptor> modules = new ArrayList<>(input);
         modules.sort(Comparator.comparing(CapabilityModuleDescriptor::qualifiedName));
 
-        // service FQN -> providers (sorted by module qName)
-        Map<String, List<Provider>> providersByService = new TreeMap<>();
-        for (CapabilityModuleDescriptor m : modules) {
-            CapabilityModuleMetadata body = m.moduleOrEmpty();
-            if (body.provides() == null) {
-                continue;
-            }
-            for (ProvidesMetadata p : body.provides()) {
-                providersByService
-                        .computeIfAbsent(p.service(), k -> new ArrayList<>())
-                        .add(new Provider(m.qualifiedName(), p.version()));
-            }
-        }
-        for (List<Provider> ps : providersByService.values()) {
-            ps.sort(Comparator.comparing(Provider::module));
-        }
+        Map<String, List<Provider>> providersByService = providersByService(modules);
 
         List<String> problems = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
+        List<String> unverified = new ArrayList<>();
         List<Resolution> resolutions = new ArrayList<>();
         // depends-on adjacency for cycle detection + topo order (requirer -> provider)
         Map<String, Set<String>> dependsOn = new LinkedHashMap<>();
@@ -155,30 +195,13 @@ public record CapabilityGraph(
                 continue;
             }
             for (RequiresMetadata r : body.requires()) {
-                VersionRange range = VersionRange.parse(r.versionRange());
-                List<Provider> candidates = providersByService.getOrDefault(r.service(), List.of());
-                List<String> matched = new ArrayList<>();
-                for (Provider p : candidates) {
-                    if (range.matches(p.version())) {
-                        matched.add(p.module());
-                        // self-provision is fine; do not add a self-edge (no spurious cycle)
-                        if (!p.module().equals(m.qualifiedName())) {
-                            dependsOn.get(m.qualifiedName()).add(p.module());
-                        }
-                    }
-                }
-                boolean satisfied = !matched.isEmpty();
-                resolutions.add(new Resolution(
-                        m.qualifiedName(), r.service(), r.versionRange(), r.optional(),
-                        satisfied, List.copyOf(matched)));
-
-                if (!satisfied) {
-                    String detail = describeUnsatisfied(m.qualifiedName(), r, candidates);
-                    if (r.optional()) {
-                        warnings.add(detail + " (optional — skipped)");
-                    } else {
-                        problems.add(detail);
-                    }
+                if (KernelTypeCatalog.isKernelType(r.service())) {
+                    resolutions.add(resolveKernelRequirement(m.qualifiedName(), r, kernelTypes,
+                            problems, warnings, unverified));
+                } else {
+                    resolutions.add(resolveAgainstProviders(m.qualifiedName(), r,
+                            providersByService.getOrDefault(r.service(), List.of()),
+                            dependsOn.get(m.qualifiedName()), problems, warnings));
                 }
             }
         }
@@ -191,13 +214,96 @@ public record CapabilityGraph(
 
         resolutions.sort(Comparator.comparing(Resolution::module).thenComparing(Resolution::service));
         warnings.sort(Comparator.naturalOrder());
+        unverified.sort(Comparator.naturalOrder());
         List<String> initOrder = topoOrder(modules, dependsOn);
 
-        // Validation passed (no throw above) → stamp the resolved, sorted cap set.
-        CompositionStamp stamp = CompositionStamp.of(modules, compositionVersion);
+        // A refused requirement threw above, so one that is neither satisfied nor optional here was
+        // left unchecked: the composition is not validated and its stamp must not say it is.
+        boolean validated = resolutions.stream().allMatch(r -> r.satisfied() || r.optional());
+        CompositionStamp stamp = CompositionStamp.of(modules, compositionVersion, validated);
 
         return new CapabilityGraph(SCHEMA_VERSION, stamp, List.copyOf(modules),
-                List.copyOf(resolutions), List.copyOf(initOrder), List.copyOf(warnings));
+                List.copyOf(resolutions), List.copyOf(initOrder), List.copyOf(warnings),
+                List.copyOf(unverified));
+    }
+
+    /** Service name to the modules that provide it, each list sorted by module name. */
+    private static Map<String, List<Provider>> providersByService(List<CapabilityModuleDescriptor> modules) {
+        Map<String, List<Provider>> providersByService = new TreeMap<>();
+        for (CapabilityModuleDescriptor m : modules) {
+            CapabilityModuleMetadata body = m.moduleOrEmpty();
+            if (body.provides() != null) {
+                for (ProvidesMetadata p : body.provides()) {
+                    providersByService
+                            .computeIfAbsent(p.service(), k -> new ArrayList<>())
+                            .add(new Provider(m.qualifiedName(), p.version()));
+                }
+            }
+        }
+        for (List<Provider> ps : providersByService.values()) {
+            ps.sort(Comparator.comparing(Provider::module));
+        }
+        return providersByService;
+    }
+
+    /**
+     * Matches a requirement against the capabilities that provide its service, and records the
+     * modules {@code module} depends on. A module that provides what it requires gets no edge to
+     * itself, so it is no cycle.
+     */
+    private static Resolution resolveAgainstProviders(String module, RequiresMetadata r,
+                                                      List<Provider> candidates, Set<String> dependsOn,
+                                                      List<String> problems, List<String> warnings) {
+        VersionRange range = VersionRange.parse(r.versionRange());
+        List<String> matched = candidates.stream()
+                .filter(p -> range.matches(p.version()))
+                .map(Provider::module)
+                .toList();
+        matched.stream().filter(provider -> !provider.equals(module)).forEach(dependsOn::add);
+        boolean satisfied = !matched.isEmpty();
+        if (!satisfied) {
+            String detail = describeUnsatisfied(module, r, candidates);
+            if (r.optional()) {
+                warnings.add(detail + " (optional — skipped)");
+            } else {
+                problems.add(detail);
+            }
+        }
+        return new Resolution(module, r.service(), r.versionRange(), r.optional(), satisfied, matched);
+    }
+
+    /**
+     * A kernel requirement is not matched against providers: the kernel is the build's pin, so a
+     * range has nothing to compare with, and a capability's {@code @Provides} of the same name does
+     * not stand in for the kernel.
+     */
+    private static Resolution resolveKernelRequirement(String module, RequiresMetadata r,
+                                                       KernelTypeCatalog kernelTypes,
+                                                       List<String> problems, List<String> warnings,
+                                                       List<String> unverified) {
+        String subject = "module " + module + " @Requires kernel SPI type " + r.service();
+        if (r.versionRange() != null && !r.versionRange().isBlank()) {
+            problems.add(DiagnosticId.CAP_KERNEL_REQUIRES_REFUSED.format(subject + " with version range "
+                    + r.versionRange() + ": the kernel version is the build's pin, so a kernel "
+                    + "requirement declares no range"));
+            return new Resolution(module, r.service(), r.versionRange(), r.optional(), false, List.of());
+        }
+        switch (kernelTypes.presence(r.service())) {
+            case PRESENT:
+                return new Resolution(module, r.service(), null, r.optional(), true, List.of(), true);
+            case ABSENT:
+                String absent = subject + " but the pinned kernel has no such type on the compile classpath";
+                if (r.optional()) {
+                    warnings.add(absent + " (optional — skipped)");
+                } else {
+                    problems.add(DiagnosticId.CAP_KERNEL_REQUIRES_REFUSED.format(absent));
+                }
+                return new Resolution(module, r.service(), null, r.optional(), false, List.of());
+            default:
+                unverified.add(subject + ": the compile classpath is absent or incomplete, so "
+                        + "the type cannot be looked up — unverified, not satisfied");
+                return new Resolution(module, r.service(), null, r.optional(), false, List.of());
+        }
     }
 
     private static String describeUnsatisfied(String module, RequiresMetadata r, List<Provider> candidates) {

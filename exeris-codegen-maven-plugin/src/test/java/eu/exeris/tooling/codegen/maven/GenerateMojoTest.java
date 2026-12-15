@@ -1,6 +1,7 @@
 package eu.exeris.tooling.codegen.maven;
 
 import eu.exeris.tooling.codegen.core.capability.CapabilityGraphException;
+import eu.exeris.tooling.codegen.core.capability.KernelTypeCatalog;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 import eu.exeris.tooling.codegen.java.EmptyMetadataException;
 import eu.exeris.tooling.codegen.java.kernel.RequiredCompileArtifacts.Classpath;
@@ -29,6 +30,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.resolution.ArtifactRequest;
+import org.eclipse.aether.resolution.ArtifactResolutionException;
+import org.eclipse.aether.resolution.ArtifactResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -759,5 +765,84 @@ class GenerateMojoTest {
                     .hasMessageContaining("compile classpath")
                     .hasRootCauseMessage("gone");
         }
+    }
+
+    @Test
+    @DisplayName("the kernel classpath is the resolved file of every main-scope dependency")
+    void kernelClasspathIsTheResolvedKernelSpiJar(@TempDir Path tmp) {
+        GenerateMojo mojo = mojo(tmp, new ArrayList<>());
+        Artifact spi = new DefaultArtifact("eu.exeris", "exeris-kernel-spi", "1.0", Artifact.SCOPE_COMPILE, "jar",
+                null, new DefaultArtifactHandler("jar"));
+        spi.setFile(tmp.resolve("exeris-kernel-spi.jar").toFile());
+        Artifact testScoped = new DefaultArtifact("eu.exeris", "exeris-kernel-spi", "1.0", Artifact.SCOPE_TEST,
+                "jar", null, new DefaultArtifactHandler("jar"));
+        testScoped.setFile(tmp.resolve("test-scoped.jar").toFile());
+        Artifact other = new DefaultArtifact("eu.exeris", "exeris-kernel-core", "1.0", Artifact.SCOPE_COMPILE,
+                "jar", null, new DefaultArtifactHandler("jar"));
+        other.setFile(tmp.resolve("core.jar").toFile());
+        mojo.project.setArtifacts(new LinkedHashSet<>(List.of(spi, testScoped, other)));
+
+        KernelTypeCatalog.Classpath classpath = mojo.kernelClasspath();
+        assertThat(classpath.entries()).containsExactly(tmp.resolve("exeris-kernel-spi.jar"), tmp.resolve("core.jar"));
+        assertThat(classpath.complete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an unresolvable main-scope dependency is warned about and leaves the classpath incomplete")
+    void kernelClasspathNamesWhatItCouldNotResolve(@TempDir Path tmp) {
+        GenerateMojo mojo = mojo(tmp, new ArrayList<>());
+        Artifact spi = new DefaultArtifact("eu.exeris", "exeris-kernel-spi", "1.0", Artifact.SCOPE_COMPILE, "jar",
+                null, new DefaultArtifactHandler("jar"));
+        Artifact other = new DefaultArtifact("eu.exeris", "exeris-kernel-core", "1.0", Artifact.SCOPE_COMPILE,
+                "jar", null, new DefaultArtifactHandler("jar"));
+        other.setFile(tmp.resolve("core.jar").toFile());
+        mojo.project.setArtifacts(new LinkedHashSet<>(List.of(spi, other)));
+        mojo.repositorySystem = (RepositorySystem) java.lang.reflect.Proxy.newProxyInstance(
+                RepositorySystem.class.getClassLoader(), new Class<?>[] {RepositorySystem.class},
+                (proxy, method, args) -> {
+                    throw new ArtifactResolutionException(List.of(new ArtifactResult(new ArtifactRequest())));
+                });
+        List<String> warnings = new ArrayList<>();
+        mojo.setLog(new SystemStreamLog() {
+            @Override
+            public void warn(CharSequence content) {
+                warnings.add(content.toString());
+            }
+        });
+
+        KernelTypeCatalog.Classpath classpath = mojo.kernelClasspath();
+
+        assertThat(classpath.entries()).containsExactly(tmp.resolve("core.jar"));
+        assertThat(classpath.unresolved()).containsExactly(spi.toString());
+        assertThat(classpath.complete()).isFalse();
+        assertThat(warnings).singleElement().asString().contains(spi.toString()).contains("could not be resolved");
+    }
+
+    @Test
+    @DisplayName("a classified dependency without a file is unresolved and no other artifact is read for it")
+    void kernelClasspathLeavesAClassifiedDependencyUnresolved(@TempDir Path tmp) {
+        GenerateMojo mojo = mojo(tmp, new ArrayList<>());
+        Artifact classified = new DefaultArtifact("eu.exeris", "exeris-kernel-spi", "1.0", Artifact.SCOPE_COMPILE,
+                "jar", "linux", new DefaultArtifactHandler("jar"));
+        mojo.project.setArtifacts(new LinkedHashSet<>(List.of(classified)));
+        mojo.repositorySystem = (RepositorySystem) java.lang.reflect.Proxy.newProxyInstance(
+                RepositorySystem.class.getClassLoader(), new Class<?>[] {RepositorySystem.class},
+                (proxy, method, args) -> {
+                    throw new AssertionError("no artifact is resolved for a classified dependency");
+                });
+
+        KernelTypeCatalog.Classpath classpath = mojo.kernelClasspath();
+
+        assertThat(classpath.entries()).isEmpty();
+        assertThat(classpath.unresolved()).containsExactly(classified.toString());
+    }
+
+    @Test
+    @DisplayName("without a project there is no kernel classpath")
+    void kernelClasspathWithoutProject(@TempDir Path tmp) {
+        GenerateMojo mojo = mojo(tmp, new ArrayList<>());
+        mojo.project = null;
+
+        assertThat(mojo.kernelClasspath().entries()).isEmpty();
     }
 }

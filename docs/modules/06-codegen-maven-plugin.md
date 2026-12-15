@@ -113,6 +113,8 @@ None: build-time. Each goal runs once per module per build.
 | `verify-capabilities` | A class file cannot be read during the scan | Error `EXT-PLUG-2204` |
 | `verify-capabilities` | `exeris.wall.skip=true` | Warning `EXT-PLUG-2205` on every build |
 | `verify-capabilities` | Capability modules declared, no compiled class found | Warning `EXT-PLUG-2206` |
+| `generate`, `verify-capabilities`, `contract` | A `@Requires` on a kernel SPI type names a type the compile classpath's kernel does not have, or carries a version range | Failure `EXT-PLUG-2201` listing `EXT-PLUG-2207` for each; a satisfied one is listed in `cap-manifest.json` as `providedByKernel` and logged as provided by the kernel |
+| `generate` | A `@Requires` on a kernel SPI type, and a main-scope dependency that cannot be resolved while the type is not on the others | Warning for each unresolved dependency, then `EXT-PLUG-2208`; `verify-capabilities` decides |
 | `verify-runtime` | Metadata cannot be read | Error `EXT-PLUG-2301` |
 | `verify-runtime` | A required SPI has no provider on the runtime classpath | Failure `EXT-PLUG-2302` naming what is missing |
 | `generate` | A declared peer's contract is refused: unreadable or unresolvable, no manifest, manifest below `schemaVersion` 2, an entity with no `schemaVersion`, a package segment that is not a Java package name or is shared by two peers, two types of one peer sharing a simple name, a `<path>` inside the current build, a downloaded jar whose checksum does not match, or whose repository serves no checksum (refused whatever the build's own checksum flags) | Failure `EXT-PLUG-2006` naming the peer; nothing generated |

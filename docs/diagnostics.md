@@ -155,12 +155,14 @@ is bound to take the verdict, and by the `CodegenMain` command line, which has n
 
 | ID | Meaning | What to do |
 |---|---|---|
-| `EXT-PLUG-2201` | The capability graph has an unsatisfied `@Requires`, a version mismatch or a dependency cycle. | Each problem is listed after the identifier: add the missing `@Provides`, widen the version range, or break the cycle. |
+| `EXT-PLUG-2201` | The capability graph has an unsatisfied `@Requires`, a version mismatch, a dependency cycle or a refused kernel requirement (`EXT-PLUG-2207`). | Each problem is listed after the identifier: add the missing `@Provides`, widen the version range, or break the cycle. |
 | `EXT-PLUG-2202` | Capability metadata could not be read. | Check the cause; rebuild so the processor rewrites `target/classes/exeris-metadata/`. |
 | `EXT-PLUG-2203` | A capability module's compiled classes reference a type the cap-tier Wall forbids. | Remove the listed references from the capability module (ADR-024 predicate 4, ADR-055). |
 | `EXT-PLUG-2204` | The cap-tier Wall scan could not read a compiled class. | Check the cause; a clean rebuild usually replaces a corrupt class file. |
 | `EXT-PLUG-2205` | The cap-tier Wall guard is switched off. | Remove `exeris.wall.skip=true` unless the exemption is intended. |
 | `EXT-PLUG-2206` | The build declares capability modules but the Wall found no compiled classes to scan. | Point `exeris.classesDir` at the compiled classes; until then the Wall is unverified, not satisfied. |
+| `EXT-PLUG-2207` | A `@Requires` on a type of `eu.exeris.kernel.spi` or a subpackage names a type that a complete compile classpath of the module does not hold, or carries a version range. Printed as a problem under `EXT-PLUG-2201`. | Correct the type name, or depend on a kernel that has it; remove the range, because the kernel version is the build's pin. An `optional = true` requirement on an absent type is a warning, not a refusal; a range is refused either way. |
+| `EXT-PLUG-2208` | A `@Requires` on a kernel SPI type could not be checked because the caller has no compile classpath (the `CodegenMain` command line), or the classpath is incomplete: a main-scope dependency could not be resolved, or a classpath entry is missing or unreadable, and the type is not on the entries that were read. Each such entry is named in a warning. Printed as a warning. | Run `exeris:verify-capabilities`, which reads the module's compile classpath; until then the requirement is unverified, not satisfied, and unless it is optional the `cap-manifest.json` that run wrote is stamped `validated: false`, which the composition runtime refuses to start on. Run `exeris:generate` with the dependency resolved to write a validated one. |
 
 ### 23xx — `exeris:verify-runtime`
 

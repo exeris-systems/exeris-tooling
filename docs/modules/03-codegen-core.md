@@ -90,6 +90,7 @@ None: build-time. Everything here runs inside `exeris:generate`, the `verify-*` 
 | Situation | What the caller sees |
 |---|---|
 | The capability graph does not resolve | `CapabilityGraphException` with its `problems()`. The plugin and `CodegenMain` print it as `EXT-PLUG-2201` |
+| A `@Requires` on a kernel SPI type (`eu.exeris.kernel.spi..`) names a type the `KernelTypeCatalog` reports absent, or carries a range | A problem of that `CapabilityGraphException`, prefixed `EXT-PLUG-2207`. With no classpath, or an incomplete one (an unresolved artefact, a missing or unreadable entry) that does not hold the type, the catalog answers unverifiable and `CapabilityGraph.unverifiedKernelRequirements()` lists the requirement (`EXT-PLUG-2208`) |
 | A capability module's classes cross the Wall | `CapTierWallException` with its `violations()`, printed as `EXT-PLUG-2203` |
 | A class file cannot be read during the Wall scan | `IOException`, printed as `EXT-PLUG-2204` |
 | An unparseable version range | `IllegalArgumentException` from `VersionRange.parse` |

@@ -111,6 +111,8 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.CAP_TIER_WALL_SCAN_FAILED, "EXT-PLUG-2204");
         m.put(DiagnosticId.CAP_TIER_WALL_DISABLED, "EXT-PLUG-2205");
         m.put(DiagnosticId.CAP_TIER_WALL_SCANNED_NOTHING, "EXT-PLUG-2206");
+        m.put(DiagnosticId.CAP_KERNEL_REQUIRES_REFUSED, "EXT-PLUG-2207");
+        m.put(DiagnosticId.CAP_KERNEL_REQUIRES_UNVERIFIED, "EXT-PLUG-2208");
         m.put(DiagnosticId.INTEGRATION_TEST_GENERATION_FAILED, "EXT-PLUG-2005");
         m.put(DiagnosticId.PEER_CONTRACT_REFUSED, "EXT-PLUG-2006");
         m.put(DiagnosticId.PEER_ENTITY_SCHEMA_SKEW, "EXT-PLUG-2007");
