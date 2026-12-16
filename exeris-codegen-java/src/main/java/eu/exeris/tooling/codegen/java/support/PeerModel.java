@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -39,14 +40,19 @@ import java.util.Set;
  * {@code <Entity>Client} in the same package, so two entities, an entity and an enum, or a type and
  * a client that share a simple name in the files that are emitted are refused.
  *
+ * <p>A peer event subscriber is a reference too (ADR-048 Amendment 4): an entity named by a component
+ * of a subscriber's payload record gets a type whatever its {@code restApi}, and the subscriber's
+ * class name, {@code <Entity>EventSubscriber}, takes part in the simple-name check.
+ *
  * @param peer     the consumer-declared peer name
  * @param entities every entity of the contract, sorted by qualified name
  * @param enums    every enum of the contract, sorted by qualified name
  * @param typed    the entities that get a type, in {@code entities} order
+ * @param subscribers the subscribers of the events the consumer lists, sorted by entity
  * @since 0.12
  */
 public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMetadata> enums,
-                        List<DomainMetadata> typed) {
+                        List<DomainMetadata> typed, List<PeerEventSubscriber> subscribers) {
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -80,8 +86,10 @@ public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMet
         }
         entities.sort(Comparator.comparing(PeerModel::qualifiedName));
 
-        List<DomainMetadata> typed = typed(entities);
-        PeerModel model = new PeerModel(peer, List.copyOf(entities), List.copyOf(sortedEnums), List.copyOf(typed));
+        List<PeerEventSubscriber> subscribers = PeerEvents.subscribers(contract, entities);
+        List<DomainMetadata> typed = typed(entities, subscribers);
+        PeerModel model = new PeerModel(peer, List.copyOf(entities), List.copyOf(sortedEnums), List.copyOf(typed),
+                subscribers);
         requireDistinctNames(model);
         return model;
     }
@@ -110,10 +118,12 @@ public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMet
      * The entities a peer's generated types must include: every served entity and each entity
      * reachable from one through the types its fields mention.
      *
-     * @param entities every entity of the peer, in the model's order
+     * @param entities    every entity of the peer, in the model's order
+     * @param subscribers the peer's event subscribers, whose payload components are references
      * @return the reachable entities, in the model's order
      */
-    private static List<DomainMetadata> typed(List<DomainMetadata> entities) {
+    private static List<DomainMetadata> typed(List<DomainMetadata> entities,
+            List<PeerEventSubscriber> subscribers) {
         Map<String, DomainMetadata> byQualified = new HashMap<>();
         Map<String, List<DomainMetadata>> bySimple = new HashMap<>();
         for (DomainMetadata entity : entities) {
@@ -121,13 +131,15 @@ public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMet
             bySimple.computeIfAbsent(entity.entityName(), k -> new ArrayList<>()).add(entity);
         }
         Set<DomainMetadata> included = new LinkedHashSet<>();
-        List<DomainMetadata> pending = new ArrayList<>();
-        for (DomainMetadata entity : entities) {
-            if (entity.restApi()) {
-                included.add(entity);
-                pending.add(entity);
-            }
-        }
+        entities.stream().filter(DomainMetadata::restApi).forEach(included::add);
+        subscribers.stream()
+                .flatMap(subscriber -> subscriber.events().stream())
+                .flatMap(event -> event.components().stream())
+                .flatMap(component -> TypeNames.mentioned(component.field().type()).stream())
+                .map(name -> resolveMentioned(name, byQualified, bySimple))
+                .filter(Objects::nonNull)
+                .forEach(included::add);
+        List<DomainMetadata> pending = new ArrayList<>(included);
         while (!pending.isEmpty()) {
             DomainMetadata next = pending.remove(pending.size() - 1);
             for (DomainMetadata target : referencedBy(next, byQualified, bySimple)) {
@@ -193,6 +205,10 @@ public record PeerModel(String peer, List<DomainMetadata> entities, List<EnumMet
         }
         for (DomainMetadata entity : model.served()) {
             claim(model.peer(), seen, entity.entityName() + "Client", qualifiedName(entity) + "Client");
+        }
+        for (PeerEventSubscriber subscriber : model.subscribers()) {
+            claim(model.peer(), seen, subscriber.className(),
+                    qualifiedName(subscriber.entity()) + PeerEventSubscriber.SUFFIX);
         }
     }
 

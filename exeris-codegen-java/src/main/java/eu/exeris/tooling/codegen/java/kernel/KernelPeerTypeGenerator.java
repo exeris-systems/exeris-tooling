@@ -132,7 +132,14 @@ public final class KernelPeerTypeGenerator {
         return type.recordConstructor(canonical.build()).build();
     }
 
-    private static String componentDoc(FieldMetadata field, Resolver resolver) {
+    /**
+     * The Javadoc a record component of a peer field carries.
+     *
+     * @param field    the field
+     * @param resolver types the field in the peer's package
+     * @return the description, naming the producer's type when the contract does not publish it
+     */
+    static String componentDoc(FieldMetadata field, Resolver resolver) {
         String text = field.description() != null && !field.description().isBlank()
                 ? KernelScaffold.javadocText(field.description())
                 : "the " + KernelScaffold.javadocText(field.name());
@@ -143,8 +150,20 @@ public final class KernelPeerTypeGenerator {
         return text;
     }
 
+    /**
+     * Types the fields of a peer in the peer's package: the types of {@code java.*} and the types
+     * the contract publishes are written as they are, and any other is {@code Object}.
+     *
+     * @param model       the bound contract
+     * @param packageName the peer's package
+     * @return the resolver
+     */
+    static Resolver resolverFor(PeerModel model, String packageName) {
+        return new Resolver(model, packageName);
+    }
+
     /** Maps a metadata type string to the Java type the peer's package writes it as. */
-    private static final class Resolver {
+    static final class Resolver {
         private final Map<String, ClassName> byQualified = new HashMap<>();
         private final Map<String, ClassName> bySimple = new HashMap<>();
 
@@ -170,6 +189,12 @@ public final class KernelPeerTypeGenerator {
             });
         }
 
+        /**
+         * The Java type a field is written as.
+         *
+         * @param field the peer entity's field
+         * @return the type
+         */
         TypeName resolve(FieldMetadata field) {
             String enumType = field.enumType();
             if (enumType != null && byQualified.containsKey(enumType)) {

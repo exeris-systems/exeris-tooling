@@ -35,6 +35,9 @@ import eu.exeris.tooling.codegen.java.kernel.KernelHandlerTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationScope;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationSupportGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelPeerClientGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerEventSubscriberGenerator;
+import eu.exeris.tooling.codegen.java.kernel.PeerEventCollisions;
+import eu.exeris.tooling.codegen.java.kernel.PeerSubscriberComponent;
 import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
@@ -139,6 +142,8 @@ public final class CodegenPipeline {
             new KernelRowLevelSecurityIntegrationTestGenerator();
     private final KernelPeerTypeGenerator peerTypeGenerator = new KernelPeerTypeGenerator();
     private final KernelPeerClientGenerator peerClientGenerator = new KernelPeerClientGenerator();
+    private final KernelPeerEventSubscriberGenerator peerSubscriberGenerator =
+            new KernelPeerEventSubscriberGenerator();
 
     /**
      * The outcome of {@link #runIntegrationTests}: how many files it wrote, or why it wrote none.
@@ -389,6 +394,7 @@ public final class CodegenPipeline {
         KernelApplicationGenerator.requireDomainPackages(domains);
         KernelRepositoryGenerator.requirePersistableFields(domains);
         SagaTriggers.require(loaded.all());
+        PeerEventCollisions.require(domains, peers);
 
         Files.createDirectories(outputDir);
         OutputWriter writer = new OutputWriter(outputDir);
@@ -422,6 +428,10 @@ public final class CodegenPipeline {
                                     + " (set exeris.basePackage to choose the package)"));
                 }
             }
+
+            // Refused before the first write, with the other peer checks.
+            List<PeerSubscriberComponent> peerSubscribers =
+                    PeerSubscriberComponent.of(peerModels, basePackage, domains);
 
             LOG.log(Level.INFO, "Generating per-entity code");
             List<KernelArtifactGenerator> generators = registry.getGenerators();
@@ -462,6 +472,7 @@ public final class CodegenPipeline {
                 String peerPackage = PeerPackages.packageName(basePackage, peer.peer());
                 List<GeneratedFile> peerFiles = new ArrayList<>(peerTypeGenerator.generate(peer, peerPackage));
                 peerFiles.addAll(peerClientGenerator.generate(peer, peerPackage));
+                peerFiles.addAll(peerSubscriberGenerator.generate(peer, peerPackage));
                 for (GeneratedFile file : peerFiles) {
                     writeFile(writer, file);
                     filesGenerated++;
@@ -480,7 +491,8 @@ public final class CodegenPipeline {
             LOG.log(Level.INFO, "Generating application bootstrap"
                     + (composed ? " (with the " + capabilities.size() + "-cap boot conductor)" : ""));
             for (GeneratedFile file
-                    : applicationGenerator.generateAll(domains, standaloneSagas, basePackage, composed)) {
+                    : applicationGenerator.generateAll(domains, standaloneSagas, peerSubscribers, basePackage,
+                            composed)) {
                 writeFile(writer, file);
                 LOG.log(Level.DEBUG, () -> "wrote " + file.className()
                         + " (" + applicationGenerator.artifactType() + ")");

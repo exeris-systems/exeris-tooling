@@ -3,6 +3,7 @@ package eu.exeris.tooling.codegen.maven;
 import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.core.contract.PeerContractException;
 import eu.exeris.tooling.codegen.core.contract.PeerReference.Coordinate;
+import eu.exeris.tooling.codegen.java.kernel.PeerEventCollisionException;
 import org.apache.maven.execution.DefaultMavenExecutionRequest;
 import org.apache.maven.execution.DefaultMavenExecutionResult;
 import org.apache.maven.execution.MavenSession;
@@ -171,6 +172,46 @@ class PeerContractsTest {
 
         assertThat(handed).singleElement().satisfies(peers ->
                 assertThat(peers).extracting(PeerContract::name).containsExactly("billing", "shipping"));
+    }
+
+    @Test
+    @DisplayName("GenerateMojo hands the pipeline the events a peer lists, each name once, with the file read")
+    void generatePassesListedEventsToThePipeline(@TempDir Path tmp) throws Exception {
+        Path peer = contract(tmp.resolve("p"));
+        Files.writeString(peer.resolve("events.json"), "{\"schemaVersion\":1,\"events\":["
+                + "{\"name\":\"HeldEvent\"},{\"name\":\"LostEvent\"}]}");
+        List<List<PeerContract>> handed = new ArrayList<>();
+        GenerateMojo mojo = new GenerateMojo();
+        mojo.metadataDir = tmp.resolve("m").toFile();
+        mojo.outputDir = tmp.resolve("o").toFile();
+        mojo.project = new MavenProject();
+        mojo.pipeline = (m, o, b, e, d, p) -> handed.add(p);
+        mojo.peers = List.of(new PeerDeclaration("shipping", peer.toFile(), null,
+                List.of("LostEvent", "HeldEvent", "LostEvent")));
+
+        mojo.execute();
+
+        assertThat(handed).singleElement().satisfies(peers -> assertThat(peers).singleElement().satisfies(c -> {
+            assertThat(c.listed()).containsExactly("HeldEvent", "LostEvent");
+            assertThat(c.events()).isNotNull();
+        }));
+    }
+
+    @Test
+    @DisplayName("GenerateMojo fails with EXT-PLUG-2009 when the pipeline refuses events that collide")
+    void generateReportsAnEventCollision(@TempDir Path tmp) {
+        GenerateMojo mojo = new GenerateMojo();
+        mojo.metadataDir = tmp.resolve("m").toFile();
+        mojo.outputDir = tmp.resolve("o").toFile();
+        mojo.project = new MavenProject();
+        mojo.pipeline = (m, o, b, e, d, p) -> {
+            throw new PeerEventCollisionException("two events share the ordinal 7");
+        };
+
+        assertThatThrownBy(mojo::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageStartingWith("[Exeris] EXT-PLUG-2009: ")
+                .hasMessageContaining("share the ordinal 7");
     }
 
     @Test

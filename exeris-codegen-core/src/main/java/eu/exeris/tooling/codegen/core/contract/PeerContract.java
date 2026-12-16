@@ -3,6 +3,7 @@ package eu.exeris.tooling.codegen.core.contract;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * A peer's contract as read: its manifest and the metadata of the entities and enums it publishes.
@@ -14,6 +15,8 @@ import java.util.List;
  * @param warnings  non-fatal findings, each worded for the log, in file order
  * @param events    the parsed {@code events.json}; {@code null} when the peer's declaration lists no
  *                  event, because the file is then not read
+ * @param listed    the event names the peer's declaration lists, sorted and without duplicates; empty
+ *                  when it lists none
  * @since 0.12
  */
 public record PeerContract(
@@ -22,8 +25,16 @@ public record PeerContract(
         List<File> entities,
         List<File> enums,
         List<String> warnings,
-        JsonNode events
+        JsonNode events,
+        List<String> listed
 ) {
+
+    /**
+     * Normalises the listed names: sorted, each once.
+     */
+    public PeerContract {
+        listed = listed == null ? List.of() : List.copyOf(new TreeSet<>(listed));
+    }
 
     /**
      * Creates a contract whose {@code events.json} was not read.
@@ -36,7 +47,7 @@ public record PeerContract(
      */
     public PeerContract(String name, JsonNode manifest, List<File> entities, List<File> enums,
                         List<String> warnings) {
-        this(name, manifest, entities, enums, warnings, null);
+        this(name, manifest, entities, enums, warnings, null, List.of());
     }
 
     /**

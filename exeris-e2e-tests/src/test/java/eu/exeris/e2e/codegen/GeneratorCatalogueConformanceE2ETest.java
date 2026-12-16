@@ -1,5 +1,7 @@
 package eu.exeris.e2e.codegen;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.exeris.e2e.codegen.compile.ProcessorCompiler;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.tooling.codegen.core.OutputWriter;
@@ -14,6 +16,7 @@ import eu.exeris.tooling.codegen.java.kernel.KernelCrudIntegrationTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelGeneratorStrategy;
 import eu.exeris.tooling.codegen.java.kernel.KernelHandlerTestGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelPeerClientGenerator;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerEventSubscriberGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelPeerTypeGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelIntegrationSupportGenerator;
 import eu.exeris.tooling.codegen.java.kernel.KernelRepositoryTestGenerator;
@@ -267,6 +270,9 @@ class GeneratorCatalogueConformanceE2ETest {
         for (GeneratedFile file : new KernelPeerTypeGenerator().generate(peer, peerPackage)) {
             attribute(writers, file, KernelPeerTypeGenerator.class.getSimpleName());
         }
+        for (GeneratedFile file : new KernelPeerEventSubscriberGenerator().generate(peer, peerPackage)) {
+            attribute(writers, file, KernelPeerEventSubscriberGenerator.class.getSimpleName());
+        }
 
         assertThat(pipelineOwn).as("the pipeline writes a file of its own for the capability").isNotEmpty();
         for (String path : pipelineOwn) {
@@ -382,7 +388,14 @@ class GeneratorCatalogueConformanceE2ETest {
     private static PeerContract peerContract() throws IOException {
         try {
             Path jar = Path.of(GeneratorCatalogueConformanceE2ETest.class.getResource(PEER_JAR).toURI());
-            return new PeerContractReader().read(PEER, jar);
+            PeerContract read = new PeerContractReader().read(PEER, jar);
+            // One listed event, so the peer's event subscriber is a file the build writes.
+            JsonNode events = new ObjectMapper().readTree("{\"schemaVersion\":1,\"events\":[{\"entity\":"
+                    + "\"eu.acme.billing.domain.Order\",\"name\":\"OrderPlacedEvent\",\"ordinal\":4242,"
+                    + "\"persistent\":true,\"ordered\":true,\"topic\":\"billing.orders.placed\","
+                    + "\"dataScope\":\"GLOBAL\",\"payload\":[]}]}");
+            return new PeerContract(read.name(), read.manifest(), read.entities(), read.enums(), read.warnings(),
+                    events, List.of("OrderPlacedEvent"));
         } catch (URISyntaxException e) {
             throw new IOException(e);
         }

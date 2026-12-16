@@ -17,6 +17,7 @@ import eu.exeris.tooling.codegen.java.support.BlobFields;
 import eu.exeris.tooling.codegen.java.support.DataScopeSupport;
 import eu.exeris.tooling.codegen.java.support.DomainPackages;
 import eu.exeris.tooling.codegen.java.support.ForeignKeys;
+import eu.exeris.tooling.codegen.java.support.KernelEventSupport;
 import eu.exeris.tooling.codegen.java.support.KernelScaffold;
 import eu.exeris.tooling.codegen.java.support.KernelStreamScaffold;
 import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
@@ -115,6 +116,8 @@ import java.util.Map;
 public class KernelApplicationGenerator implements KernelArtifactGenerator {
 
     private static final String TX_EXECUTOR_NAME = "transactionalExecutor";
+    private static final String CODEC_REGISTRY_METHOD = "eventPayloadCodecRegistry";
+    private static final String RELEASE_PEER_SUBSCRIBERS_METHOD = "releasePeerSubscribers";
     /** The scope-ledger entry of a stream or respond-once handler's tenant guard. */
     private static final String TENANT_GUARD_READER = "the tenant guard in {@link $T}";
     // T49: the open half of the composition root. RuntimeLifecycle stops calling
@@ -313,14 +316,36 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
      */
     public List<GeneratedFile> generateAll(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
                                            String basePackage, boolean composed) {
+        return generateAll(domains, standaloneSagas, List.of(), basePackage, composed);
+    }
+
+    /**
+     * Emits the bootstrap skeleton for a project that also receives the events of declared peers.
+     * Each peer event subscriber is one more component of {@code RuntimeComponents}; the lifecycle
+     * subscribes a {@code GLOBAL} one at boot, and the application subscribes a scoped one.
+     *
+     * @param domains         the entities of the project; never {@code null}
+     * @param standaloneSagas the standalone sagas of the project; never {@code null}
+     * @param peerSubscribers the peer event subscribers, in the order they are declared; never {@code null}
+     * @param basePackage     the project base package
+     * @param composed        whether this build has a capability composition
+     * @return the four emitted files; always
+     *         {@code [Application, RuntimeComponents, RuntimeLifecycle, GeneratedRoutePolicy]}
+     * @throws EntityPackageLayoutException ({@code EXT-PROC-1033}) if an entity's package does not
+     *         end in {@code .domain}; nothing is emitted
+     * @since 0.12
+     */
+    public List<GeneratedFile> generateAll(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                           List<PeerSubscriberComponent> peerSubscribers, String basePackage,
+                                           boolean composed) {
         requireDomainPackages(domains);
         List<GeneratedFile> files = new ArrayList<>(4);
         // The Jackson 3 sentence is emitted only when a repository in this tree imports it.
         boolean importsJackson = domains.stream().anyMatch(KernelRepositoryGenerator::importsJackson);
         files.add(buildApplication(basePackage, composed, importsJackson,
                 RequiredSubsystems.selector(domains, standaloneSagas)));
-        files.add(buildRuntimeComponents(domains, standaloneSagas, basePackage));
-        files.add(buildRuntimeLifecycle(domains, standaloneSagas, basePackage));
+        files.add(buildRuntimeComponents(domains, standaloneSagas, peerSubscribers, basePackage));
+        files.add(buildRuntimeLifecycle(domains, standaloneSagas, peerSubscribers, basePackage));
         files.add(buildRoutePolicy(domains, basePackage));
         return files;
     }
@@ -931,7 +956,9 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
      * generated types. It adds no requirement to the consumer's build.
      */
     private GeneratedFile buildRuntimeComponents(List<DomainMetadata> domains,
-                                                 List<DomainMetadata> standaloneSagas, String basePackage) {
+                                                 List<DomainMetadata> standaloneSagas,
+                                                 List<PeerSubscriberComponent> peerSubscribers,
+                                                 String basePackage) {
         ClassName lifecycleType = ClassName.get(basePackage, "RuntimeLifecycle");
         ClassName applicationType = ClassName.get(basePackage, "Application");
 
@@ -992,6 +1019,16 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         // emission, not restated beside it. EnumMap iterates in Scope order: deterministic.
         Map<Scope, List<CodeBlock>> readers = new EnumMap<>(Scope.class);
 
+        // One overridable read of the optional codec registry, which every publisher with a payload
+        // and every peer event subscriber takes: a binding that provides none is given one here.
+        boolean codecRegistry = !peerSubscribers.isEmpty()
+                || domains.stream().anyMatch(KernelEventGenerator::hasPayloadEvents);
+        if (codecRegistry) {
+            type.addMethod(codecRegistryMethod());
+            read(readers, Scope.EVENT_PAYLOAD_CODEC_REGISTRY,
+                    CodeBlock.of("{@link #$L()}", CODEC_REGISTRY_METHOD));
+        }
+
         for (DomainMetadata domain : domains) {
             String entity = domain.entityName();
             String entityLower = lowerFirst(entity);
@@ -1027,14 +1064,12 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                 // boot callback, where the kernel binds it. It publishes on the request thread,
                 // where the slot is unbound: resolved there, the registry would be absent and
                 // every payload would publish empty, with only a DEBUG line to say so.
+                // The registry is read through the overridable codec accessor.
                 read(readers, Scope.EVENT_ENGINE, factoryReference(publisherName));
-                if (KernelEventGenerator.hasPayloadEvents(domain)) {
-                    read(readers, Scope.EVENT_PAYLOAD_CODEC_REGISTRY, factoryReference(publisherName));
-                }
                 addComponent(type, publisherType, publisherName,
                         KernelEventGenerator.hasPayloadEvents(domain)
-                                ? CodeBlock.of("new $T($T.eventEngine(), $T.eventPayloadCodecRegistry().orElse(null))",
-                                        publisherType, KERNEL_PROVIDERS, KERNEL_PROVIDERS)
+                                ? CodeBlock.of("new $T($T.eventEngine(), $L())",
+                                        publisherType, KERNEL_PROVIDERS, CODEC_REGISTRY_METHOD)
                                 : CodeBlock.of("new $T($T.eventEngine())", publisherType, KERNEL_PROVIDERS));
                 // The subscriber joins the seam (ADR-070 obligation 1), so a
                 // consumer installs behaviour by overriding this factory with a subclass whose
@@ -1160,6 +1195,19 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             read(readers, Scope.FLOW_ENGINE, factoryReference(sagaAccessor(sagaFlowType)));
             addComponent(type, sagaFlowType, sagaAccessor(sagaFlowType),
                     CodeBlock.of("new $T($T.flowEngine())", sagaFlowType, KERNEL_PROVIDERS));
+        }
+
+        // A peer event subscriber is built inside the boot callback, like a publisher, so it
+        // takes the engine and the codec registry there.
+        for (PeerSubscriberComponent peer : peerSubscribers) {
+            ClassName peerType = ClassName.get(peer.packageName(), peer.className());
+            read(readers, Scope.EVENT_ENGINE, factoryReference(peer.accessor()));
+            addComponent(type, peerType, peer.accessor(),
+                    CodeBlock.of("new $T($T.eventEngine(), $L())", peerType, KERNEL_PROVIDERS,
+                            CODEC_REGISTRY_METHOD));
+        }
+        if (!peerSubscribers.isEmpty()) {
+            type.addMethod(releasePeerSubscribersMethod(peerSubscribers));
         }
 
         type.addField(compositionScopesField(readers, applicationType));
@@ -1371,6 +1419,49 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
     }
 
     /**
+     * The overridable read of the optional codec registry: the kernel's registry, or {@code null}
+     * when none is bound.
+     */
+    private static MethodSpec codecRegistryMethod() {
+        ClassName registry = KernelEventSupport.EVENT_PAYLOAD_CODEC_REGISTRY;
+        return MethodSpec.methodBuilder(CODEC_REGISTRY_METHOD)
+                .addModifiers(Modifier.PROTECTED)
+                .returns(registry)
+                .addJavadoc("The codec registry that event payloads are encoded and decoded with: the kernel's,\n")
+                .addJavadoc("or {@code null} when none is bound.\n")
+                .addJavadoc("<p>Every publisher that carries a payload and every peer event subscriber is built\n")
+                .addJavadoc("with the result. Override it to supply a registry on a binding that provides none.\n")
+                .addJavadoc("{@snippet :\n")
+                .addJavadoc("@Override protected EventPayloadCodecRegistry $L() {\n", CODEC_REGISTRY_METHOD)
+                .addJavadoc("    return EventPayloadCodecRegistry.of(List.of(myCodec));\n")
+                .addJavadoc("}\n")
+                .addJavadoc("}\n")
+                .addStatement("return $T.eventPayloadCodecRegistry().orElse(null)", KERNEL_PROVIDERS)
+                .build();
+    }
+
+    /**
+     * {@code releasePeerSubscribers()}: unsubscribes each peer subscriber that was built, in
+     * reverse declaration order. It reads the fields and not the accessors, because an accessor
+     * constructs on first call and construction registers event types.
+     */
+    private static MethodSpec releasePeerSubscribersMethod(List<PeerSubscriberComponent> peerSubscribers) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder(RELEASE_PEER_SUBSCRIBERS_METHOD)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(TypeName.VOID)
+                .addJavadoc("Unsubscribes each peer event subscriber that was built, in reverse declaration order.\n")
+                .addJavadoc("<p>A subscriber that was never built is left alone: its accessor would construct it,\n")
+                .addJavadoc("and construction registers event types.\n");
+        for (int i = peerSubscribers.size() - 1; i >= 0; i--) {
+            String accessor = peerSubscribers.get(i).accessor();
+            method.beginControlFlow("if ($L != null)", accessor)
+                    .addStatement("$L.unsubscribe()", accessor)
+                    .endControlFlow();
+        }
+        return method.build();
+    }
+
+    /**
      * Emits {@code RuntimeComponents.COMPOSITION_SCOPES}: the scopes the generated
      * factories on this class read, so a harness that composes outside a kernel boot learns the
      * whole set at once instead of one failed boot at a time.
@@ -1393,8 +1484,8 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             field.addJavadoc("<p>Optional, and so not listed: {@link $T#$L}, read by\n",
                             Scope.EVENT_PAYLOAD_CODEC_REGISTRY.holder, Scope.EVENT_PAYLOAD_CODEC_REGISTRY.name())
                     .addJavadoc(CodeBlock.join(optional, ", "))
-                    .addJavadoc(". Unbound, those publishers encode nothing and every payload\n")
-                    .addJavadoc("publishes empty.\n");
+                    .addJavadoc(". Unbound, every publisher publishes its payloads empty, and a peer event\n")
+                    .addJavadoc("subscriber with a payload record refuses to subscribe.\n");
         }
         return field
                 .addJavadoc("<p>Not read here: {@code KernelProviders.PERSISTENCE_ENGINE}, read only by\n")
@@ -1522,7 +1613,9 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
     }
 
     private GeneratedFile buildRuntimeLifecycle(List<DomainMetadata> domains,
-                                                 List<DomainMetadata> standaloneSagas, String basePackage) {
+                                                 List<DomainMetadata> standaloneSagas,
+                                                 List<PeerSubscriberComponent> peerSubscribers,
+                                                 String basePackage) {
         ClassName selfType = ClassName.get(basePackage, "RuntimeLifecycle");
         ClassName componentsType = ClassName.get(basePackage, COMPONENTS_TYPE_NAME);
         TypeName atomicHttpHandler = ParameterizedTypeName.get(ATOMIC_REFERENCE, HTTP_HANDLER);
@@ -1562,7 +1655,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
                 .build());
 
         type.addMethod(buildEdgeHandlerMethod(atomicHttpHandler));
-        type.addMethod(buildRunMethod(domains, standaloneSagas, streamRoutes));
+        type.addMethod(buildRunMethod(domains, standaloneSagas, peerSubscribers, streamRoutes));
         if (!streamRoutes.isEmpty()) {
             type.addMethod(buildRequireDecoratedStreamRouteMethod());
         }
@@ -1687,6 +1780,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
     }
 
     private MethodSpec buildRunMethod(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                      List<PeerSubscriberComponent> peerSubscribers,
                                       List<StreamRoute> streamRoutes) {
         MethodSpec.Builder method = MethodSpec.methodBuilder("run")
                 .addModifiers(Modifier.PUBLIC)
@@ -1781,6 +1875,18 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
             method.addComment("Subscribers start receiving before the application serves anything.");
             for (String subscriber : subscribers) {
                 method.addStatement("$L.$L().subscribe()", COMPONENTS_FIELD, subscriber);
+            }
+        }
+        // A peer event subscriber of a GLOBAL entity subscribes after the application's own
+        // subscribers. One that is scoped needs a bound storage context per tenant, which only the
+        // application knows, so it subscribes from an override of RuntimeComponents.decorate.
+        if (peerSubscribers.stream().anyMatch(peer -> !peer.scoped())) {
+            method.addComment("Peer event subscribers of a GLOBAL entity subscribe after the own subscribers;")
+                    .addComment("a scoped one is subscribed per tenant by the application.");
+            for (PeerSubscriberComponent peer : peerSubscribers) {
+                if (!peer.scoped()) {
+                    method.addStatement("$L.$L().subscribe()", COMPONENTS_FIELD, peer.accessor());
+                }
             }
         }
 
@@ -1896,6 +2002,10 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
 
         // Subscribers stop receiving on the way out, in reverse order, before the
         // boot callback returns and the kernel stops the event engine under them.
+        if (!peerSubscribers.isEmpty()) {
+            method.addComment("Peer event subscribers are released first, as they subscribed last.");
+            method.addStatement("$L.$L()", COMPONENTS_FIELD, RELEASE_PEER_SUBSCRIBERS_METHOD);
+        }
         if (!subscribers.isEmpty()) {
             method.addComment("Subscribers are released in reverse order before the kernel stops.");
             for (int i = subscribers.size() - 1; i >= 0; i--) {

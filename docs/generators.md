@@ -72,8 +72,8 @@ none of them promises that a file still matches what its generator wrote.
 |---|---|
 | `{base}` | The entity's package without its trailing `.domain` segment, written as a path; the segment a template puts after it (`handler/`, `repository/`, …) is the one the generator substitutes for that trailing `.domain`. The package of an entity must end in `.domain`, or the run fails; a standalone saga's flow is written under its package with a trailing `.domain` removed, if it has one. A `domain` earlier in the package is kept: `com.domainco.app.domain` and `a.domain.b.domain` give `com/domainco/app` and `a/domain/b`. |
 | `{app}` | The run's base package (`exeris.basePackage`, `--base-package` on the command line), else the package of the entity whose fully-qualified name sorts first with its trailing `.domain` removed (with no entity, that of the standalone saga which sorts first) (`EXT-GEN-3104` when the entities span several packages), written as a path. |
-| `{E}` | The entity's simple class name. In the `peer-client` and `peer-type` rows, the simple name of an entity or enum of the peer's contract. |
-| `{peer}` | In the `peer-client` and `peer-type` rows, a declared peer's package segment: its name lower-cased with `Locale.ROOT` and its hyphens removed, a Java package name (ADR-048 Amendment 3). |
+| `{E}` | The entity's simple class name. In the `peer-client`, `peer-event-subscriber` and `peer-type` rows, the simple name of an entity or enum of the peer's contract. |
+| `{peer}` | In the `peer-client`, `peer-event-subscriber` and `peer-type` rows, a declared peer's package segment: its name lower-cased with `Locale.ROOT` and its hyphens removed, a Java package name (ADR-048 Amendment 3). |
 | `{Action}` | A streaming action's `@Action(name)` in Pascal case: each character that is not a letter or digit dropped, and the character after it upper-cased. |
 | `{Flow}` | The saga's flow class name, as the `saga-flow` row's condition says. |
 | `{table}` | The entity's table: the `@ExerisDomain(tableName)` override trimmed and lower-cased, else the snake-cased English plural of `{E}` (`ConstructionOrder` → `construction_orders`). |
@@ -142,6 +142,7 @@ existing key is removed or changes meaning or type.
 | `foreign-key-migration` | `KernelApplicationGenerator` | The Flyway migration adding every foreign key between the build's tables. | `db/migration/V3000000__foreign_keys.sql` | zero-or-one | a `MANY_TO_ONE` relationship whose target is an entity of the same build | — |
 | `cap-manifest` | `CodegenPipeline` | The resolved capability graph and its composition stamp. | `cap-manifest.json` | zero-or-one | at least one `@CapabilityModule` | ADR-024 |
 | `peer-client` | `KernelPeerClientGenerator` | The typed HTTP client of one entity a peer's contract publishes, which takes the peer's authority and names no resolver. | `{app}/peers/{peer}/{E}Client.java` | fixed-set | a peer declared in `peers`, once per entity of its contract with `restApi = true`, whatever the producer's `internalClient` is | ADR-048 |
+| `peer-event-subscriber` | `KernelPeerEventSubscriberGenerator` | The subscriber of the events of one peer entity that the consumer lists, which registers the producer's own name, ordinal and topic, decodes the payload and calls a method the application overrides. | `{app}/peers/{peer}/{E}EventSubscriber.java` | fixed-set | a peer declared in `peers` with `events`: one per peer entity with at least one listed event | ADR-115 |
 | `peer-type` | `KernelPeerTypeGenerator` | The record of one entity, and the enum, of a peer's contract. | `{app}/peers/{peer}/{E}.java` | fixed-set | a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract | ADR-048 |
 
 ### Test root, project scope
@@ -196,6 +197,10 @@ The peer rows share a directory shape with each other and, for one peer name, wi
 `peers/billing/InvoiceClient.java` is the client of the peer entity `Invoice`, or the record of a peer
 entity named `InvoiceClient`; `peer-client` is the narrower row and comes first. A peer declared
 under the name `client` writes `peers/client/InvoiceClient.java`, which `client` matches as well.
+A peer declared under the name `event` writes `peers/event/InvoiceEventSubscriber.java`, which
+`event-subscriber` matches as well; `peers/billing/InvoiceEventSubscriber.java` is the subscriber of the
+peer entity `Invoice`, or the record of a peer entity named `InvoiceEventSubscriber`, and
+`peer-event-subscriber` is the narrower row and comes first.
 
 | Row | Ambiguous with |
 |---|---|
@@ -205,9 +210,11 @@ under the name `client` writes `peers/client/InvoiceClient.java`, which `client`
 | `handler` | `spectate-stream-handler`, `stream-handler`, `action-stream-handler` |
 | `reference-not-found-exception` | `not-found-exception` |
 | `not-found-exception` | `reference-not-found-exception` |
+| `event-subscriber` | `peer-event-subscriber` |
 | `client` | `peer-client` |
 | `peer-client` | `client`, `peer-type` |
-| `peer-type` | `peer-client` |
+| `peer-event-subscriber` | `event-subscriber`, `peer-type` |
+| `peer-type` | `peer-client`, `peer-event-subscriber` |
 
 ## Retired rows
 

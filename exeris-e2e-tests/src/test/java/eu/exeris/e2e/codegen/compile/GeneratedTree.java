@@ -1,5 +1,6 @@
 package eu.exeris.e2e.codegen.compile;
 
+import eu.exeris.tooling.codegen.core.contract.PeerContract;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 
 import java.io.File;
@@ -83,6 +84,27 @@ public final class GeneratedTree implements AutoCloseable {
                                       Map<String, String> domainSources,
                                       Map<String, String> harnessSources,
                                       MetadataEdit edit) throws IOException {
+        return build(workspace, basePackage, domainSources, harnessSources, edit, List.of());
+    }
+
+    /**
+     * Builds the application under {@code workspace} as a consumer of the declared peers.
+     *
+     * @param workspace       a fresh directory; everything is written beneath it
+     * @param basePackage     the pipeline's base package
+     * @param domainSources   annotated entity sources, relative path → text
+     * @param harnessSources  hand-written sources compiled against the emitted tree, relative
+     *                        path → text; may be empty
+     * @param edit            the metadata rewrite
+     * @param peers           the contracts of the declared peers
+     * @return the built tree; close it to release its class loader
+     * @throws IOException if any file cannot be written
+     */
+    public static GeneratedTree build(Path workspace, String basePackage,
+                                      Map<String, String> domainSources,
+                                      Map<String, String> harnessSources,
+                                      MetadataEdit edit,
+                                      List<PeerContract> peers) throws IOException {
         Path entityClasses = workspace.resolve("target/classes");
         Path generated = workspace.resolve("src/main/generated/java");
         Path harness = workspace.resolve("src/test/java");
@@ -90,7 +112,8 @@ public final class GeneratedTree implements AutoCloseable {
 
         ProcessorCompiler.compile(workspace.resolve("src/main/java"), entityClasses, null, domainSources);
         edit.apply(entityClasses.resolve("exeris-metadata"));
-        CodegenPipeline.createDefault().run(entityClasses.resolve("exeris-metadata"), generated, basePackage);
+        CodegenPipeline.createDefault().run(entityClasses.resolve("exeris-metadata"), generated, basePackage, false,
+                false, peers);
 
         List<String> files = new ArrayList<>(javaSourcesUnder(generated));
         for (Map.Entry<String, String> source : harnessSources.entrySet()) {

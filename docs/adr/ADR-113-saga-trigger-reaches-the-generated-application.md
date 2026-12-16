@@ -10,7 +10,7 @@ slug: adr/ADR-113
 
 # ADR-113 — `@Saga.trigger` reaches the generated application
 
-- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `EVENT` trigger without a source resolves by its topic) · amended 2026-11-30 (Amendment 2 — a standalone saga is marked in its metadata and emitted as a flow only)
+- **Status:** ACCEPTED (2026-11-30) · accepted-on-merge per the per-repo pattern (ADR-047 / ADR-058) · amended 2026-11-30 (Amendment 1 — an `EVENT` trigger without a source resolves by its topic) · amended 2026-11-30 (Amendment 2 — a standalone saga is marked in its metadata and emitted as a flow only) · amended 2026-12-15 (Amendment 3 — the refusal of an event outside the build names no release-plan row)
 - **Deciders:** Arkadiusz Przychocki
 - **Repo:** `exeris-tooling` (`exeris-processor`, `exeris-codegen-java`, `exeris-codegen-ts`)
 - **Scope:** tooling / codegen — per-repo
@@ -497,6 +497,18 @@ the generated repository asked it for `getId`, `setId` and a `.domain` package (
   `RuntimeLifecycle` and `GeneratedRoutePolicy`, with the `http` and `persistence` subsystems.
 
 ---
+
+## Amendment 3 — the refusal of an event outside the build names no release-plan row (2026-12-15)
+
+- **Status:** ACCEPTED (2026-12-15).
+- **Deciders:** Arkadiusz Przychocki
+- **Amends:** the message texts in obligation 8 and in decision 3 of Amendment 1. Which triggers are
+  refused, and under which identifier, is unchanged.
+
+Both `EXT-PROC-1038` messages for a trigger that matches no declared event end with "an event of
+another service is not a trigger". They end there. ADR-115 gives a service a subscriber for a
+declared peer's events and does not make such an event a saga trigger, so the sentence holds with no
+condition.
 
 ## Evidence
 

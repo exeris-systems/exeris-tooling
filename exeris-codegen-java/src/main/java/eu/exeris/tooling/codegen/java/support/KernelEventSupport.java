@@ -26,6 +26,30 @@ public final class KernelEventSupport {
     public static final ClassName EVENT_PAYLOAD =
             ClassName.get("eu.exeris.kernel.spi.events", "EventPayload");
 
+    /** {@code eu.exeris.kernel.spi.events.EventTypeSpec}. */
+    public static final ClassName EVENT_TYPE_SPEC =
+            ClassName.get("eu.exeris.kernel.spi.events", "EventTypeSpec");
+
+    /** {@code eu.exeris.kernel.spi.events.SubscriptionToken}. */
+    public static final ClassName SUBSCRIPTION_TOKEN =
+            ClassName.get("eu.exeris.kernel.spi.events", "SubscriptionToken");
+
+    /** {@code eu.exeris.kernel.spi.context.KernelProviders}. */
+    public static final ClassName KERNEL_PROVIDERS =
+            ClassName.get("eu.exeris.kernel.spi.context", "KernelProviders");
+
+    /** {@code eu.exeris.kernel.spi.events.codec.EventPayloadCodec}. */
+    public static final ClassName EVENT_PAYLOAD_CODEC =
+            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventPayloadCodec");
+
+    /** {@code eu.exeris.kernel.spi.events.codec.EventPayloadCodecRegistry}. */
+    public static final ClassName EVENT_PAYLOAD_CODEC_REGISTRY =
+            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventPayloadCodecRegistry");
+
+    /** {@code eu.exeris.kernel.spi.events.codec.EventCodecContext}. */
+    public static final ClassName EVENT_CODEC_CONTEXT =
+            ClassName.get("eu.exeris.kernel.spi.events.codec", "EventCodecContext");
+
     private KernelEventSupport() {
         // Utility class.
     }

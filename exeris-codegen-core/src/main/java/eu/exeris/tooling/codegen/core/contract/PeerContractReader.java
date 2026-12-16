@@ -212,7 +212,7 @@ public final class PeerContractReader {
         enums.sort(byName);
         JsonNode events = listed.isEmpty() ? null : readEvents(peer, location, files, listed);
         return new PeerContract(peer, manifest, List.copyOf(entities), List.copyOf(enums),
-                List.copyOf(warnings), events);
+                List.copyOf(warnings), events, listed);
     }
 
     private JsonNode readEvents(String peer, Path location, Map<String, byte[]> files, List<String> listed) {

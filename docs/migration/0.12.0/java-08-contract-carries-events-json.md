@@ -50,5 +50,5 @@ keeps its output byte for byte.
 A consumer may list the events of a declared peer, `<events><event>OrderPlacedEvent</event></events>`
 under the `<peer>` entry. The goal then reads the peer's `events.json` and refuses with
 `EXT-PLUG-2006` a file that is not a JSON object, one with no `events` array, one whose `schemaVersion` is not 1, a contract with no
-such file, and an event the file does not carry ([diagnostics](../../diagnostics.md)). The list
-does not change what is generated.
+such file, and an event the file does not carry ([diagnostics](../../diagnostics.md)). A listed event gives a
+subscriber, as the step on a service receiving a peer's events describes.
