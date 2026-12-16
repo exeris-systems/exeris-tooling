@@ -1,6 +1,7 @@
 package eu.exeris.tooling.codegen.core.contract;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -15,10 +16,23 @@ import java.util.Objects;
  *                   or a {@code .jar}; {@code null} when a coordinate is given
  * @param coordinate {@code groupId:artifactId:version} of the backend's main jar; {@code null}
  *                   when a path is given
+ * @param events     the names of the peer's events the consumer lists, as the peer's
+ *                   {@code events.json} writes them; empty when it lists none, in which case the
+ *                   file is not read
  * @since 0.12
  */
-public record PeerReference(String name, Path path, Coordinate coordinate) {
+public record PeerReference(String name, Path path, Coordinate coordinate, List<String> events) {
 
+    /**
+     * Declares a peer that lists no event.
+     *
+     * @param name       the consumer-declared name
+     * @param path       a contract location, or {@code null} when a coordinate is given
+     * @param coordinate the backend's main jar, or {@code null} when a path is given
+     */
+    public PeerReference(String name, Path path, Coordinate coordinate) {
+        this(name, path, coordinate, List.of());
+    }
 
     /**
      * Validates the reference.
@@ -31,6 +45,12 @@ public record PeerReference(String name, Path path, Coordinate coordinate) {
         }
         if ((path == null) == (coordinate == null)) {
             throw new PeerContractException(name, "declare exactly one of a path or a coordinate");
+        }
+        events = events == null ? List.of() : List.copyOf(events);
+        for (String event : events) {
+            if (event == null || event.isBlank()) {
+                throw new PeerContractException(name, "an event name must not be blank");
+            }
         }
     }
 

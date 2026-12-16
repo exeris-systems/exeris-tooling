@@ -110,6 +110,21 @@ describe('loadPeerContract — a jar path', () => {
     expect(peer.enums.map((e) => e.name)).toEqual(['Status']);
   });
 
+  it('skips events.json by name, whatever it holds: no event type is generated for a peer', () => {
+    for (const events of [
+      JSON.stringify({ schemaVersion: 1, events: [{ entity: 'com.peer.Order', name: 'OrderPlacedEvent', payload: [] }] }),
+      JSON.stringify({ schemaVersion: 7 }),
+      '{not json',
+    ]) {
+      const jar = writeJar(join(root, 'billing.jar'), contractEntries([{ name: `${DIR}events.json`, data: events }]));
+
+      const peer = loadPeerContract({ name: 'billing', path: jar });
+
+      expect(peer.domains.map((d) => d.entityName)).toEqual(['Order', 'Zeta']);
+      expect(peer.enums.map((e) => e.name)).toEqual(['Status']);
+    }
+  });
+
   it('extracts nothing to disk', () => {
     const jar = writeJar(join(root, 'out', 'billing.jar'), contractEntries());
     loadPeerContract({ name: 'billing', path: jar });

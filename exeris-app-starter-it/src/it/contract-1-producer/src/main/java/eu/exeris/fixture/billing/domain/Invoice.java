@@ -1,12 +1,17 @@
 package eu.exeris.fixture.billing.domain;
 
+import eu.exeris.sdk.annotation.DomainEvent;
 import eu.exeris.sdk.annotation.ExerisDomain;
 import eu.exeris.sdk.annotation.Field;
 
 import java.util.UUID;
 
-/** The entity the contract publishes; it holds an enum field so the contract carries an enum file. */
+/**
+ * The entity the contract publishes; it holds an enum field so the contract carries an enum file,
+ * and it declares an event so the contract carries events.json.
+ */
 @ExerisDomain(module = "billing", path = "/invoices")
+@DomainEvent(name = "InvoiceIssued", trigger = DomainEvent.Trigger.CREATE, topic = "billing.invoices.issued")
 public class Invoice {
 
     private UUID id;

@@ -51,6 +51,7 @@ final class PeerContracts {
         boolean hasCoordinate = declaration.getCoordinate() != null && !declaration.getCoordinate().isBlank();
         return new PeerReference(name,
                 declaration.getPath() == null ? null : declaration.getPath().toPath(),
-                hasCoordinate ? PeerReference.Coordinate.parse(name, declaration.getCoordinate()) : null);
+                hasCoordinate ? PeerReference.Coordinate.parse(name, declaration.getCoordinate()) : null,
+                declaration.getEvents());
     }
 }

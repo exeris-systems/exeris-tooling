@@ -12,6 +12,8 @@ import java.util.List;
  * @param entities  the entity metadata files, sorted by qualified name
  * @param enums     the enum metadata files, sorted by qualified name
  * @param warnings  non-fatal findings, each worded for the log, in file order
+ * @param events    the parsed {@code events.json}; {@code null} when the peer's declaration lists no
+ *                  event, because the file is then not read
  * @since 0.12
  */
 public record PeerContract(
@@ -19,8 +21,23 @@ public record PeerContract(
         JsonNode manifest,
         List<File> entities,
         List<File> enums,
-        List<String> warnings
+        List<String> warnings,
+        JsonNode events
 ) {
+
+    /**
+     * Creates a contract whose {@code events.json} was not read.
+     *
+     * @param name      the consumer-declared peer name
+     * @param manifest  the parsed {@code cap-manifest.json}
+     * @param entities  the entity metadata files, sorted by qualified name
+     * @param enums     the enum metadata files, sorted by qualified name
+     * @param warnings  non-fatal findings, each worded for the log, in file order
+     */
+    public PeerContract(String name, JsonNode manifest, List<File> entities, List<File> enums,
+                        List<String> warnings) {
+        this(name, manifest, entities, enums, warnings, null);
+    }
 
     /**
      * One metadata file of the contract.

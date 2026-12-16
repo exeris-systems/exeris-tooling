@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -257,5 +258,124 @@ class PeerContractReaderTest {
 
         assertThat(new PeerContractReader().read("billing", tmp).warnings())
                 .singleElement().asString().contains("Order");
+    }
+
+    private static final String EVENTS = """
+            {"schemaVersion":1,"extra":{"a":1},"events":[
+              {"entity":"com.b.domain.Order","name":"OrderPlacedEvent","ordinal":7,"later":true,
+               "payload":[{"name":"total","type":"number","note":"x"},{"name":"ghost","type":"string"}]}]}
+            """;
+
+    private static Map<String, String> contractWithEvents(String events) {
+        Map<String, String> files = contract();
+        files.put("events.json", events);
+        return files;
+    }
+
+    @Test
+    @DisplayName("a declaration that lists no event does not read events.json, even one that is not JSON")
+    void unlistedEventsAreNotRead(@TempDir Path tmp) throws IOException {
+        write(tmp, contractWithEvents("{not json"));
+
+        assertThat(reader.read("billing", tmp).events()).isNull();
+        assertThat(reader.read("billing", tmp, List.of()).events()).isNull();
+    }
+
+    @Test
+    @DisplayName("a listed event reads events.json from a directory and from a jar, ignoring unknown members at every level")
+    void readsListedEvents(@TempDir Path tmp) throws IOException {
+        Map<String, String> files = contractWithEvents(EVENTS);
+        Path dir = tmp.resolve("dir");
+        write(dir, files);
+        Map<String, String> entries = new LinkedHashMap<>();
+        files.forEach((k, v) -> entries.put("META-INF/exeris/contract/" + k, v));
+        Path jar = jar(tmp.resolve("billing.jar"), entries);
+
+        for (Path location : List.of(dir, jar)) {
+            PeerContract c = reader.read("billing", location, List.of("OrderPlacedEvent"));
+
+            assertThat(c.events().path("events")).hasSize(1);
+            assertThat(c.events().path("events").get(0).path("payload")).hasSize(2);
+            assertThat(c.entities()).hasSize(2);
+        }
+    }
+
+    @Test
+    @DisplayName("an events.json that is not JSON is refused, naming the peer")
+    void refusesEventsNotJson(@TempDir Path tmp) throws IOException {
+        write(tmp, contractWithEvents("{not json"));
+
+        List<String> listed = List.of("OrderPlacedEvent");
+        assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'billing'")
+                .hasMessageContaining("events.json is not readable JSON");
+    }
+
+    @Test
+    @DisplayName("an events.json whose schemaVersion is not 1 is refused, naming the peer")
+    void refusesEventsSchemaVersion(@TempDir Path tmp) throws IOException {
+        for (String version : List.of("{\"schemaVersion\":2,\"events\":[]}", "{\"events\":[]}",
+                "{\"schemaVersion\":\"1\",\"events\":[]}")) {
+            write(tmp, contractWithEvents(version));
+
+            List<String> listed = List.of("OrderPlacedEvent");
+            assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                    .isInstanceOf(PeerContractException.class)
+                    .hasMessageContaining("peer 'billing'")
+                    .hasMessageContaining("events.json declares schemaVersion")
+                    .hasMessageContaining("accepts 1");
+        }
+    }
+
+    @Test
+    @DisplayName("a listed event with no events.json in the contract is refused, naming the peer")
+    void refusesMissingEventsFile(@TempDir Path tmp) throws IOException {
+        write(tmp, contract());
+
+        List<String> listed = List.of("OrderPlacedEvent");
+        assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'billing'")
+                .hasMessageContaining("holds no events.json");
+    }
+
+    @Test
+    @DisplayName("a listed event that events.json does not carry is refused, naming the peer and the event")
+    void refusesUncarriedEvent(@TempDir Path tmp) throws IOException {
+        write(tmp, contractWithEvents(EVENTS));
+
+        List<String> listed = List.of("OrderPlacedEvent", "OrderLostEvent");
+        assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'billing'")
+                .hasMessageContaining("'OrderLostEvent'")
+                .hasMessageContaining("does not carry it");
+    }
+
+    @Test
+    @DisplayName("an events.json that is not a JSON object, or has trailing content, is refused")
+    void refusesEventsNotAnObject(@TempDir Path tmp) throws IOException {
+        for (String content : List.of("", "[]", "{\"schemaVersion\":1,\"events\":[]} junk")) {
+            write(tmp, contractWithEvents(content));
+
+            List<String> listed = List.of("OrderPlacedEvent");
+            assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                    .isInstanceOf(PeerContractException.class)
+                    .hasMessageContaining("peer 'billing'")
+                    .hasMessageContaining("events.json is not");
+        }
+    }
+
+    @Test
+    @DisplayName("an events.json whose events member is not an array is refused")
+    void refusesEventsMemberNotArray(@TempDir Path tmp) throws IOException {
+        write(tmp, contractWithEvents("{\"schemaVersion\":1,\"events\":{\"a\":{\"name\":\"OrderPlacedEvent\"}}}"));
+
+        List<String> listed = List.of("OrderPlacedEvent");
+        assertThatThrownBy(() -> reader.read("billing", tmp, listed))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'billing'")
+                .hasMessageContaining("no 'events' array");
     }
 }

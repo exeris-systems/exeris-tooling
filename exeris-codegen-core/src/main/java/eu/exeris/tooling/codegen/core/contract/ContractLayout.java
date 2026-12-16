@@ -22,7 +22,10 @@ public final class ContractLayout {
     /** File-name prefix of a view descriptor in the processor output; never in a contract. */
     public static final String VIEW_PREFIX = "view_";
 
-    /** Name reserved at the contract root for the per-event specification; readers skip it. */
+    /**
+     * The per-event specification at the contract root. The Java reader reads it only for a peer
+     * whose declaration lists events; every other reader skips it by name.
+     */
     public static final String EVENTS = "events.json";
 
     /** Suffix of every file in a contract. */

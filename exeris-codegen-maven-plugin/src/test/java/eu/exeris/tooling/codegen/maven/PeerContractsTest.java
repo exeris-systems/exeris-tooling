@@ -71,6 +71,27 @@ class PeerContractsTest {
     }
 
     @Test
+    @DisplayName("a peer that lists events has its events.json read; a listed event the file lacks is refused")
+    void listedEvents(@TempDir Path tmp) throws IOException {
+        Path a = contract(tmp.resolve("a"));
+        Files.writeString(a.resolve("events.json"),
+                "{\"schemaVersion\":1,\"events\":[{\"name\":\"OrderPlacedEvent\"}]}");
+
+        List<PeerContract> contracts = PeerContracts.read(
+                List.of(new PeerDeclaration("alpha", a.toFile(), null, List.of("OrderPlacedEvent"))),
+                Set.of(), c -> null);
+        List<PeerDeclaration> uncarried = List.of(
+                new PeerDeclaration("alpha", a.toFile(), null, List.of("OrderLostEvent")));
+
+        assertThat(contracts.get(0).events().path("events")).hasSize(1);
+        assertThat(PeerContracts.read(List.of(byPath("alpha", a)), Set.of(), c -> null).get(0).events()).isNull();
+        assertThatThrownBy(() -> PeerContracts.read(uncarried, Set.of(), c -> null))
+                .isInstanceOf(PeerContractException.class)
+                .hasMessageContaining("peer 'alpha'")
+                .hasMessageContaining("OrderLostEvent");
+    }
+
+    @Test
     @DisplayName("a peer with no name, a bad coordinate, or both path and coordinate is refused")
     void refusals(@TempDir Path tmp) throws IOException {
         Path a = contract(tmp.resolve("a"));

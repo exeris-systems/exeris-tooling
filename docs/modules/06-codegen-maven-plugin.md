@@ -63,6 +63,17 @@ A consumer of another backend's contract declares it under `peers` ([ADR-048](..
 </plugin>
 ```
 
+A peer entry may also list `events`, the names of the peer's events as its `events.json` writes them:
+
+```xml
+<peer>
+  <name>billing</name><coordinate>com.acme:billing-service:1.4.0</coordinate>
+  <events><event>InvoicePaidEvent</event></events>
+</peer>
+```
+
+The goal reads a peer's `events.json` only when its entry lists events, and skips the file by name for any other peer. It accepts `schemaVersion` 1 and ignores members it does not know, at every level. An `events.json` that is not a JSON object, that has no `events` array or whose `schemaVersion` is not 1, a listed event with no `events.json` in the contract, and a listed event the file does not carry are refused with `EXT-PLUG-2006`. The list changes no generated file.
+
 Every peer's contract is read before anything is generated, in declared-name order, and each refusal names the peer and carries `EXT-PLUG-2006`. A manifest below `schemaVersion` 2, a missing manifest, and an entity with no `schemaVersion` are refused; an entity whose `schemaVersion` differs from this build's is a warning, `EXT-PLUG-2007`. From each contract the goal writes the peer's types and clients into the generated tree, in `<basePackage>.peers.<segment>` (the peer name lower-cased, hyphens removed): a record per entity that serves an HTTP API, an enum per enum, and a client per entity with `restApi = true`, whatever the producer's `internalClient` is. A segment that is a Java keyword or literal or not an identifier, two peers with the same segment, and two types of one peer with the same simple name are refused with `EXT-PLUG-2006`. Nothing is written for a build with no `@ExerisDomain` entity, since the base package places the peer.
 
 Maven orders reactor modules by project dependencies, the parent, plugin dependencies and build extensions, and a `path` creates no edge. A consumer in the same reactor as its producer declares the peer by `coordinate` and lists the producer under this plugin's `<dependencies>`, with its transitive dependencies excluded, which orders the reactor and puts the producer's jar in the plugin's realm; nothing loads its classes, and the producer is not on the consumer's classpath. A `path` that lies inside a module of the current build is refused. A build that stops before `process-classes` (`mvn compile`) leaves the producer with no contract, and the consumer is refused with the missing contract named.
@@ -86,6 +97,7 @@ It also fails when `exeris.mainClass` is set and has no class file under `${proj
 Writes `META-INF/exeris/contract/` under the class output, so that it is in the backend's jar:
 
 - `cap-manifest.json`, the resolved capability graph of the build. A build with no `@CapabilityModule` writes the graph of the empty composition: `schemaVersion` 2, a validated stamp over the empty module set, and empty `modules`, `resolutions`, `initOrder` and `warnings`. The graph is built with the serializer and the `exeris.composition.version` input `exeris:generate` uses, so for the same metadata the two manifests are byte-identical;
+- `events.json`, when the build declares at least one `@DomainEvent`: per event, the name, ordinal and topic it travels under and the schema of its payload ([ADR-115](../adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md) obligations 1 to 3). It is serialized by the pipeline from the metadata the publishers are generated from, and a build with no event writes no such file;
 - each entity's metadata file and each `enum_*.json` from `exeris.metadataDir`, byte for byte, under the same file name. `view_*.json` and `capability_*.json` are not published.
 
 The directory is deleted and written anew, so the contract holds what the metadata of this build holds. A graph that does not resolve fails the goal before anything is deleted. The contract is as fresh as `exeris-metadata/`: an incremental build that leaves a deleted entity's file there publishes it, and a build with `clean` does not. A module with `pom` packaging has no jar and writes nothing.

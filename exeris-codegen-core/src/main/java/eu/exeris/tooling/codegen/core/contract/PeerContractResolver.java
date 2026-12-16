@@ -104,7 +104,7 @@ public final class PeerContractResolver {
                 throw new PeerContractException(ref.name(), "cannot resolve " + ref.coordinate() + ": " + e, e);
             }
         }
-        return reader.read(ref.name(), location);
+        return reader.read(ref.name(), location, ref.events());
     }
 
     private static Path real(Path path) {
