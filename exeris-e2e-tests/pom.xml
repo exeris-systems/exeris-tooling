@@ -175,6 +175,22 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- ADR-115 obligation 19: the broker the two-service delivery test starts, and the Community
+             Kafka binding each generated service runs on. The binding wins provider selection by
+             priority wherever it is on the classpath, so the surefire run below keeps it off the
+             classpath of the tests that boot a kernel in this JVM. The services of the delivery
+             test run in processes whose classpath is the one maven-dependency-plugin writes. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>eu.exeris</groupId>
+            <artifactId>exeris-kernel-community-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -207,7 +223,37 @@
                     <argLine>@{argLine}</argLine>
                     <groups>${e2e.groups}</groups>
                     <excludedGroups>${e2e.excludedGroups}</excludedGroups>
+                    <!-- Absent from this JVM so that the kernels the tests boot here select the
+                         in-memory event provider. The delivery test's service processes get both
+                         jars from the classpath file. -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>eu.exeris:exeris-kernel-community-kafka</classpathDependencyExclude>
+                        <classpathDependencyExclude>org.apache.kafka:kafka-clients</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
+                    <systemPropertyVariables>
+                        <exeris.e2e.serviceClasspathFile>${project.build.directory}/service-classpath.txt</exeris.e2e.serviceClasspathFile>
+                    </systemPropertyVariables>
                 </configuration>
+            </plugin>
+            <!-- The full test classpath, kernel Kafka binding included, for the processes the
+                 two-service delivery test starts. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>write-service-classpath</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>build-classpath</goal>
+                        </goals>
+                        <configuration>
+                            <outputFile>${project.build.directory}/service-classpath.txt</outputFile>
+                            <includeScope>test</includeScope>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

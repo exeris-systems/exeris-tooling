@@ -70,7 +70,7 @@ no role.
 each run creates its own role and database and drops them afterwards.
 
 The `@Tag("containers")` classes and the `app-integration-tests-postgres` fixture of `exeris-app-starter-it` start PostgreSQL
-through Testcontainers, so they need a reachable Docker. The default build excludes them. The `e2e-containers` profile
+(or, for the two-service event delivery test, a Kafka broker) through Testcontainers, so they need a reachable Docker. The default build excludes them. The `e2e-containers` profile
 selects them, and the `e2e-containers` CI job runs it; once selected they fail without Docker and never skip.
 
 ```bash

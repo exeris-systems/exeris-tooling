@@ -240,7 +240,8 @@ jobs:
           -Dexeris.e2e.postgres.username=postgres
           -Dexeris.e2e.postgres.password=e2e-postgres
 
-  # What needs a Docker daemon: the @Tag("containers") classes of exeris-e2e-tests and the
+  # What needs a Docker daemon: the @Tag("containers") classes of exeris-e2e-tests (among them the
+  # two-service delivery test, which starts a Kafka broker) and the
   # app-integration-tests-postgres fixture of exeris-app-starter-it, whose generated integration
   # tests start PostgreSQL through Testcontainers (ADR-058 Amendment 2). Neither runs in the other
   # jobs, which exclude the tag and the fixture. Once selected they fail without Docker, never skip.
@@ -262,7 +263,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # Same reason as in the `build` job: a cache key the jobs share holds one job's artefacts only.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-
+            maven-
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
@@ -271,6 +281,21 @@ jobs:
 
       - name: mvn -B verify -Pe2e-containers (exeris-e2e-tests, exeris-app-starter-it)
         run: mvn -B -ntp -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
+
+      # A test class that did not run reports no failure. The two-service delivery test (ADR-115
+      # obligation 19) must have run its three tests against the broker, with none skipped.
+      - name: The two-service delivery test ran against the broker
+        run: |
+          python3 -I - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          report = "exeris-e2e-tests/target/surefire-reports/TEST-eu.exeris.e2e.boot.PeerEventsKafkaE2ETest.xml"
+          suite = ET.parse(report).getroot()
+          counts = {k: int(suite.get(k)) for k in ("tests", "failures", "errors", "skipped")}
+          print(report, counts)
+          if counts != {"tests": 3, "failures": 0, "errors": 0, "skipped": 0}:
+              sys.exit("PeerEventsKafkaE2ETest did not run its 3 tests clean")
+          PY
 
       # The daemon is stopped and the socket made unreadable, and DOCKER_HOST points at a closed
       # port, so no client strategy finds a Docker. `docker info` must fail before the build runs:

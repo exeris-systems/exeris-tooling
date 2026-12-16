@@ -114,7 +114,7 @@ class PeerSubscriberBootE2ETest {
         }
     }
 
-    private static Map<String, String> producerSources() {
+    static Map<String, String> producerSources() {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("eu/exeris/e2e/shipping/domain/Parcel.java", """
                 package eu.exeris.e2e.shipping.domain;
