@@ -1,0 +1,1588 @@
+{
+  "astSchemaVersion" : "0.13.0",
+  "enums" : {
+    "BindSource" : [
+      "ENTITY",
+      "PROJECTION",
+      "ACTION",
+      "STATIC",
+      "SLOT",
+      "NONE"
+    ],
+    "BlockType" : [
+      "HERO",
+      "LIST",
+      "GRID",
+      "RICH_TEXT",
+      "NAV",
+      "SLOT",
+      "CONTAINER",
+      "CARD",
+      "FORM",
+      "IMAGE",
+      "CUSTOM"
+    ],
+    "DataScope" : [
+      "GLOBAL",
+      "TENANT",
+      "UNIVERSE"
+    ],
+    "DomainEventMetadata.Trigger" : [
+      "CREATE",
+      "UPDATE",
+      "DELETE",
+      "ACTION",
+      "FIELD_CHANGED",
+      "STATE_TRANSITION",
+      "SCHEDULED",
+      "MANUAL",
+      "SNAPSHOT"
+    ],
+    "EventSourcedMetadata.ConflictResolution" : [
+      "OPTIMISTIC_LOCK",
+      "LAST_WRITE_WINS",
+      "MERGE",
+      "CUSTOM"
+    ],
+    "EventSourcedMetadata.SnapshotStrategy" : [
+      "COUNT_BASED",
+      "TIME_BASED",
+      "SIZE_BASED",
+      "MANUAL",
+      "ADAPTIVE"
+    ],
+    "GraphEdgeMetadata.Direction" : [
+      "OUTGOING",
+      "INCOMING",
+      "BOTH"
+    ],
+    "NavMenuMetadata.Divider" : [
+      "NONE",
+      "BEFORE",
+      "AFTER"
+    ],
+    "ParamSource" : [
+      "BODY",
+      "QUERY"
+    ],
+    "RelationshipMetadata.CascadeType" : [
+      "ALL",
+      "PERSIST",
+      "MERGE",
+      "REMOVE",
+      "REFRESH",
+      "DETACH",
+      "NONE"
+    ],
+    "RelationshipMetadata.FetchType" : [
+      "LAZY",
+      "EAGER"
+    ],
+    "RelationshipMetadata.RelationType" : [
+      "ONE_TO_ONE",
+      "ONE_TO_MANY",
+      "MANY_TO_ONE",
+      "MANY_TO_MANY"
+    ],
+    "RouteAccess" : [
+      "PUBLIC",
+      "AUTHENTICATED"
+    ],
+    "SagaMetadata.CompensationOrder" : [
+      "REVERSE",
+      "FORWARD",
+      "PARALLEL"
+    ],
+    "SagaMetadata.CompensationStrategy" : [
+      "ALL_OR_NOTHING",
+      "BEST_EFFORT",
+      "CUSTOM"
+    ],
+    "SagaMetadata.TransitionOutcome" : [
+      "SUCCESS",
+      "FAILURE",
+      "TIMEOUT",
+      "COMPENSATED"
+    ],
+    "SagaMetadata.TriggerType" : [
+      "EVENT",
+      "SCHEDULED",
+      "MANUAL",
+      "API"
+    ],
+    "SagaStepMetadata.StepKind" : [
+      "INVOKE",
+      "COMPENSATE",
+      "AWAIT_EVENT",
+      "AWAIT_TIMER"
+    ],
+    "ScheduleMetadata.TriggerKind" : [
+      "CRON",
+      "INTERVAL",
+      "ONE_SHOT"
+    ],
+    "UIMetadata.ComponentType" : [
+      "AUTO",
+      "TEXT_INPUT",
+      "TEXT_AREA",
+      "NUMBER_INPUT",
+      "DATE_PICKER",
+      "DATETIME_PICKER",
+      "TIME_PICKER",
+      "CHECKBOX",
+      "TOGGLE",
+      "SELECT",
+      "MULTI_SELECT",
+      "RADIO_GROUP",
+      "AUTOCOMPLETE",
+      "FILE_UPLOAD",
+      "IMAGE_UPLOAD",
+      "RICH_TEXT_EDITOR",
+      "CODE_EDITOR",
+      "COLOR_PICKER",
+      "SLIDER",
+      "RATING",
+      "CHIPS",
+      "PASSWORD",
+      "EMAIL",
+      "PHONE",
+      "URL",
+      "CURRENCY",
+      "HIDDEN",
+      "CUSTOM"
+    ],
+    "ViewKind" : [
+      "PAGE",
+      "SECTION",
+      "COMPONENT",
+      "FRAGMENT"
+    ]
+  },
+  "records" : {
+    "ActionMetadata" : {
+      "async" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "dangerous" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "displayName" : {
+        "kind" : "string"
+      },
+      "httpMethod" : {
+        "kind" : "string"
+      },
+      "idempotent" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "methodName" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "params" : {
+        "kind" : "array<record:ActionParamMetadata>"
+      },
+      "permissions" : {
+        "kind" : "array<string>"
+      },
+      "producesEvents" : {
+        "kind" : "array<string>"
+      },
+      "realTimeUpdates" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "requiresConfirmation" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "resultType" : {
+        "kind" : "string"
+      },
+      "routeAccess" : {
+        "kind" : "enum:RouteAccess"
+      },
+      "schedule" : {
+        "kind" : "record:ScheduleMetadata"
+      },
+      "streamEventType" : {
+        "kind" : "string"
+      },
+      "streaming" : {
+        "kind" : "boolean",
+        "primitive" : true
+      }
+    },
+    "ActionParamMetadata" : {
+      "bindingSource" : {
+        "kind" : "enum:ParamSource"
+      },
+      "defaultValue" : {
+        "kind" : "string"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "displayName" : {
+        "kind" : "string"
+      },
+      "max" : {
+        "kind" : "integer"
+      },
+      "maxLength" : {
+        "kind" : "integer"
+      },
+      "min" : {
+        "kind" : "integer"
+      },
+      "minLength" : {
+        "kind" : "integer"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "pattern" : {
+        "kind" : "string"
+      },
+      "queryKey" : {
+        "kind" : "string"
+      },
+      "required" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "type" : {
+        "kind" : "string"
+      }
+    },
+    "BindingMetadata" : {
+      "expression" : {
+        "kind" : "string"
+      },
+      "language" : {
+        "kind" : "string"
+      },
+      "path" : {
+        "kind" : "string"
+      },
+      "ref" : {
+        "kind" : "string"
+      },
+      "source" : {
+        "kind" : "enum:BindSource"
+      }
+    },
+    "BlobMetadata" : {
+      "container" : {
+        "kind" : "string"
+      },
+      "contentTypes" : {
+        "kind" : "array<string>"
+      }
+    },
+    "CapabilityModuleMetadata" : {
+      "lifecycleOwner" : {
+        "kind" : "string"
+      },
+      "provides" : {
+        "kind" : "array<record:ProvidesMetadata>"
+      },
+      "requires" : {
+        "kind" : "array<record:RequiresMetadata>"
+      }
+    },
+    "ChannelMetadata" : {
+      "messageType" : {
+        "kind" : "string"
+      },
+      "subprotocol" : {
+        "kind" : "string"
+      }
+    },
+    "ComponentNodeMetadata" : {
+      "binding" : {
+        "kind" : "record:BindingMetadata"
+      },
+      "children" : {
+        "kind" : "array<record:ComponentNodeMetadata>"
+      },
+      "customType" : {
+        "kind" : "string"
+      },
+      "field" : {
+        "kind" : "record:UIMetadata.UIFieldMetadata"
+      },
+      "props" : {
+        "kind" : "string"
+      },
+      "type" : {
+        "kind" : "enum:BlockType"
+      }
+    },
+    "DerivedMetadata" : {
+      "dependsOn" : {
+        "kind" : "array<string>"
+      },
+      "expression" : {
+        "kind" : "string"
+      },
+      "language" : {
+        "kind" : "string"
+      }
+    },
+    "DomainEventMetadata" : {
+      "actionName" : {
+        "kind" : "string"
+      },
+      "aggregateType" : {
+        "kind" : "string"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "fieldName" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "payloadFields" : {
+        "kind" : "array<string>"
+      },
+      "sensitiveFields" : {
+        "kind" : "array<string>"
+      },
+      "topic" : {
+        "kind" : "string"
+      },
+      "trigger" : {
+        "kind" : "enum:DomainEventMetadata.Trigger"
+      }
+    },
+    "DomainMetadata" : {
+      "actions" : {
+        "kind" : "array<record:ActionMetadata>"
+      },
+      "aggregate" : {
+        "kind" : "string"
+      },
+      "apiVersion" : {
+        "kind" : "string"
+      },
+      "audited" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "cacheRegion" : {
+        "kind" : "string"
+      },
+      "cacheTtl" : {
+        "kind" : "string"
+      },
+      "cacheable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "channel" : {
+        "kind" : "record:ChannelMetadata"
+      },
+      "dataScope" : {
+        "kind" : "enum:DataScope"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "entityName" : {
+        "kind" : "string"
+      },
+      "eventHandlers" : {
+        "kind" : "array<record:EventHandlerMetadata>"
+      },
+      "eventSourced" : {
+        "kind" : "record:EventSourcedMetadata"
+      },
+      "events" : {
+        "kind" : "array<record:DomainEventMetadata>"
+      },
+      "fields" : {
+        "kind" : "array<record:FieldMetadata>"
+      },
+      "fullTextSearch" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "graphMetadata" : {
+        "kind" : "record:GraphMetadata"
+      },
+      "graphqlApi" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "internalApi" : {
+        "kind" : "record:InternalApiMetadata"
+      },
+      "internalClient" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "module" : {
+        "kind" : "string"
+      },
+      "navMenu" : {
+        "kind" : "record:NavMenuMetadata"
+      },
+      "packageName" : {
+        "kind" : "string"
+      },
+      "path" : {
+        "kind" : "string"
+      },
+      "permissions" : {
+        "kind" : "array<string>"
+      },
+      "projections" : {
+        "kind" : "array<record:ProjectionMetadata>"
+      },
+      "realTimeApi" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "relationships" : {
+        "kind" : "array<record:RelationshipMetadata>"
+      },
+      "restApi" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "roles" : {
+        "kind" : "array<string>"
+      },
+      "routeAccess" : {
+        "kind" : "enum:RouteAccess"
+      },
+      "rules" : {
+        "kind" : "array<record:RuleMetadata>"
+      },
+      "sagaMetadata" : {
+        "kind" : "record:SagaMetadata"
+      },
+      "searchConfig" : {
+        "kind" : "string"
+      },
+      "sensitive" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "softDelete" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "systemFields" : {
+        "kind" : "record:SystemFieldsMetadata"
+      },
+      "tableName" : {
+        "kind" : "string"
+      },
+      "tags" : {
+        "kind" : "array<string>"
+      },
+      "tenantScoped" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "uiMetadata" : {
+        "kind" : "record:UIMetadata"
+      },
+      "versioned" : {
+        "kind" : "boolean",
+        "primitive" : true
+      }
+    },
+    "EnumMetadata" : {
+      "description" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "packageName" : {
+        "kind" : "string"
+      },
+      "qualifiedName" : {
+        "kind" : "string"
+      },
+      "values" : {
+        "kind" : "array<record:EnumMetadata.EnumValueMetadata>"
+      }
+    },
+    "EnumMetadata.EnumValueMetadata" : {
+      "description" : {
+        "kind" : "string"
+      },
+      "displayName" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "ordinal" : {
+        "kind" : "integer",
+        "primitive" : true
+      }
+    },
+    "EventHandlerMetadata" : {
+      "async" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "condition" : {
+        "kind" : "string"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "event" : {
+        "kind" : "string"
+      },
+      "eventClassNames" : {
+        "kind" : "array<string>"
+      },
+      "events" : {
+        "kind" : "array<string>"
+      },
+      "expectedEvents" : {
+        "kind" : "array<string>"
+      },
+      "failureEvents" : {
+        "kind" : "array<string>"
+      },
+      "idempotent" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "order" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "priority" : {
+        "kind" : "string"
+      },
+      "timeout" : {
+        "kind" : "string"
+      },
+      "topic" : {
+        "kind" : "string"
+      },
+      "transactionMode" : {
+        "kind" : "string"
+      },
+      "triggerStep" : {
+        "kind" : "string"
+      }
+    },
+    "EventSourcedMetadata" : {
+      "aggregateType" : {
+        "kind" : "string"
+      },
+      "archiveAfterDays" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "compactEvents" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "conflictResolution" : {
+        "kind" : "enum:EventSourcedMetadata.ConflictResolution"
+      },
+      "enabled" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "eventHandlers" : {
+        "kind" : "array<string>"
+      },
+      "eventStore" : {
+        "kind" : "string"
+      },
+      "projections" : {
+        "kind" : "array<record:EventSourcedMetadata.ProjectionConfig>"
+      },
+      "retentionPolicy" : {
+        "kind" : "string"
+      },
+      "snapshotEvery" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "snapshotStrategy" : {
+        "kind" : "enum:EventSourcedMetadata.SnapshotStrategy"
+      },
+      "versionField" : {
+        "kind" : "string"
+      }
+    },
+    "EventSourcedMetadata.ProjectionConfig" : {
+      "async" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "eventTypes" : {
+        "kind" : "array<string>"
+      },
+      "handler" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "targetType" : {
+        "kind" : "string"
+      },
+      "topic" : {
+        "kind" : "string"
+      }
+    },
+    "FieldMetadata" : {
+      "audited" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "blob" : {
+        "kind" : "record:BlobMetadata"
+      },
+      "columnName" : {
+        "kind" : "string"
+      },
+      "computed" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "computedFrom" : {
+        "kind" : "array<string>"
+      },
+      "dataType" : {
+        "kind" : "string"
+      },
+      "defaultValue" : {
+        "kind" : "string"
+      },
+      "derived" : {
+        "kind" : "record:DerivedMetadata"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "descriptionKey" : {
+        "kind" : "string"
+      },
+      "displayName" : {
+        "kind" : "string"
+      },
+      "displayNameKey" : {
+        "kind" : "string"
+      },
+      "enumType" : {
+        "kind" : "string"
+      },
+      "filterable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "format" : {
+        "kind" : "string"
+      },
+      "hidden" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "inCreate" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "inUpdate" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "indexed" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "max" : {
+        "kind" : "integer"
+      },
+      "maxLength" : {
+        "kind" : "integer"
+      },
+      "min" : {
+        "kind" : "integer"
+      },
+      "minLength" : {
+        "kind" : "integer"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "pattern" : {
+        "kind" : "string"
+      },
+      "readOnly" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "required" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "searchable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "sortable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "type" : {
+        "kind" : "string"
+      },
+      "unique" : {
+        "kind" : "boolean",
+        "primitive" : true
+      }
+    },
+    "GraphEdgeMetadata" : {
+      "bidirectional" : {
+        "kind" : "boolean"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "direction" : {
+        "kind" : "enum:GraphEdgeMetadata.Direction"
+      },
+      "field" : {
+        "kind" : "string"
+      },
+      "inverseType" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "relationType" : {
+        "kind" : "string"
+      },
+      "staticWeight" : {
+        "kind" : "number"
+      },
+      "targetLabel" : {
+        "kind" : "string"
+      },
+      "weightField" : {
+        "kind" : "string"
+      },
+      "weighted" : {
+        "kind" : "boolean"
+      }
+    },
+    "GraphMetadata" : {
+      "edges" : {
+        "kind" : "array<record:GraphEdgeMetadata>"
+      },
+      "label" : {
+        "kind" : "string"
+      },
+      "properties" : {
+        "kind" : "array<record:GraphPropertyMetadata>"
+      },
+      "queries" : {
+        "kind" : "array<record:GraphQueryMetadata>"
+      }
+    },
+    "GraphPropertyMetadata" : {
+      "field" : {
+        "kind" : "string"
+      },
+      "indexed" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "type" : {
+        "kind" : "string"
+      }
+    },
+    "GraphQueryMetadata" : {
+      "cypher" : {
+        "kind" : "string"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      }
+    },
+    "InternalApiMetadata" : {
+      "allowedRoles" : {
+        "kind" : "array<string>"
+      },
+      "disabledActions" : {
+        "kind" : "array<string>"
+      },
+      "hidden" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "internal" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "readOnly" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "reason" : {
+        "kind" : "string"
+      },
+      "since" : {
+        "kind" : "string"
+      }
+    },
+    "NavMenuMetadata" : {
+      "badge" : {
+        "kind" : "string"
+      },
+      "badgeColor" : {
+        "kind" : "string"
+      },
+      "divider" : {
+        "kind" : "enum:NavMenuMetadata.Divider"
+      },
+      "expanded" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "group" : {
+        "kind" : "string"
+      },
+      "groupIcon" : {
+        "kind" : "string"
+      },
+      "groupOrder" : {
+        "kind" : "integer"
+      },
+      "hidden" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "icon" : {
+        "kind" : "string"
+      },
+      "label" : {
+        "kind" : "string"
+      },
+      "openInNewTab" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "order" : {
+        "kind" : "integer"
+      },
+      "parent" : {
+        "kind" : "string"
+      },
+      "permissions" : {
+        "kind" : "array<string>"
+      },
+      "queryParams" : {
+        "kind" : "string"
+      },
+      "roles" : {
+        "kind" : "array<string>"
+      },
+      "routePath" : {
+        "kind" : "string"
+      },
+      "tooltip" : {
+        "kind" : "string"
+      }
+    },
+    "ProjectionMetadata" : {
+      "aggregateTypes" : {
+        "kind" : "array<string>"
+      },
+      "cacheable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "eventClassNames" : {
+        "kind" : "array<string>"
+      },
+      "events" : {
+        "kind" : "array<string>"
+      },
+      "fields" : {
+        "kind" : "array<string>"
+      },
+      "model" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "schema" : {
+        "kind" : "string"
+      },
+      "topicPattern" : {
+        "kind" : "string"
+      }
+    },
+    "ProvidesMetadata" : {
+      "service" : {
+        "kind" : "string"
+      },
+      "version" : {
+        "kind" : "string"
+      }
+    },
+    "RegionMetadata" : {
+      "components" : {
+        "kind" : "array<record:ComponentNodeMetadata>"
+      },
+      "slot" : {
+        "kind" : "string"
+      }
+    },
+    "RelationshipMetadata" : {
+      "cascade" : {
+        "kind" : "enum:RelationshipMetadata.CascadeType"
+      },
+      "displayField" : {
+        "kind" : "string"
+      },
+      "fetch" : {
+        "kind" : "enum:RelationshipMetadata.FetchType"
+      },
+      "fieldName" : {
+        "kind" : "string"
+      },
+      "joinColumns" : {
+        "kind" : "array<string>"
+      },
+      "lazy" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "mappedBy" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "optional" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "orphanRemoval" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "searchEndpoint" : {
+        "kind" : "string"
+      },
+      "targetEntity" : {
+        "kind" : "string"
+      },
+      "type" : {
+        "kind" : "enum:RelationshipMetadata.RelationType"
+      },
+      "valueField" : {
+        "kind" : "string"
+      }
+    },
+    "RequiresMetadata" : {
+      "optional" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "service" : {
+        "kind" : "string"
+      },
+      "versionRange" : {
+        "kind" : "string"
+      }
+    },
+    "RuleMetadata" : {
+      "expression" : {
+        "kind" : "string"
+      },
+      "language" : {
+        "kind" : "string"
+      },
+      "message" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "severity" : {
+        "kind" : "string"
+      }
+    },
+    "SagaMetadata" : {
+      "compensationDlq" : {
+        "kind" : "string"
+      },
+      "compensationFailureHandler" : {
+        "kind" : "string"
+      },
+      "compensationMaxRetries" : {
+        "kind" : "integer"
+      },
+      "compensationOrder" : {
+        "kind" : "enum:SagaMetadata.CompensationOrder"
+      },
+      "compensationRetryDelay" : {
+        "kind" : "string"
+      },
+      "compensationStrategy" : {
+        "kind" : "enum:SagaMetadata.CompensationStrategy"
+      },
+      "compensationTimeout" : {
+        "kind" : "string"
+      },
+      "continueCompensationOnFailure" : {
+        "kind" : "boolean"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "manualInterventionOnCompensationFailure" : {
+        "kind" : "boolean"
+      },
+      "maxRetries" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "monitoring" : {
+        "kind" : "record:SagaMetadata.MonitoringConfig"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "permissions" : {
+        "kind" : "array<string>"
+      },
+      "persistent" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "retryBackoff" : {
+        "kind" : "string"
+      },
+      "stateClass" : {
+        "kind" : "string"
+      },
+      "steps" : {
+        "kind" : "array<record:SagaStepMetadata>"
+      },
+      "timeout" : {
+        "kind" : "string"
+      },
+      "transitions" : {
+        "kind" : "array<record:SagaMetadata.SagaTransition>"
+      },
+      "trigger" : {
+        "kind" : "record:SagaMetadata.SagaTrigger"
+      },
+      "version" : {
+        "kind" : "integer",
+        "primitive" : true
+      }
+    },
+    "SagaMetadata.MonitoringConfig" : {
+      "alertOnFailure" : {
+        "kind" : "string"
+      },
+      "metricsEnabled" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "slaThreshold" : {
+        "kind" : "string"
+      },
+      "tracingEnabled" : {
+        "kind" : "boolean",
+        "primitive" : true
+      }
+    },
+    "SagaMetadata.SagaTransition" : {
+      "from" : {
+        "kind" : "string"
+      },
+      "guard" : {
+        "kind" : "string"
+      },
+      "on" : {
+        "kind" : "enum:SagaMetadata.TransitionOutcome"
+      },
+      "to" : {
+        "kind" : "string"
+      }
+    },
+    "SagaMetadata.SagaTrigger" : {
+      "condition" : {
+        "kind" : "string"
+      },
+      "cronExpression" : {
+        "kind" : "string"
+      },
+      "source" : {
+        "kind" : "string"
+      },
+      "topic" : {
+        "kind" : "string"
+      },
+      "type" : {
+        "kind" : "enum:SagaMetadata.TriggerType"
+      }
+    },
+    "SagaStepMetadata" : {
+      "command" : {
+        "kind" : "string"
+      },
+      "compensation" : {
+        "kind" : "string"
+      },
+      "condition" : {
+        "kind" : "string"
+      },
+      "dependsOn" : {
+        "kind" : "array<string>"
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "errorHandler" : {
+        "kind" : "string"
+      },
+      "inputMapping" : {
+        "kind" : "record:SagaStepMetadata.InputMapping"
+      },
+      "kind" : {
+        "kind" : "enum:SagaStepMetadata.StepKind"
+      },
+      "maxRetries" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "order" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "outputMapping" : {
+        "kind" : "record:SagaStepMetadata.OutputMapping"
+      },
+      "parallel" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "producesEvents" : {
+        "kind" : "array<string>"
+      },
+      "required" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "retryBackoff" : {
+        "kind" : "string"
+      },
+      "service" : {
+        "kind" : "string"
+      },
+      "skipOnConditionFalse" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "timeout" : {
+        "kind" : "string"
+      }
+    },
+    "SagaStepMetadata.FieldMapping" : {
+      "source" : {
+        "kind" : "string"
+      },
+      "target" : {
+        "kind" : "string"
+      },
+      "transform" : {
+        "kind" : "string"
+      }
+    },
+    "SagaStepMetadata.InputMapping" : {
+      "expression" : {
+        "kind" : "string"
+      },
+      "fieldMappings" : {
+        "kind" : "array<record:SagaStepMetadata.FieldMapping>"
+      }
+    },
+    "SagaStepMetadata.OutputMapping" : {
+      "expression" : {
+        "kind" : "string"
+      },
+      "fieldMappings" : {
+        "kind" : "array<record:SagaStepMetadata.FieldMapping>"
+      }
+    },
+    "ScheduleMetadata" : {
+      "expression" : {
+        "kind" : "string"
+      },
+      "kind" : {
+        "kind" : "enum:ScheduleMetadata.TriggerKind"
+      }
+    },
+    "SystemFieldsMetadata" : {
+      "createdAtField" : {
+        "kind" : "string"
+      },
+      "createdByField" : {
+        "kind" : "string"
+      },
+      "primaryKeyField" : {
+        "kind" : "string"
+      },
+      "sharedScopeField" : {
+        "kind" : "string"
+      },
+      "softDeleteField" : {
+        "kind" : "string"
+      },
+      "softDeleteTimestampField" : {
+        "kind" : "string"
+      },
+      "softDeletedByField" : {
+        "kind" : "string"
+      },
+      "tenantIdField" : {
+        "kind" : "string"
+      },
+      "updatedAtField" : {
+        "kind" : "string"
+      },
+      "updatedByField" : {
+        "kind" : "string"
+      },
+      "versionField" : {
+        "kind" : "string"
+      }
+    },
+    "UIMetadata" : {
+      "bulkActions" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "color" : {
+        "kind" : "string"
+      },
+      "columns" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "createForm" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "defaultLayout" : {
+        "kind" : "string"
+      },
+      "detailView" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "editForm" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "exportable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "fieldOverrides" : {
+        "kind" : "array<record:UIMetadata.UIFieldMetadata>"
+      },
+      "filterable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "groups" : {
+        "kind" : "array<record:UIMetadata.UIGroupMetadata>"
+      },
+      "icon" : {
+        "kind" : "string"
+      },
+      "listView" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "searchable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "tabs" : {
+        "kind" : "array<record:UIMetadata.UITabMetadata>"
+      }
+    },
+    "UIMetadata.AutocompleteConfig" : {
+      "allowCreate" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "createAction" : {
+        "kind" : "string"
+      },
+      "displayField" : {
+        "kind" : "string"
+      },
+      "maxResults" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "minChars" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "searchEndpoint" : {
+        "kind" : "string"
+      },
+      "targetEntity" : {
+        "kind" : "string"
+      },
+      "valueField" : {
+        "kind" : "string"
+      }
+    },
+    "UIMetadata.SelectConfig" : {
+      "clearable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "groupBy" : {
+        "kind" : "string"
+      },
+      "multiple" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "optionsEndpoint" : {
+        "kind" : "string"
+      },
+      "optionsSource" : {
+        "kind" : "string"
+      },
+      "searchable" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "staticOptions" : {
+        "kind" : "array<record:UIMetadata.SelectOption>"
+      }
+    },
+    "UIMetadata.SelectOption" : {
+      "disabled" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "group" : {
+        "kind" : "string"
+      },
+      "icon" : {
+        "kind" : "string"
+      },
+      "label" : {
+        "kind" : "string"
+      },
+      "value" : {
+        "kind" : "string"
+      }
+    },
+    "UIMetadata.UIFieldMetadata" : {
+      "autocomplete" : {
+        "kind" : "record:UIMetadata.AutocompleteConfig"
+      },
+      "componentType" : {
+        "kind" : "enum:UIMetadata.ComponentType"
+      },
+      "cssClass" : {
+        "kind" : "string"
+      },
+      "customComponent" : {
+        "kind" : "string"
+      },
+      "displayInDetail" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "displayInList" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "displayOrder" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "editableInForm" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "fieldName" : {
+        "kind" : "string"
+      },
+      "format" : {
+        "kind" : "string"
+      },
+      "gridSpan" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "helpText" : {
+        "kind" : "string"
+      },
+      "helpTextKey" : {
+        "kind" : "string"
+      },
+      "mask" : {
+        "kind" : "string"
+      },
+      "placeholder" : {
+        "kind" : "string"
+      },
+      "placeholderKey" : {
+        "kind" : "string"
+      },
+      "select" : {
+        "kind" : "record:UIMetadata.SelectConfig"
+      },
+      "width" : {
+        "kind" : "string"
+      }
+    },
+    "UIMetadata.UIGroupMetadata" : {
+      "collapsed" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "collapsible" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "description" : {
+        "kind" : "string"
+      },
+      "fields" : {
+        "kind" : "array<string>"
+      },
+      "gridSpan" : {
+        "kind" : "integer",
+        "primitive" : true
+      },
+      "icon" : {
+        "kind" : "string"
+      },
+      "label" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "order" : {
+        "kind" : "integer",
+        "primitive" : true
+      }
+    },
+    "UIMetadata.UITabMetadata" : {
+      "badgeColor" : {
+        "kind" : "string"
+      },
+      "badgeField" : {
+        "kind" : "string"
+      },
+      "cssClass" : {
+        "kind" : "string"
+      },
+      "disabled" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "disabledWhen" : {
+        "kind" : "string"
+      },
+      "fields" : {
+        "kind" : "array<string>"
+      },
+      "icon" : {
+        "kind" : "string"
+      },
+      "label" : {
+        "kind" : "string"
+      },
+      "lazy" : {
+        "kind" : "boolean",
+        "primitive" : true
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "order" : {
+        "kind" : "integer"
+      },
+      "visibleWhen" : {
+        "kind" : "string"
+      }
+    },
+    "ViewMetadata" : {
+      "kind" : {
+        "kind" : "enum:ViewKind"
+      },
+      "layout" : {
+        "kind" : "string"
+      },
+      "name" : {
+        "kind" : "string"
+      },
+      "regions" : {
+        "kind" : "array<record:RegionMetadata>"
+      },
+      "route" : {
+        "kind" : "string"
+      },
+      "title" : {
+        "kind" : "string"
+      },
+      "titleKey" : {
+        "kind" : "string"
+      }
+    }
+  }
+}

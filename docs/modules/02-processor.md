@@ -60,6 +60,8 @@ All three are off unless passed as `-A<name>=true`.
 
 `StrictAuditRegistryKeysTest` holds every key of the strict-audit registries to an annotation and attribute that exist in the SDK on the classpath, so a renamed SDK attribute cannot leave a dead audit entry.
 
+`SdkAstProjectionTest` holds `exeris-codegen-ts/test/contract/sdk-ast-projection.json` to the `ast-schema.json` of the SDK on the classpath: every record component, its kind and every enum constant. The TypeScript spec `sdk-ast-schema.spec.ts` compares the Zod schemas with that file, so an SDK pin bump that adds, renames or retypes a component fails here until the file is regenerated (`-Dexeris.sdkAstProjection.update=true`) and then there until the schema follows ([codegen-ts](05-codegen-ts.md)).
+
 ### Parity with the SDK reader
 
 ADR-042 requires the processor and the SDK's `SourceModelReader` to produce the same `DomainMetadata` from the same source. The processor binds the SDK conformance kit in `src/test/java/eu/exeris/tooling/processor/tck/`:
