@@ -1,9 +1,11 @@
 # Maven
 target/
 # .mvn/ marks the reactor root for ${maven.multiModuleProjectDirectory}, which exeris-tooling-parent
-# resolves config/ against; only the marker is tracked, local Maven configuration stays untracked.
+# resolves config/ against; only the marker and maven.config, the options every mvn call
+# here takes, are tracked. Other local Maven configuration stays untracked.
 .mvn/*
 !.mvn/.gitkeep
+!.mvn/maven.config
 *.versionsBackup
 
 # Node
