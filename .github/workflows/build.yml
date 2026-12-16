@@ -61,7 +61,21 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-          cache: maven
+          cache-jdk: true
+
+      # One cache per job. The jobs run different plugins, and a cache key is written once, by the
+      # first job that finishes, so a key the jobs share holds only what that job resolved. The
+      # others then fetch the rest from Maven Central on every run, at the same time, and Central
+      # answers 429. A changed POM starts from the job's last cache and fetches only what is new; a
+      # job with no cache of its own starts from another job's.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-jdk${{ matrix.java }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-jdk${{ matrix.java }}-
+            maven-
 
       # A released coordinate is resolved from Maven Central, and a cached copy of the same
       # coordinate published or installed before the release is purged. Maven never re-fetches a
@@ -203,7 +217,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # Same reason as in the `build` job: a cache key the jobs share holds one job's artefacts only.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-
+            maven-
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
@@ -437,7 +460,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # Same reason as in the `build` job: a cache key the jobs share holds one job's artefacts only.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-
+            maven-
 
       - name: Purge cached exeris-kernel and exeris-sdk artefacts
         run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
@@ -579,7 +611,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # Same reason as in the `build` job: a cache key the jobs share holds one job's artefacts only.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-
+            maven-
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
@@ -641,7 +682,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # Same reason as in the `build` job: a cache key the jobs share holds one job's artefacts only.
+      - name: Cache the local Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ github.job }}-
+            maven-
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
