@@ -1,0 +1,126 @@
+package com.shop.handler;
+
+import com.shop.testsupport.IntegrationHttp;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Generated integration test of the {@code /books} routes of {@code Book}, on the booted
+ * application (ADR-058 Amendment 1). Failsafe runs it, by name.
+ * <p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at
+ * test runtime, and nothing else.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+@DisplayName("Book over HTTP on the booted application")
+public final class BookCrudIT {
+    private static final String PATH = "/books";
+
+    private static final String KEY = "id";
+
+    private static final String ABSENT_ID = "00000000-0000-4000-8000-000000000001";
+
+    @Test
+    @DisplayName("a GET of a row that does not exist is 404")
+    void anAbsentRowIsNotFound() {
+        IntegrationHttp.Response response = IntegrationHttp.send("GET", PATH + "/" + ABSENT_ID, null, bearer());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("a GET of a key that is not a UUID is 400")
+    void aMalformedKeyIsBadRequest() {
+        IntegrationHttp.Response response = IntegrationHttp.send("GET", PATH + "/not-a-uuid", null, bearer());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("POST 201, GET 200 with the posted values, listed, PUT 200, DELETE 204, then 404 and unlisted")
+    void aRowRoundTripsThroughEveryRoute() {
+        String authorIdTarget = createAuthor();
+        String id = postRow(PATH, "{\"title\":\"sample\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}");
+        IntegrationHttp.Response read = IntegrationHttp.send("GET", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(read.status()).as(read.body()).isEqualTo(200);
+        Assertions.assertThat(read.body()).contains("\"title\":\"sample\"");
+        IntegrationHttp.Response listed = IntegrationHttp.send("GET", PATH + "?size=100", null, bearer());
+        Assertions.assertThat(listed.status()).as(listed.body()).isEqualTo(200);
+        Assertions.assertThat(IntegrationHttp.listed(PATH, id, bearer())).as("listed").isTrue();
+        IntegrationHttp.Response updated = IntegrationHttp.send("PUT", PATH + "/" + id, "{\"title\":\"sample\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}", bearer());
+        Assertions.assertThat(updated.status()).as(updated.body()).isEqualTo(200);
+        IntegrationHttp.Response deleted = IntegrationHttp.send("DELETE", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(deleted.status()).as(deleted.body()).isEqualTo(204);
+        IntegrationHttp.Response gone = IntegrationHttp.send("GET", PATH + "/" + id, null, bearer());
+        Assertions.assertThat(gone.status()).as(gone.body()).isEqualTo(404);
+        Assertions.assertThat(IntegrationHttp.listed(PATH, id, bearer())).as("listed after the delete").isFalse();
+    }
+
+    @Test
+    @DisplayName("a POST whose authorId names a row that does not exist is 422, naming the relationship")
+    void authorIdNamingAnAbsentRowIsUnprocessable() {
+        IntegrationHttp.Response response = IntegrationHttp.send("POST", PATH, "{\"title\":\"sample\",\"authorId\":\"00000000-0000-4000-8000-000000000001\"}", bearer());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(422);
+        Assertions.assertThat(response.body()).contains("\"field\":\"authorId\"");
+    }
+
+    @Test
+    @DisplayName("a DELETE of the row authorId still names is 409")
+    void authorIdTargetStillReferencedCannotBeDeleted() {
+        String referenced = createAuthor();
+        postRow(PATH, "{\"title\":\"sample\",\"authorId\":" + IntegrationHttp.jsonString(referenced) + "}");
+        IntegrationHttp.Response response = IntegrationHttp.send("DELETE", "/authors/" + referenced, null, bearerForAuthor());
+        Assertions.assertThat(response.status()).as(response.body()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("a POST leaving out the required title is 400")
+    void titleLeftOutIsBadRequest() {
+        String authorIdTarget = createAuthor();
+        IntegrationHttp.Response refused = IntegrationHttp.send("POST", PATH, "{\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}", bearer());
+        Assertions.assertThat(refused.status()).as(refused.body()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("a POST with title on its min length bound is 201, and one past it is 400")
+    void titleOnMinLengthBound() {
+        String authorIdTarget = createAuthor();
+        postRow(PATH, "{\"title\":\"sa\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}");
+        IntegrationHttp.Response refused = IntegrationHttp.send("POST", PATH, "{\"title\":\"s\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}", bearer());
+        Assertions.assertThat(refused.status()).as(refused.body()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("a POST with title on its max length bound is 201, and one past it is 400")
+    void titleOnMaxLengthBound() {
+        String authorIdTarget = createAuthor();
+        postRow(PATH, "{\"title\":\"samplesamplesamplesamplesamplesamplesamp\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}");
+        IntegrationHttp.Response refused = IntegrationHttp.send("POST", PATH, "{\"title\":\"samplesamplesamplesamplesamplesamplesampl\",\"authorId\":" + IntegrationHttp.jsonString(authorIdTarget) + "}", bearer());
+        Assertions.assertThat(refused.status()).as(refused.body()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("a POST leaving out the required authorId is 400")
+    void authorIdLeftOutIsBadRequest() {
+        IntegrationHttp.Response refused = IntegrationHttp.send("POST", PATH, "{\"title\":\"sample\"}", bearer());
+        Assertions.assertThat(refused.status()).as(refused.body()).isEqualTo(400);
+    }
+
+    private static String createAuthor() {
+        IntegrationHttp.Response created = IntegrationHttp.send("POST", "/authors", "{\"name\":\"sample\"}", bearerForAuthor());
+        Assertions.assertThat(created.status()).as(created.body()).isEqualTo(201);
+        return IntegrationHttp.idOf(created.body(), "id");
+    }
+
+    private static String bearerForAuthor() {
+        return null;
+    }
+
+    private static String bearer() {
+        return null;
+    }
+
+    private static String postRow(String path, String json) {
+        IntegrationHttp.Response created = IntegrationHttp.send("POST", path, json, bearer());
+        Assertions.assertThat(created.status()).as(created.body()).isEqualTo(201);
+        return IntegrationHttp.idOf(created.body(), KEY);
+    }
+}

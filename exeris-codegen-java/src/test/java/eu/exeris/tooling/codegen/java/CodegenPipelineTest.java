@@ -179,7 +179,7 @@ class CodegenPipelineTest {
     }
 
     @Nested
-    @DisplayName("generated integration tests (ADR-058 Amendment 1)")
+    @DisplayName("generated integration tests (ADR-058 Amendments 1 and 2)")
     class GeneratedIntegrationTests {
 
         @TempDir
@@ -229,6 +229,50 @@ class CodegenPipelineTest {
             assertThat(run.filesWritten()).isZero();
             assertThat(run.withheldReason()).contains("com.shop.domain.Product", "TENANT");
             assertThat(owned).hasContent("class ProductCrudIT {}");
+        }
+
+        @Test
+        @DisplayName("a tenant-partitioned build with authenticated routes gets the PostgreSQL variant, the isolation"
+                + " tests and the row-level-security test")
+        void tenantBuildBootsOnPostgres() throws IOException {
+            writeDomainJson("Product.json", DomainMetadata.builder("Product", "com.shop.domain")
+                    .module("catalog").path("/products").dataScope(DataScope.TENANT)
+                    .routeAccess(eu.exeris.sdk.sourcemodel.ast.RouteAccess.AUTHENTICATED).build());
+
+            CodegenPipeline.IntegrationTestRun run = pipeline.runIntegrationTests(metadataDir, itOutputDir, "com.shop");
+
+            assertThat(run.withheld()).isFalse();
+            assertThat(run.filesWritten()).isEqualTo(7);
+            assertThat(itOutputDir.resolve("com/shop/handler/ProductTenantIsolationIT.java")).exists();
+            assertThat(itOutputDir.resolve("com/shop/RowLevelSecurityIT.java")).exists();
+            assertThat(itOutputDir.resolve("com/shop/handler/ProductCrudIT.java")).exists();
+            assertThat(itOutputDir.resolve("com/shop/testsupport/ApplicationUnderTest.java"))
+                    .content().contains("PostgreSQLContainer").doesNotContain("jdbc:h2");
+        }
+
+        @Test
+        @DisplayName("a GLOBAL build writes neither an isolation test nor a row-level-security test")
+        void globalBuildWritesNoTenantTests() throws IOException {
+            writeDomainJson("Product.json", productDomain());
+
+            pipeline.runIntegrationTests(metadataDir, itOutputDir, "com.shop");
+
+            assertThat(itOutputDir.resolve("com/shop/RowLevelSecurityIT.java")).doesNotExist();
+            assertThat(itOutputDir.resolve("com/shop/handler/ProductTenantIsolationIT.java")).doesNotExist();
+        }
+
+        @Test
+        @DisplayName("a tenant build's needs are Testcontainers' PostgreSQL module and the driver, and never H2")
+        void tenantRequirementsAreTestcontainersAndTheDriver() throws IOException {
+            writeDomainJson("Product.json", DomainMetadata.builder("Product", "com.shop.domain")
+                    .module("catalog").path("/products").dataScope(DataScope.TENANT)
+                    .routeAccess(eu.exeris.sdk.sourcemodel.ast.RouteAccess.AUTHENTICATED).build());
+
+            assertThat(pipeline.requiredCompileArtifacts(metadataDir, false, true))
+                    .extracting(RequiredCompileArtifacts.Requirement::coordinate)
+                    .endsWith("org.junit.jupiter:junit-jupiter-api", "org.assertj:assertj-core",
+                            "org.testcontainers:testcontainers-postgresql", "org.postgresql:postgresql")
+                    .doesNotContain("com.h2database:h2");
         }
 
         @Test

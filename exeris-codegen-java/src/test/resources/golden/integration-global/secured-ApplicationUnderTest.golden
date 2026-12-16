@@ -1,0 +1,350 @@
+package com.shop.testsupport;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
+
+/**
+ * Boots the generated application once per test JVM for the generated integration
+ * tests (ADR-058 Amendment 1).
+ * <p>The first call to {@link #baseUri()} reserves a loopback port, applies the
+ * generated migrations to a fresh in-memory H2 database in PostgreSQL mode, hands both to
+ * the kernel as its own {@code exeris.http.*} and {@code exeris.persistence.*} system
+ * properties, and runs the application on a daemon thread until a request to a path no
+ * route serves is answered with anything but {@code 503}. The properties it set are
+ * restored once the kernel has read them. {@code -Dexeris.it.application=<class>} boots
+ * another class, such as a
+ * subclass of {@code Application} that overrides a hook.
+ * <p>The kernel's persistence driver applies its own migrations only, so the generated
+ * ones are applied here, read from the test classpath. H2 knows two PostgreSQL spellings
+ * they use by other names, and those two are restated.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+public final class ApplicationUnderTest {
+    /**
+     * The class booted unless {@code -Dexeris.it.application} names another.
+     */
+    public static final String DEFAULT_APPLICATION = "com.shop.Application";
+
+    /**
+     * The system property that names the class to boot.
+     */
+    public static final String APPLICATION_PROPERTY = "exeris.it.application";
+
+    private static final String LOOPBACK = "127.0.0.1";
+
+    /**
+     * The user and password of the in-memory database. The connection that applies the
+     * migrations creates the database, so its owner, and the kernel's pool sign in alike.
+     */
+    private static final String DATABASE_ROLE = "exeris_it";
+
+    private static final String READINESS_PATH = "/exeris-it-readiness";
+
+    private static final Duration BOOT_TIMEOUT = Duration.ofSeconds(60);
+
+    private static final Duration STOP_TIMEOUT = Duration.ofSeconds(75);
+
+    private static final String[] MIGRATIONS = {
+            "db/migration/V1119031__create_notices.sql",
+            "db/migration/V1147016__create_ledgers.sql",
+            "db/migration/V1295624__create_books.sql",
+            "db/migration/V1480618__create_authors.sql",
+            "db/migration/V1545122__create_drafts.sql",
+            "db/migration/V1653265__create_notes.sql",
+            "db/migration/V3000000__foreign_keys.sql"
+    };
+
+    private static final String[] PROPERTIES = {
+            "exeris.http.mode",
+            "exeris.http.bindHost",
+            "exeris.http.port",
+            "http.mode",
+            "http.bindHost",
+            "http.port",
+            "exeris.persistence.jdbcUrl",
+            "exeris.persistence.username",
+            "exeris.persistence.password",
+            "exeris.persistence.rlsEnabled",
+            "exeris.persistence.runMigrations",
+            "exeris.security.jwks.uri",
+            "exeris.security.jwt.issuer",
+            "exeris.security.jwt.audience"
+    };
+
+    private static final Object LOCK = new Object();
+
+    private static final AtomicReference<Throwable> FAILURE = new AtomicReference<>();
+
+    private static String baseUri;
+
+    /**
+     * Why the boot failed; every later {@link #baseUri()} rethrows it instead of booting
+     * again, so a failed boot costs the run one boot timeout, not one per test.
+     */
+    private static Throwable bootFailure;
+
+    private static Thread application;
+
+    private static HttpServer keys;
+
+    private ApplicationUnderTest() {
+    }
+
+    /**
+     * Returns the application's base URI, booting it on the first call.
+     * @return {@code http://127.0.0.1:<port>}
+     * @throws AssertionError if this or an earlier call failed to boot the application
+     */
+    public static String baseUri() {
+        synchronized (LOCK) {
+            if (bootFailure != null) {
+                throw new AssertionError("the application failed to boot earlier in this run",
+                        bootFailure);
+            }
+            if (baseUri == null) {
+                try {
+                    baseUri = boot();
+                } catch (RuntimeException | Error e) {
+                    bootFailure = e;
+                    throw e;
+                }
+            }
+            return baseUri;
+        }
+    }
+
+    /**
+     * Stops the application, for a caller that runs the tests in-process; the next
+     * {@link #baseUri()} boots a fresh one.
+     * @throws InterruptedException if interrupted while waiting for it to stop
+     */
+    public static void stop() throws InterruptedException {
+        synchronized (LOCK) {
+            if (application != null) {
+                application.interrupt();
+                application.join(STOP_TIMEOUT.toMillis());
+                application = null;
+            }
+            if (keys != null) {
+                keys.stop(0);
+                keys = null;
+            }
+            baseUri = null;
+            bootFailure = null;
+            FAILURE.set(null);
+        }
+    }
+
+    private static String boot() {
+        FAILURE.set(null);
+        int port = reserveLoopbackPort();
+        String jdbcUrl = "jdbc:h2:mem:exeris_it_" + Long.toUnsignedString(System.nanoTime(), 36) + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+        String applicationClass = System.getProperty(APPLICATION_PROPERTY, DEFAULT_APPLICATION);
+        applyMigrations(jdbcUrl);
+        Map<String, String> previous = snapshot();
+        try {
+            System.setProperty("exeris.http.mode", "SERVER");
+            System.setProperty("exeris.http.bindHost", LOOPBACK);
+            System.setProperty("exeris.http.port", Integer.toString(port));
+            System.setProperty("http.mode", "SERVER");
+            System.setProperty("http.bindHost", LOOPBACK);
+            System.setProperty("http.port", Integer.toString(port));
+            System.setProperty("exeris.persistence.jdbcUrl", jdbcUrl);
+            System.setProperty("exeris.persistence.username", DATABASE_ROLE);
+            System.setProperty("exeris.persistence.password", DATABASE_ROLE);
+            System.setProperty("exeris.persistence.rlsEnabled", "false");
+            System.setProperty("exeris.persistence.runMigrations", "true");
+            keys = serveKeys();
+            System.setProperty("exeris.security.jwks.uri",
+                    "http://" + LOOPBACK + ":" + keys.getAddress().getPort() + "/jwks");
+            System.setProperty("exeris.security.jwt.issuer", IntegrationTokens.ISSUER);
+            System.setProperty("exeris.security.jwt.audience", IntegrationTokens.AUDIENCE);
+            Thread thread = Thread.ofPlatform().daemon().name("exeris-it-application").unstarted(() -> run(applicationClass));
+            thread.setContextClassLoader(ApplicationUnderTest.class.getClassLoader());
+            thread.start();
+            application = thread;
+            awaitComposed(thread, port);
+        } catch (RuntimeException | Error e) {
+            discard();
+            throw e;
+        } finally {
+            restore(previous);
+        }
+        return "http://" + LOOPBACK + ":" + port;
+    }
+
+    /**
+     * Releases what a failed boot started: the application thread and the key server.
+     */
+    private static void discard() {
+        if (application != null) {
+            application.interrupt();
+            try {
+                application.join(STOP_TIMEOUT.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            application = null;
+        }
+        if (keys != null) {
+            keys.stop(0);
+            keys = null;
+        }
+    }
+
+    private static void run(String applicationClass) {
+        try {
+            Class<?> type = Class.forName(applicationClass, true, Thread.currentThread().getContextClassLoader());
+            Object instance = type.getDeclaredConstructor().newInstance();
+            type.getMethod("run").invoke(instance);
+        } catch (InvocationTargetException e) {
+            FAILURE.set(e.getCause());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            FAILURE.set(e);
+        }
+    }
+
+    private static void awaitComposed(Thread thread, int port) {
+        HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://" + LOOPBACK + ":" + port + READINESS_PATH))
+                .timeout(Duration.ofSeconds(5)).GET().build();
+        long deadline = System.nanoTime() + BOOT_TIMEOUT.toNanos();
+        String last = "no response yet";
+        while (System.nanoTime() < deadline) {
+            if (!thread.isAlive()) {
+                throw new AssertionError("the application exited during boot", FAILURE.get());
+            }
+            try {
+                int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+                if (status != 503) {
+                    return;
+                }
+                last = "status " + status;
+            } catch (IOException e) {
+                last = e.toString();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("interrupted while waiting for the application", e);
+            }
+            LockSupport.parkNanos(50_000_000L);
+        }
+        thread.interrupt();
+        throw new AssertionError("the application did not compose within " + BOOT_TIMEOUT
+                + "; last readiness probe: " + last, FAILURE.get());
+    }
+
+    private static void applyMigrations(String jdbcUrl) {
+        try (Connection connection = DriverManager.getConnection(jdbcUrl, DATABASE_ROLE, DATABASE_ROLE);
+             Statement statement = connection.createStatement()) {
+            for (String migration : MIGRATIONS) {
+                for (String sql : statements(h2(read(migration)))) {
+                    statement.execute(sql);
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("applying the generated migrations to " + jdbcUrl
+                    + " failed", e);
+        }
+    }
+
+    private static String read(String resource) {
+        try (InputStream in = ApplicationUnderTest.class.getClassLoader().getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new IllegalStateException(resource + " is not on the test classpath; the"
+                        + " generated migrations under src/main/generated/java/db/migration must be"
+                        + " copied to the classpath, as exeris-app-parent's resource entry does");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("reading " + resource + " failed", e);
+        }
+    }
+
+    private static String h2(String sql) {
+        return sql.replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")
+                .replace("PRIMARY KEY DEFAULT gen_random_uuid()", "DEFAULT RANDOM_UUID() PRIMARY KEY");
+    }
+
+    private static List<String> statements(String sql) {
+        StringBuilder code = new StringBuilder();
+        for (String line : sql.split("\n")) {
+            if (!line.strip().startsWith("--")) {
+                code.append(line).append('\n');
+            }
+        }
+        List<String> statements = new ArrayList<>();
+        for (String statement : code.toString().split(";")) {
+            if (!statement.isBlank()) {
+                statements.add(statement.strip());
+            }
+        }
+        return statements;
+    }
+
+    private static int reserveLoopbackPort() {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.bind(new InetSocketAddress(LOOPBACK, 0));
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new UncheckedIOException("unable to reserve a loopback port", e);
+        }
+    }
+
+    private static Map<String, String> snapshot() {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String key : PROPERTIES) {
+            values.put(key, System.getProperty(key));
+        }
+        return values;
+    }
+
+    private static void restore(Map<String, String> values) {
+        values.forEach((key, value) -> {
+            if (value == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, value);
+            }
+        });
+    }
+
+    private static HttpServer serveKeys() {
+        byte[] document = IntegrationTokens.jwks().getBytes(StandardCharsets.UTF_8);
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(LOOPBACK, 0), 0);
+            server.createContext("/jwks", exchange -> {
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, document.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(document);
+                }
+            });
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new UncheckedIOException("unable to serve the token verification keys", e);
+        }
+    }
+}

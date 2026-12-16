@@ -9,7 +9,7 @@ slug: adr/ADR-091
 
 # ADR-091 — Publish an opt-in application starter, so a consumer does not hand-write its build
 
-- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start)
+- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start) · amended 2026-12-15 (Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers)
 - **Deciders:** the founder (scope); `exeris-tooling` (module layout)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / build (consumer-build contract)
@@ -1205,3 +1205,25 @@ initializr writes no compose file, no Dockerfile and no migration service, as be
 - Row 091 of `exeris-docs/adr-index.md` gains its `upd.` entry.
 
 Lands in 0.12.0. Migration owner: `exeris-tooling`.
+
+## Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers (2026-12-15)
+
+- **Status:** ACCEPTED (2026-12-15), with ADR-058 Amendment 2, whose obligation 14 asks for it.
+- **Deciders:** Arkadiusz Przychocki
+- **Amends:** obligation 1, "It manages nothing else", which Amendment 7 already narrowed for H2.
+  Obligation 2 (the parent) and obligation 3 (the starter) are unchanged.
+
+The generated integration tests of a build with a tenant-partitioned entity boot the application on
+PostgreSQL. Their `ApplicationUnderTest` imports Testcontainers, so the consumer's build needs the
+artefact on its test classpath.
+
+1. **`exeris-app-bom` manages `org.testcontainers:testcontainers-postgresql`** at
+   `testcontainers.version`, a literal equal to the same property of `exeris-tooling-bom`.
+   `tools/release-readiness` fails a release where the two differ. The application declares the
+   dependency at `test` scope when it turns the channel on for such a build.
+2. **It manages no other Testcontainers module.** It does not import `testcontainers-bom`, which
+   would set the version of every module in a consumer's build.
+3. **It does not manage the PostgreSQL driver.** The driver is the application's, as it is for the
+   running service, so the application writes its version.
+
+An application that declares neither dependency sees no change. Migration owner: `exeris-tooling`.

@@ -33,9 +33,10 @@
              and does not read this property. -->
         <maven.deploy.skip>true</maven.deploy.skip>
         <!-- The @Tag("postgres") classes need a PostgreSQL server and run in the e2e-postgres
-             profile below, which swaps these two. -->
+             profile below, which swaps these two. The @Tag("containers") classes need Docker and
+             run in the e2e-containers profile. -->
         <e2e.groups></e2e.groups>
-        <e2e.excludedGroups>postgres</e2e.excludedGroups>
+        <e2e.excludedGroups>postgres,containers</e2e.excludedGroups>
     </properties>
 
     <dependencies>
@@ -159,6 +160,21 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- ADR-058 Amendment 2: the generated integration tests of a build with a tenant-partitioned
+             entity import Testcontainers' PostgreSQL module, and the gate compiles them against it
+             and runs them. Versions come from exeris-tooling-bom (testcontainers.version), the
+             kernel BOM's line. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -233,6 +249,20 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+
+        <!-- The @Tag("containers") classes, and only those: they start containers through
+             Testcontainers, so they need a reachable Docker. The default build excludes the tag.
+             Once the tag is selected a class fails when Docker is not available, and never skips
+             (ContainersTarget.require()), because a skipped class reports the same green as a
+             passing one. The e2e-containers job in .github/workflows/build.yml runs it, together
+             with the app-integration-tests-postgres invoker fixture of exeris-app-starter-it. -->
+        <profile>
+            <id>e2e-containers</id>
+            <properties>
+                <e2e.groups>containers</e2e.groups>
+                <e2e.excludedGroups></e2e.excludedGroups>
+            </properties>
         </profile>
     </profiles>
 

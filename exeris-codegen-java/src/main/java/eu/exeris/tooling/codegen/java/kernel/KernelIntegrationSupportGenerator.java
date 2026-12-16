@@ -12,6 +12,7 @@ import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.tooling.codegen.core.driver.RequiredSubsystems;
 import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
 import eu.exeris.tooling.codegen.core.generator.KernelArtifactGenerator.ArtifactType;
+import eu.exeris.tooling.codegen.java.support.DataScopeSupport;
 import eu.exeris.tooling.codegen.java.support.KernelScaffold;
 import eu.exeris.tooling.codegen.java.support.ListQuerySupport;
 
@@ -43,10 +44,15 @@ import java.util.List;
  *       at it, so a token is verified as a production token is.</li>
  * </ul>
  *
- * <p>The emitted source imports the JDK alone. Everything that varies between runs, the key pair,
- * the ports and the database name, is made at test runtime; the emitted text holds only fixed
- * literals, so the same metadata gives the same bytes. No class name matches a Surefire or
- * Failsafe default include.
+ * <p>A build with a tenant-partitioned entity boots on PostgreSQL instead (ADR-058 Amendment 2):
+ * {@link KernelPostgresApplicationUnderTest} writes the {@code ApplicationUnderTest} of that build,
+ * and {@code IntegrationTokens} gains a second subject, so two tokens act as two tenants.
+ *
+ * <p>The emitted source imports the JDK alone, and the one class that starts PostgreSQL also
+ * Testcontainers. Everything that varies between runs, the key pair, the ports, the database name
+ * and the role's password, is made at test runtime; the emitted text holds only fixed literals, so
+ * the same metadata gives the same bytes. No class name matches a Surefire or Failsafe default
+ * include.
  *
  * @since 0.11
  */
@@ -64,6 +70,25 @@ public final class KernelIntegrationSupportGenerator {
     /** The system property that names the class booted in place of the generated one. */
     public static final String APPLICATION_PROPERTY = "exeris.it.application";
 
+    /** The system property that names the PostgreSQL server's JDBC URL, which turns Testcontainers off. */
+    public static final String POSTGRES_URL_PROPERTY = "exeris.it.postgres.url";
+
+    /** The system property that names the administrative login of that server. */
+    public static final String POSTGRES_USERNAME_PROPERTY = "exeris.it.postgres.username";
+
+    /** The system property that holds that login's password. */
+    public static final String POSTGRES_PASSWORD_PROPERTY = "exeris.it.postgres.password";
+
+    /** The system property that names the image Testcontainers starts. */
+    public static final String POSTGRES_IMAGE_PROPERTY = "exeris.it.postgres.image";
+
+    /**
+     * The image Testcontainers starts unless {@link #POSTGRES_IMAGE_PROPERTY} names another, pinned by
+     * digest. It equals the image of the {@code e2e-postgres} service container of {@code build.yml}.
+     */
+    public static final String POSTGRES_IMAGE =
+            "postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea";
+
     /** The key id of the signing key, and of the only key the published JWKS document carries. */
     static final String KEY_ID = "exeris-it";
 
@@ -73,29 +98,45 @@ public final class KernelIntegrationSupportGenerator {
     /** The subject of every minted token: a fixed UUID, which the kernel's claims mapper requires. */
     static final String SUBJECT = "01890000-0000-7000-8000-000000000001";
 
-    private static final String LOOPBACK = "127.0.0.1";
+    /**
+     * The subject of the second tenant of a PostgreSQL build: the kernel takes a token's subject as
+     * the tenant, so a token of this subject acts as another tenant than {@link #SUBJECT}'s.
+     */
+    static final String OTHER_SUBJECT = "01890000-0000-7000-8000-000000000002";
+
+    static final String LOOPBACK = "127.0.0.1";
+    static final String DO_NOT_EDIT = "<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n";
+
+    static final String JAVA_SQL = "java.sql";
+    static final String JAVA_UTIL = "java.util";
+
+    static final ClassName STRING = ClassName.get(String.class);
+    static final ClassName SYSTEM = ClassName.get(System.class);
+    static final ClassName THREAD = ClassName.get(Thread.class);
+    static final ClassName DURATION = ClassName.get("java.time", "Duration");
+    static final ClassName MAP = ClassName.get(JAVA_UTIL, "Map");
+    static final ClassName ATOMIC_REFERENCE = ClassName.get("java.util.concurrent.atomic", "AtomicReference");
+    static final ClassName CONNECTION = ClassName.get(JAVA_SQL, "Connection");
+    static final ClassName DRIVER_MANAGER = ClassName.get(JAVA_SQL, "DriverManager");
+    static final ClassName SQL_EXCEPTION = ClassName.get(JAVA_SQL, "SQLException");
+    static final ClassName STATEMENT = ClassName.get(JAVA_SQL, "Statement");
+    static final ClassName HTTP_SERVER = ClassName.get("com.sun.net.httpserver", "HttpServer");
+
     private static final String STRING_LITERAL = "$S";
     private static final String DEFAULT_APPLICATION = "DEFAULT_APPLICATION";
     private static final String BEARER_PARAMETER = "bearer";
     private static final String JSON_PARAMETER = "json";
     private static final String METHOD_PARAMETER = "method";
     private static final String PATH_PARAMETER = "path";
+    private static final String SCOPES_PARAMETER = "scopes";
+    private static final String SUBJECT_PARAMETER = "subject";
 
-    private static final String JAVA_UTIL = "java.util";
     private static final String JAVA_IO = "java.io";
     private static final String JAVA_NET = "java.net";
     private static final String JAVA_NET_HTTP = "java.net.http";
-    private static final String JAVA_SQL = "java.sql";
     private static final String JAVA_SECURITY = "java.security";
-    private static final String DO_NOT_EDIT = "<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n";
 
-    private static final ClassName STRING = ClassName.get(String.class);
-    private static final ClassName SYSTEM = ClassName.get(System.class);
-    private static final ClassName THREAD = ClassName.get(Thread.class);
-    private static final ClassName DURATION = ClassName.get("java.time", "Duration");
-    private static final ClassName MAP = ClassName.get(JAVA_UTIL, "Map");
     private static final ClassName LINKED_HASH_MAP = ClassName.get(JAVA_UTIL, "LinkedHashMap");
-    private static final ClassName ATOMIC_REFERENCE = ClassName.get("java.util.concurrent.atomic", "AtomicReference");
     private static final ClassName ATOMIC_LONG = ClassName.get("java.util.concurrent.atomic", "AtomicLong");
     private static final ClassName INVOCATION_TARGET = ClassName.get("java.lang.reflect", "InvocationTargetException");
     private static final ClassName IO_EXCEPTION = ClassName.get(JAVA_IO, "IOException");
@@ -109,11 +150,6 @@ public final class KernelIntegrationSupportGenerator {
     private static final ClassName HTTP_REQUEST = ClassName.get(JAVA_NET_HTTP, "HttpRequest");
     private static final ClassName HTTP_RESPONSE = ClassName.get(JAVA_NET_HTTP, "HttpResponse");
     private static final ClassName CHARSETS = ClassName.get("java.nio.charset", "StandardCharsets");
-    private static final ClassName CONNECTION = ClassName.get(JAVA_SQL, "Connection");
-    private static final ClassName DRIVER_MANAGER = ClassName.get(JAVA_SQL, "DriverManager");
-    private static final ClassName SQL_EXCEPTION = ClassName.get(JAVA_SQL, "SQLException");
-    private static final ClassName STATEMENT = ClassName.get(JAVA_SQL, "Statement");
-    private static final ClassName HTTP_SERVER = ClassName.get("com.sun.net.httpserver", "HttpServer");
     private static final ClassName BIG_INTEGER = ClassName.get("java.math", "BigInteger");
     private static final ClassName KEY_PAIR = ClassName.get(JAVA_SECURITY, "KeyPair");
     private static final ClassName KEY_PAIR_GENERATOR = ClassName.get(JAVA_SECURITY, "KeyPairGenerator");
@@ -141,19 +177,53 @@ public final class KernelIntegrationSupportGenerator {
     public List<GeneratedFile> generateAll(List<DomainMetadata> domains, String basePackage) {
         String packageName = basePackage + "." + KernelTestSupportGenerator.TEST_SUPPORT_PACKAGE;
         boolean security = RequiredSubsystems.usesSecurity(domains);
+        boolean postgres = bootsOnPostgres(domains);
         List<GeneratedFile> files = new ArrayList<>(3);
-        files.add(file(packageName, APPLICATION_UNDER_TEST,
-                applicationUnderTest(packageName, basePackage, migrations(domains), security)));
+        List<String> migrations = migrations(domains);
+        files.add(file(packageName, APPLICATION_UNDER_TEST, postgres
+                ? KernelPostgresApplicationUnderTest.build(packageName, basePackage, migrations, security)
+                : applicationUnderTest(packageName, basePackage, migrations, security)));
         files.add(file(packageName, INTEGRATION_HTTP, integrationHttp(packageName)));
         if (security) {
-            files.add(file(packageName, INTEGRATION_TOKENS, integrationTokens()));
+            files.add(file(packageName, INTEGRATION_TOKENS, integrationTokens(postgres)));
         }
         return files;
     }
 
     /**
+     * Whether the application boots on PostgreSQL: some entity is tenant-partitioned, and the
+     * migrations apply to the whole application (ADR-058 Amendment 2).
+     *
+     * @param domains every entity of the build
+     * @return {@code true} for a build with a {@code TENANT} or {@code UNIVERSE} entity
+     */
+    public static boolean bootsOnPostgres(List<DomainMetadata> domains) {
+        return domains.stream().anyMatch(DataScopeSupport::isTenantPartitioned);
+    }
+
+    /**
+     * Adds the paragraph of a generated test class's Javadoc that says what its runtime needs.
+     *
+     * @param type  the class being emitted
+     * @param build every entity of the build, which decides the database
+     */
+    static void addRuntimeNeeds(TypeSpec.Builder type, List<DomainMetadata> build) {
+        if (bootsOnPostgres(build)) {
+            type.addJavadoc("<p>Requires JUnit 5 and AssertJ on the test classpath, and the PostgreSQL driver and\n")
+                    .addJavadoc("a kernel driver at test runtime. The database is PostgreSQL: Testcontainers\n")
+                    .addJavadoc("starts it, or the server {@code -D$L} names serves it (ADR-058 Amendment 2).\n",
+                            POSTGRES_URL_PROPERTY);
+        } else {
+            type.addJavadoc("<p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at\n")
+                    .addJavadoc("test runtime, and nothing else.\n");
+        }
+    }
+
+    /**
      * The classpath resource of every generated migration, in the order a migration tool applies
-     * them: by version, which for the seven-digit versions the pipeline writes is name order.
+     * them: by version, which for the seven-digit versions the pipeline writes is name order. A
+     * build that boots on PostgreSQL applies the shared-scope and tenant-policy files too: H2
+     * applies the {@code CREATE TABLE} and foreign-key files only.
      */
     static List<String> migrations(List<DomainMetadata> domains) {
         List<String> names = new ArrayList<>();
@@ -165,11 +235,23 @@ public final class KernelIntegrationSupportGenerator {
         if (foreignKeys != null) {
             names.add(foreignKeys.relativePath());
         }
+        if (bootsOnPostgres(domains)) {
+            KernelSharedScopeMigrationGenerator sharedScope = new KernelSharedScopeMigrationGenerator();
+            KernelTenantPolicyMigrationGenerator tenantPolicy = new KernelTenantPolicyMigrationGenerator();
+            for (DomainMetadata domain : domains) {
+                for (GeneratedFile tier : new GeneratedFile[]{sharedScope.generate(domain),
+                        tenantPolicy.generate(domain)}) {
+                    if (tier != null) {
+                        names.add(tier.relativePath());
+                    }
+                }
+            }
+        }
         names.sort(null);
         return List.copyOf(names);
     }
 
-    private static GeneratedFile file(String packageName, String className, TypeSpec type) {
+    static GeneratedFile file(String packageName, String className, TypeSpec type) {
         return new GeneratedFile(packageName, className, KernelScaffold.render(packageName, type),
                 ArtifactType.TEST);
     }
@@ -245,7 +327,7 @@ public final class KernelIntegrationSupportGenerator {
         return type.build();
     }
 
-    private static List<String> properties(boolean security) {
+    static List<String> properties(boolean security) {
         List<String> keys = new ArrayList<>(List.of(
                 "exeris.http.mode", "exeris.http.bindHost", "exeris.http.port",
                 "http.mode", "http.bindHost", "http.port",
@@ -258,7 +340,7 @@ public final class KernelIntegrationSupportGenerator {
         return keys;
     }
 
-    private static MethodSpec baseUriMethod() {
+    static MethodSpec baseUriMethod() {
         return MethodSpec.methodBuilder("baseUri")
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
                 .returns(STRING)
@@ -362,7 +444,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec discardMethod(boolean security) {
+    static MethodSpec discardMethod(boolean security) {
         MethodSpec.Builder method = MethodSpec.methodBuilder("discard")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .addJavadoc("Releases what a failed boot started: the application thread and the key server.\n")
@@ -384,7 +466,7 @@ public final class KernelIntegrationSupportGenerator {
         return method.build();
     }
 
-    private static MethodSpec runMethod() {
+    static MethodSpec runMethod() {
         return MethodSpec.methodBuilder("run")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .addParameter(STRING, "applicationClass")
@@ -401,7 +483,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec awaitComposedMethod() {
+    static MethodSpec awaitComposedMethod() {
         return MethodSpec.methodBuilder("awaitComposed")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .addParameter(THREAD, "thread")
@@ -459,7 +541,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec readMethod(ClassName self) {
+    static MethodSpec readMethod(ClassName self) {
         return MethodSpec.methodBuilder("read")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(STRING)
@@ -514,7 +596,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec reserveLoopbackPortMethod() {
+    static MethodSpec reserveLoopbackPortMethod() {
         return MethodSpec.methodBuilder("reserveLoopbackPort")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(TypeName.INT)
@@ -529,7 +611,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec snapshotMethod() {
+    static MethodSpec snapshotMethod() {
         return MethodSpec.methodBuilder("snapshot")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(ParameterizedTypeName.get(MAP, STRING, STRING))
@@ -541,7 +623,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec restoreMethod() {
+    static MethodSpec restoreMethod() {
         return MethodSpec.methodBuilder("restore")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .addParameter(ParameterizedTypeName.get(MAP, STRING, STRING), "values")
@@ -557,7 +639,7 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec serveKeysMethod(ClassName tokens) {
+    static MethodSpec serveKeysMethod(ClassName tokens) {
         return MethodSpec.methodBuilder("serveKeys")
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(HTTP_SERVER)
@@ -769,25 +851,41 @@ public final class KernelIntegrationSupportGenerator {
 
     // ------------------------------------------------------------------ IntegrationTokens
 
-    private static TypeSpec integrationTokens() {
-        return KernelScaffold.publicClass(INTEGRATION_TOKENS)
+    private static TypeSpec integrationTokens(boolean tenants) {
+        TypeSpec.Builder type = KernelScaffold.publicClass(INTEGRATION_TOKENS)
                 .addModifiers(Modifier.FINAL)
                 .addJavadoc("Mints the tokens the generated integration tests present, and publishes the key\n")
                 .addJavadoc("that verifies them (ADR-058 Amendment 1).\n")
                 .addJavadoc("<p>The RSA key pair is made when this class is first used, never stored in source.\n")
                 .addJavadoc("A token is a compact RS256 JWT carrying the key id, the issuer and audience the\n")
                 .addJavadoc("kernel is configured with, a fixed UUID subject, an expiry an hour ahead and, when\n")
-                .addJavadoc("scopes are given, a space-delimited {@code scope} claim.\n")
-                .addJavadoc(DO_NOT_EDIT)
+                .addJavadoc("scopes are given, a space-delimited {@code scope} claim.\n");
+        if (tenants) {
+            type.addJavadoc("<p>The kernel takes a token's subject as the tenant, so {@link #SUBJECT} is one tenant\n")
+                    .addJavadoc("and {@link #OTHER_SUBJECT} another (ADR-058 Amendment 2).\n");
+        }
+        type.addJavadoc(DO_NOT_EDIT)
                 .addField(constant(STRING, "KEY_ID", CodeBlock.of("$S", KEY_ID), "The signing key's id."))
                 .addField(constant(STRING, "ISSUER", CodeBlock.of("$S", ISSUER), "The issuer of every token."))
                 .addField(constant(STRING, "AUDIENCE", CodeBlock.of("$S", ISSUER), "The audience of every token."))
-                .addField(constant(STRING, "SUBJECT", CodeBlock.of("$S", SUBJECT), "The subject of every token."))
-                .addField(privateConstant(KEY_PAIR, "KEYS", CodeBlock.of("generate()")))
+                .addField(constant(STRING, "SUBJECT", CodeBlock.of("$S", SUBJECT),
+                        tenants ? "The subject of a token that names none: the first tenant."
+                                : "The subject of every token."));
+        if (tenants) {
+            type.addField(constant(STRING, "OTHER_SUBJECT", CodeBlock.of("$S", OTHER_SUBJECT),
+                    "The subject of the second tenant."));
+        }
+        type.addField(privateConstant(KEY_PAIR, "KEYS", CodeBlock.of("generate()")))
                 .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
-                .addMethod(bearerMethod())
-                .addMethod(tokenMethod())
-                .addMethod(jwksMethod())
+                .addMethod(bearerMethod());
+        if (tenants) {
+            type.addMethod(bearerAsMethod());
+        }
+        type.addMethod(tokenMethod(tenants));
+        if (tenants) {
+            type.addMethod(tokenForMethod());
+        }
+        return type.addMethod(jwksMethod())
                 .addMethod(generateMethod())
                 .addMethod(encodeMethod())
                 .addMethod(unsignedMethod())
@@ -799,7 +897,7 @@ public final class KernelIntegrationSupportGenerator {
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
                 .varargs()
                 .returns(STRING)
-                .addParameter(ArrayTypeName.of(STRING), "scopes")
+                .addParameter(ArrayTypeName.of(STRING), SCOPES_PARAMETER)
                 .addJavadoc("Returns an {@code Authorization} header value carrying a fresh token.\n")
                 .addJavadoc("@param scopes the scopes the token carries; none for a token without the claim\n")
                 .addJavadoc("@return {@code Bearer <token>}\n")
@@ -807,40 +905,77 @@ public final class KernelIntegrationSupportGenerator {
                 .build();
     }
 
-    private static MethodSpec tokenMethod() {
-        return MethodSpec.methodBuilder("token")
+    private static MethodSpec bearerAsMethod() {
+        return MethodSpec.methodBuilder("bearerAs")
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
                 .varargs()
                 .returns(STRING)
-                .addParameter(ArrayTypeName.of(STRING), "scopes")
+                .addParameter(STRING, SUBJECT_PARAMETER)
+                .addParameter(ArrayTypeName.of(STRING), SCOPES_PARAMETER)
+                .addJavadoc("Returns an {@code Authorization} header value carrying a fresh token of a subject.\n")
+                .addJavadoc("@param subject the subject, which the kernel takes as the tenant: {@link #SUBJECT}\n")
+                .addJavadoc("               or {@link #OTHER_SUBJECT}\n")
+                .addJavadoc("@param scopes  the scopes the token carries; none for a token without the claim\n")
+                .addJavadoc("@return {@code Bearer <token>}\n")
+                .addStatement("return $S + tokenFor(subject, scopes)", "Bearer ")
+                .build();
+    }
+
+    private static MethodSpec tokenMethod(boolean tenants) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder("token")
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .varargs()
+                .returns(STRING)
+                .addParameter(ArrayTypeName.of(STRING), SCOPES_PARAMETER)
                 .addJavadoc("Mints a token.\n")
                 .addJavadoc("@param scopes the scopes the token carries; none for a token without the claim\n")
+                .addJavadoc("@return the compact JWT\n");
+        if (tenants) {
+            return method.addStatement("return tokenFor(SUBJECT, scopes)").build();
+        }
+        return method.addCode(tokenBody("SUBJECT")).build();
+    }
+
+    private static MethodSpec tokenForMethod() {
+        return MethodSpec.methodBuilder("tokenFor")
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .varargs()
+                .returns(STRING)
+                .addParameter(STRING, SUBJECT_PARAMETER)
+                .addParameter(ArrayTypeName.of(STRING), SCOPES_PARAMETER)
+                .addJavadoc("Mints a token of a subject.\n")
+                .addJavadoc("@param subject the subject claim\n")
+                .addJavadoc("@param scopes  the scopes the token carries; none for a token without the claim\n")
                 .addJavadoc("@return the compact JWT\n")
-                .addCode("""
-                        long now = $T.currentTimeMillis() / 1000;
-                        String header = "{\\"alg\\":\\"RS256\\",\\"typ\\":\\"JWT\\",\\"kid\\":\\"" + KEY_ID + "\\"}";
-                        StringBuilder claims = new StringBuilder()
-                                .append("{\\"iss\\":\\"").append(ISSUER)
-                                .append("\\",\\"aud\\":\\"").append(AUDIENCE)
-                                .append("\\",\\"sub\\":\\"").append(SUBJECT)
-                                .append("\\",\\"iat\\":").append(now)
-                                .append(",\\"exp\\":").append(now + 3600);
-                        if (scopes.length > 0) {
-                            claims.append(",\\"scope\\":\\"").append(String.join(" ", scopes)).append('"');
-                        }
-                        claims.append('}');
-                        String signingInput = encode(header.getBytes($T.UTF_8)) + "."
-                                + encode(claims.toString().getBytes($T.UTF_8));
-                        try {
-                            $T signature = $T.getInstance("SHA256withRSA");
-                            signature.initSign(KEYS.getPrivate());
-                            signature.update(signingInput.getBytes($T.US_ASCII));
-                            return signingInput + "." + encode(signature.sign());
-                        } catch ($T e) {
-                            throw new IllegalStateException("signing a token failed", e);
-                        }
-                        """, SYSTEM, CHARSETS, CHARSETS, SIGNATURE, SIGNATURE, CHARSETS, GENERAL_SECURITY)
+                .addCode(tokenBody(SUBJECT_PARAMETER))
                 .build();
+    }
+
+    private static CodeBlock tokenBody(String subject) {
+        return CodeBlock.of("""
+                long now = $T.currentTimeMillis() / 1000;
+                String header = "{\\"alg\\":\\"RS256\\",\\"typ\\":\\"JWT\\",\\"kid\\":\\"" + KEY_ID + "\\"}";
+                StringBuilder claims = new StringBuilder()
+                        .append("{\\"iss\\":\\"").append(ISSUER)
+                        .append("\\",\\"aud\\":\\"").append(AUDIENCE)
+                        .append("\\",\\"sub\\":\\"").append($L)
+                        .append("\\",\\"iat\\":").append(now)
+                        .append(",\\"exp\\":").append(now + 3600);
+                if (scopes.length > 0) {
+                    claims.append(",\\"scope\\":\\"").append(String.join(" ", scopes)).append('"');
+                }
+                claims.append('}');
+                String signingInput = encode(header.getBytes($T.UTF_8)) + "."
+                        + encode(claims.toString().getBytes($T.UTF_8));
+                try {
+                    $T signature = $T.getInstance("SHA256withRSA");
+                    signature.initSign(KEYS.getPrivate());
+                    signature.update(signingInput.getBytes($T.US_ASCII));
+                    return signingInput + "." + encode(signature.sign());
+                } catch ($T e) {
+                    throw new IllegalStateException("signing a token failed", e);
+                }
+                """, SYSTEM, subject, CHARSETS, CHARSETS, SIGNATURE, SIGNATURE, CHARSETS, GENERAL_SECURITY);
     }
 
     private static MethodSpec jwksMethod() {
@@ -901,20 +1036,20 @@ public final class KernelIntegrationSupportGenerator {
 
     // ------------------------------------------------------------------ helpers
 
-    private static FieldSpec constant(TypeName type, String name, CodeBlock value, String javadoc) {
+    static FieldSpec constant(TypeName type, String name, CodeBlock value, String javadoc) {
         return FieldSpec.builder(type, name, Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
                 .addJavadoc(javadoc + "\n")
                 .initializer(value)
                 .build();
     }
 
-    private static FieldSpec privateConstant(TypeName type, String name, CodeBlock value) {
+    static FieldSpec privateConstant(TypeName type, String name, CodeBlock value) {
         return FieldSpec.builder(type, name, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
                 .initializer(value)
                 .build();
     }
 
-    private static CodeBlock stringArray(List<String> values) {
+    static CodeBlock stringArray(List<String> values) {
         CodeBlock.Builder array = CodeBlock.builder().add("{");
         for (int i = 0; i < values.size(); i++) {
             array.add(i == 0 ? "\n$>$>" + STRING_LITERAL : ",\n" + STRING_LITERAL, values.get(i));

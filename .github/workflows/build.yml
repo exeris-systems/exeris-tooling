@@ -240,6 +240,55 @@ jobs:
           -Dexeris.e2e.postgres.username=postgres
           -Dexeris.e2e.postgres.password=e2e-postgres
 
+  # What needs a Docker daemon: the @Tag("containers") classes of exeris-e2e-tests and the
+  # app-integration-tests-postgres fixture of exeris-app-starter-it, whose generated integration
+  # tests start PostgreSQL through Testcontainers (ADR-058 Amendment 2). Neither runs in the other
+  # jobs, which exclude the tag and the fixture. Once selected they fail without Docker, never skip.
+  # The last step makes Docker unreachable and runs app-integration-tests-no-docker, whose build must
+  # fail with the message that names the three ways out.
+  #
+  # Not a required check: it is the one job here that needs the runner's Docker and the registry.
+  e2e-containers:
+    name: e2e-containers (Docker, JDK 25)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout exeris-tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
+      # would otherwise be served under the final version.
+      - name: Purge cached exeris-kernel and exeris-sdk artefacts
+        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+
+      - name: mvn -B verify -Pe2e-containers (exeris-e2e-tests, exeris-app-starter-it)
+        run: mvn -B -ntp -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
+
+      # The daemon is stopped and the socket made unreadable, and DOCKER_HOST points at a closed
+      # port, so no client strategy finds a Docker. `docker info` must fail before the build runs:
+      # a step that only assumed it would pass on a runner where Docker came back.
+      - name: Make Docker unreachable
+        run: |
+          sudo systemctl stop docker.socket docker.service
+          if [ -e /var/run/docker.sock ]; then sudo chmod 000 /var/run/docker.sock; fi
+          if DOCKER_HOST=tcp://127.0.0.1:1 docker info > /dev/null 2>&1; then
+            echo "Docker is still reachable" >&2
+            exit 1
+          fi
+
+      - name: mvn -B verify app-integration-tests-no-docker (the build fails, saying why)
+        env:
+          DOCKER_HOST: tcp://127.0.0.1:1
+        run: mvn -B -ntp -pl exeris-app-starter-it -am verify -Dinvoker.test=app-integration-tests-no-docker
+
   # exeris-codegen-ts is the TypeScript / Angular emitter sibling of
   # exeris-codegen-java. It is NOT a Maven module — vitest drives its
   # tests + coverage. Lives in a parallel job so the JVM matrix and

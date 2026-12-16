@@ -1,0 +1,150 @@
+package com.shop.testsupport;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Sends the generated integration tests' requests to the application under test
+ * (ADR-058 Amendment 1).
+ * <p>The client is pinned to HTTP/1.1: on an {@code http://} URI the JDK client otherwise
+ * asks for an h2c upgrade, which the kernel's HTTP driver honours, and the test would no
+ * longer exercise the plain request path.
+ * <p><b>DO NOT EDIT</b> - Regenerate from domain models.
+ */
+public final class IntegrationHttp {
+    private static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+    .connectTimeout(Duration.ofSeconds(5)).build();
+
+    private static final AtomicLong SEQUENCE = new AtomicLong();
+
+    private static final int PAGE_SIZE = 100;
+
+    private static final int MAX_PAGES = 1000;
+
+    private IntegrationHttp() {
+    }
+
+    /**
+     * Sends one request to the application under test, booting it first if need be.
+     * @param method the HTTP method
+     * @param path   the path, with its query when it has one
+     * @param json   the JSON body, or {@code null} for none
+     * @param bearer the {@code Authorization} header value, or {@code null} for none
+     * @return the status and the body
+     */
+    public static Response send(String method, String path, String json, String bearer) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(ApplicationUnderTest.baseUri() + path))
+                .timeout(Duration.ofSeconds(30));
+        if (bearer != null) {
+            request.header("Authorization", bearer);
+        }
+        if (json == null) {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        }
+        try {
+            HttpResponse<String> answer = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return new Response(answer.statusCode(), answer.body() == null ? "" : answer.body());
+        } catch (IOException e) {
+            throw new UncheckedIOException(method + " " + path + " failed", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted during " + method + " " + path, e);
+        }
+    }
+
+    /**
+     * Reports whether a list route carries a row, walking its pages until the last one.
+     * @param path   the list route
+     * @param id     the row's key
+     * @param bearer the {@code Authorization} header value, or {@code null} for none
+     * @return {@code true} when some page carries the key
+     * @throws IllegalStateException if a page is not {@code 200}
+     */
+    public static boolean listed(String path, String id, String bearer) {
+        for (int page = 0; page < MAX_PAGES; page++) {
+            String query = "?page=" + page + "&size=" + PAGE_SIZE;
+            Response response = send("GET", path + query, null, bearer);
+            if (response.status() != 200) {
+                throw new IllegalStateException("GET " + path + " page " + page + " answered "
+                        + response.status() + ": " + response.body());
+            }
+            if (response.body().contains(id)) {
+                return true;
+            }
+            if (response.body().contains("\"last\":true")) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reads the string value of a top-level member of a JSON object.
+     * @param body     the JSON object
+     * @param keyField the member's name
+     * @return the value
+     * @throws IllegalStateException if the object carries no such string member
+     */
+    public static String idOf(String body, String keyField) {
+        String marker = "\"" + keyField + "\":\"";
+        int start = body.indexOf(marker);
+        if (start < 0) {
+            throw new IllegalStateException("no \"" + keyField + "\" string member in " + body);
+        }
+        int from = start + marker.length();
+        int end = body.indexOf('"', from);
+        if (end < 0) {
+            throw new IllegalStateException("unterminated \"" + keyField + "\" member in " + body);
+        }
+        return body.substring(from, end);
+    }
+
+    /**
+     * Quotes a value that holds no character JSON escapes, as a JSON string.
+     * @param value the value
+     * @return the value between double quotes
+     */
+    public static String jsonString(String value) {
+        return '"' + value + '"';
+    }
+
+    /**
+     * Returns a number no earlier call in this JVM returned, for a unique column.
+     * @return the next number, from 1
+     */
+    public static long sequence() {
+        return SEQUENCE.incrementAndGet();
+    }
+
+    /**
+     * Returns a string of {@code length} characters no earlier call in this JVM returned,
+     * for a unique column.
+     * @param length the length
+     * @return the string
+     */
+    public static String unique(int length) {
+        String digits = Long.toString(sequence(), 36);
+        if (digits.length() > length) {
+            throw new IllegalStateException("no unique value of length " + length + " is left");
+        }
+        return "u".repeat(length - digits.length()) + digits;
+    }
+
+    /**
+     * One response: its status and its body as text.
+     * @param status the status code
+     * @param body   the body, empty when there is none
+     */
+    public record Response(int status, String body) {
+    }
+}

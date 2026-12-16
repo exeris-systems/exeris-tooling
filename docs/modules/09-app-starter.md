@@ -29,9 +29,9 @@ None of the three inherits `exeris-tooling-root` or `exeris-tooling-parent`, so 
 
 ### `exeris-app-bom`
 
-Every version in it is a literal property: `exeris.tooling.version`, `exeris.kernel.version`, `exeris.sdk.version`, `jackson3.version` and `h2.version`, never `${project.version}` or anything derived from it, because the parent passes them on by inheritance and an inherited value is interpolated in the consumer's model. The kernel, SDK, Jackson and H2 values equal the same properties in `exeris-tooling-bom`, the versions this release's suites ran against. `tools/release-readiness/release-readiness.sh` fails a release where they differ or where an Exeris version is a `-SNAPSHOT`.
+Every version in it is a literal property: `exeris.tooling.version`, `exeris.kernel.version`, `exeris.sdk.version`, `jackson3.version`, `h2.version` and `testcontainers.version`, never `${project.version}` or anything derived from it, because the parent passes them on by inheritance and an inherited value is interpolated in the consumer's model. The kernel, SDK, Jackson, H2 and Testcontainers values equal the same properties in `exeris-tooling-bom`, the versions this release's suites ran against. `tools/release-readiness/release-readiness.sh` fails a release where they differ or where an Exeris version is a `-SNAPSHOT`.
 
-It manages `com.h2database:h2` at `h2.version`, for the generated integration tests ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 7), and nothing else: no JavaPoet, swagger, Jackson 2, compile-testing, JUnit or AssertJ.
+It manages `com.h2database:h2` at `h2.version` ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 7) and `org.testcontainers:testcontainers-postgresql` at `testcontainers.version` (Amendment 9 of the same ADR), both for the generated integration tests, and beyond the Exeris artefacts and the starter's dependencies nothing else: no PostgreSQL driver and no other Testcontainers module, no JavaPoet, swagger, Jackson 2, compile-testing, JUnit or AssertJ.
 
 ### `exeris-app-parent`
 
@@ -57,7 +57,7 @@ The parent declares Exeris's own `url` and inherits `licenses`, `developers` and
 | `exeris-sdk-composition-runtime` | compile | The composed `Application` imports `CompositionConductor` |
 | `tools.jackson.core:jackson-databind` | compile | The repository of an entity with a `List<X>` column imports Jackson 3; a `mappedBy` collection is no column |
 
-It declares no JDBC driver, no logging backend and no test library. Those are the application's: generated code logs through `System.Logger` and binds no facade, and the generated tests need JUnit 5 and AssertJ in the application's test scope, and the generated integration tests H2 as well.
+It declares no JDBC driver, no logging backend and no test library. Those are the application's: generated code logs through `System.Logger` and binds no facade, and the generated tests need JUnit 5 and AssertJ in the application's test scope, and the generated integration tests need, as well, H2 where every entity is `GLOBAL`, or `testcontainers-postgresql` and the PostgreSQL driver where one is tenant-partitioned.
 
 ## Hot path
 

@@ -18,6 +18,7 @@ import eu.exeris.tooling.codegen.java.kernel.KernelValidationRules.FieldRules;
 import eu.exeris.tooling.codegen.java.kernel.KernelValidationRules.Kind;
 import eu.exeris.tooling.codegen.java.kernel.KernelValidationRules.Rule;
 import eu.exeris.tooling.codegen.java.support.BlobFields;
+import eu.exeris.tooling.codegen.java.support.DataScopeSupport;
 import eu.exeris.tooling.codegen.java.support.ForeignKeys;
 import eu.exeris.tooling.codegen.java.support.KernelScaffold;
 import eu.exeris.tooling.codegen.java.support.NameCasing;
@@ -113,12 +114,12 @@ public final class KernelCrudIntegrationTestGenerator {
     }
 
     /** The types one emitted class works with. */
-    private record Context(DomainMetadata entity, List<DomainMetadata> build, ClassName http,
+    record Context(DomainMetadata entity, List<DomainMetadata> build, ClassName http,
                            ClassName response, ClassName tokens) {
     }
 
     /** One request body: its members, and the required relationships whose target rows it names. */
-    private record Body(List<Member> members, List<ForeignKeys.Reference> targets) {
+    record Body(List<Member> members, List<ForeignKeys.Reference> targets) {
     }
 
     /**
@@ -143,10 +144,9 @@ public final class KernelCrudIntegrationTestGenerator {
                 .addModifiers(Modifier.FINAL)
                 .addJavadoc("Generated integration test of the {@code $L} routes of {@code $L}, on the booted\n",
                         metadata.effectivePath(), metadata.entityName())
-                .addJavadoc("application (ADR-058 Amendment 1). Failsafe runs it, by name.\n")
-                .addJavadoc("<p>Requires JUnit 5 and AssertJ on the test classpath, H2 and a kernel driver at\n")
-                .addJavadoc("test runtime, and nothing else.\n")
-                .addJavadoc("<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n")
+                .addJavadoc("application (ADR-058 Amendment 1). Failsafe runs it, by name.\n");
+        KernelIntegrationSupportGenerator.addRuntimeNeeds(type, build);
+        type.addJavadoc("<p><b>DO NOT EDIT</b> - Regenerate from domain models.\n")
                 .addAnnotation(displayName(metadata.entityName() + " over HTTP on the booted application"))
                 .addField(privateConstant(PATH, CodeBlock.of("$S", metadata.effectivePath())))
                 .addField(privateConstant(KEY, CodeBlock.of("$S", PrimaryKeys.field(metadata))))
@@ -172,7 +172,7 @@ public final class KernelCrudIntegrationTestGenerator {
     private static void addCreationCases(TypeSpec.Builder type, Context context, Body create) {
         DomainMetadata entity = context.entity();
         Body update = members(entity, context.build(), context.http(),
-                ServerOwnedFields.notInUpdateBody(entity), true).orElse(create);
+                excludedOnUpdate(entity), true).orElse(create);
         type.addMethod(roundTrip(context, create, update));
         if (entity.versioned()) {
             type.addMethod(staleVersion(context, create, update));
@@ -207,17 +207,26 @@ public final class KernelCrudIntegrationTestGenerator {
 
     /** One creator, and its bearer, per referenced entity whose row can be created on its own. */
     private static void addTargetCreators(TypeSpec.Builder type, Context context) {
+        for (String name : targetNames(context.entity(), context.build())) {
+            addTargetCreator(type, context, byName(context.build(), name));
+        }
+    }
+
+    /** The entities the entity's relationships reference, sorted by name. */
+    static Set<String> targetNames(DomainMetadata entity, List<DomainMetadata> build) {
         Set<String> targets = new TreeSet<>();
-        for (ForeignKeys.Reference reference : ForeignKeys.outgoing(context.entity(), context.build())) {
+        for (ForeignKeys.Reference reference : ForeignKeys.outgoing(entity, build)) {
             targets.add(reference.targetEntity());
         }
-        for (String name : targets) {
-            DomainMetadata target = byName(context.build(), name);
-            standaloneBody(target, context.build(), context.http()).ifPresent(body -> {
-                type.addMethod(targetCreator(context, target, body));
-                type.addMethod(bearerMethod(context, BEARER_FOR + target.entityName(), target));
-            });
-        }
+        return targets;
+    }
+
+    /** Adds {@code target}'s creator and its bearer, when its row can be created on its own. */
+    static void addTargetCreator(TypeSpec.Builder type, Context context, DomainMetadata target) {
+        standaloneBody(target, context.build(), context.http()).ifPresent(body -> {
+            type.addMethod(targetCreator(context, target, body));
+            type.addMethod(bearerMethod(context, BEARER_FOR + target.entityName(), target));
+        });
     }
 
     // ------------------------------------------------------------------ cases
@@ -382,7 +391,7 @@ public final class KernelCrudIntegrationTestGenerator {
 
     // ------------------------------------------------------------------ helpers emitted per class
 
-    private static MethodSpec bearerMethod(Context context, String name, DomainMetadata entity) {
+    static MethodSpec bearerMethod(Context context, String name, DomainMetadata entity) {
         return MethodSpec.methodBuilder(name)
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(STRING)
@@ -391,7 +400,7 @@ public final class KernelCrudIntegrationTestGenerator {
     }
 
     /** A token where the entity's routes demand an identity, with the first declared scope. */
-    private static CodeBlock bearerExpression(Context context, DomainMetadata entity) {
+    static CodeBlock bearerExpression(Context context, DomainMetadata entity) {
         RouteRequirements.Requirement requirement = RouteRequirements.forEntity(entity);
         if (requirement == null || !requirement.demandsIdentity()) {
             return CodeBlock.of(NO_BODY);
@@ -414,7 +423,7 @@ public final class KernelCrudIntegrationTestGenerator {
                 .build();
     }
 
-    private static MethodSpec targetCreator(Context context, DomainMetadata target, Body body) {
+    static MethodSpec targetCreator(Context context, DomainMetadata target, Body body) {
         return MethodSpec.methodBuilder(CREATE + target.entityName())
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(STRING)
@@ -427,7 +436,7 @@ public final class KernelCrudIntegrationTestGenerator {
     }
 
     /** Creates the target rows of the body's required relationships, except {@code skipped}'s. */
-    private static CodeBlock targets(Context context, Body body, String skipped) {
+    static CodeBlock targets(Context context, Body body, String skipped) {
         CodeBlock.Builder code = CodeBlock.builder();
         for (ForeignKeys.Reference reference : body.targets()) {
             if (!reference.relation().equals(skipped)) {
@@ -441,11 +450,11 @@ public final class KernelCrudIntegrationTestGenerator {
     // ------------------------------------------------------------------ bodies
 
     /** A valid create body for {@code entity}, or nothing when one cannot be synthesized. */
-    private static Optional<Body> createBody(DomainMetadata entity, List<DomainMetadata> build, ClassName http) {
+    static Optional<Body> createBody(DomainMetadata entity, List<DomainMetadata> build, ClassName http) {
         if (!ServerOwnedFields.setByServerOnCreate(entity).isEmpty()) {
             return Optional.empty();
         }
-        return members(entity, build, http, ServerOwnedFields.notInCreateBody(entity), true);
+        return members(entity, build, http, excludedOnCreate(entity), true);
     }
 
     /**
@@ -453,12 +462,12 @@ public final class KernelCrudIntegrationTestGenerator {
      * nothing when the entity has a required relationship, no body can be synthesized, or it has
      * no HTTP routes to create the row through.
      */
-    private static Optional<Body> standaloneBody(DomainMetadata entity, List<DomainMetadata> build,
+    static Optional<Body> standaloneBody(DomainMetadata entity, List<DomainMetadata> build,
                                                  ClassName http) {
         if (!entity.restApi() || !ServerOwnedFields.setByServerOnCreate(entity).isEmpty()) {
             return Optional.empty();
         }
-        return members(entity, build, http, ServerOwnedFields.notInCreateBody(entity), false);
+        return members(entity, build, http, excludedOnCreate(entity), false);
     }
 
     /**
@@ -466,7 +475,7 @@ public final class KernelCrudIntegrationTestGenerator {
      * each required relationship naming a target row the test creates when {@code withTargets}
      * allows it; nothing when a required field has no value.
      */
-    private static Optional<Body> members(DomainMetadata entity, List<DomainMetadata> build, ClassName http,
+    static Optional<Body> members(DomainMetadata entity, List<DomainMetadata> build, ClassName http,
                                           Set<String> excluded, boolean withTargets) {
         Map<String, ForeignKeys.Reference> references = new LinkedHashMap<>();
         for (ForeignKeys.Reference reference : ForeignKeys.outgoing(entity, build)) {
@@ -494,6 +503,26 @@ public final class KernelCrudIntegrationTestGenerator {
         return Optional.of(new Body(List.copyOf(members), List.copyOf(targets)));
     }
 
+    /**
+     * The fields a create body leaves out: the server-owned ones, and a {@code UNIVERSE} entity's
+     * shared-scope field. A JWT request binds no shared scope at the pinned kernel, and a row
+     * tagged with one is refused by the tenant policy, so no generated body names it.
+     */
+    static Set<String> excludedOnCreate(DomainMetadata entity) {
+        return withoutSharedScope(entity, ServerOwnedFields.notInCreateBody(entity));
+    }
+
+    /** The fields an update body leaves out, as {@link #excludedOnCreate} does for a create body. */
+    static Set<String> excludedOnUpdate(DomainMetadata entity) {
+        return withoutSharedScope(entity, ServerOwnedFields.notInUpdateBody(entity));
+    }
+
+    private static Set<String> withoutSharedScope(DomainMetadata entity, Set<String> excluded) {
+        Set<String> names = new TreeSet<>(excluded);
+        DataScopeSupport.sharedScopeField(entity).ifPresent(field -> names.add(field.name()));
+        return names;
+    }
+
     /** Whether a request body carries {@code field}: a column, not computed, neither key nor version. */
     private static boolean carried(DomainMetadata entity, FieldMetadata field, Set<String> excluded) {
         return !excluded.contains(field.name()) && BlobFields.isColumn(field) && !field.computed()
@@ -519,7 +548,7 @@ public final class KernelCrudIntegrationTestGenerator {
                 reference.relation() + TARGET_SUFFIX)));
     }
 
-    private static List<Member> withVersion(DomainMetadata entity, List<Member> members) {
+    static List<Member> withVersion(DomainMetadata entity, List<Member> members) {
         if (!entity.versioned()) {
             return members;
         }
@@ -528,7 +557,7 @@ public final class KernelCrudIntegrationTestGenerator {
         return versioned;
     }
 
-    private static List<Member> replace(List<Member> members, String name, Value value) {
+    static List<Member> replace(List<Member> members, String name, Value value) {
         List<Member> replaced = new ArrayList<>();
         boolean found = false;
         for (Member member : members) {
@@ -545,7 +574,7 @@ public final class KernelCrudIntegrationTestGenerator {
         return replaced;
     }
 
-    private static List<Member> without(List<Member> members, String name) {
+    static List<Member> without(List<Member> members, String name) {
         return members.stream().filter(member -> !member.name().equals(name)).toList();
     }
 
@@ -562,16 +591,16 @@ public final class KernelCrudIntegrationTestGenerator {
      * Whether the JSON codec names the property as the field is named: the bean convention renames
      * a property whose second character is upper-case.
      */
-    private static boolean plainProperty(String name) {
+    static boolean plainProperty(String name) {
         return name.length() < 2 || !Character.isUpperCase(name.charAt(1));
     }
 
-    private static String lowerCamel(String name) {
+    static String lowerCamel(String name) {
         String pascal = NameCasing.pascal(name);
         return pascal.substring(0, 1).toLowerCase(Locale.ROOT) + pascal.substring(1);
     }
 
-    private static DomainMetadata byName(List<DomainMetadata> build, String entityName) {
+    static DomainMetadata byName(List<DomainMetadata> build, String entityName) {
         for (DomainMetadata domain : build) {
             if (domain.entityName().equals(entityName)) {
                 return domain;
@@ -580,13 +609,13 @@ public final class KernelCrudIntegrationTestGenerator {
         throw new IllegalArgumentException("no entity " + entityName + " in the build");
     }
 
-    private static MethodSpec.Builder testMethod(String name, String display) {
+    static MethodSpec.Builder testMethod(String name, String display) {
         return MethodSpec.methodBuilder(name)
                 .addAnnotation(TEST)
                 .addAnnotation(displayName(display));
     }
 
-    private static AnnotationSpec displayName(String text) {
+    static AnnotationSpec displayName(String text) {
         return AnnotationSpec.builder(DISPLAY_NAME).addMember("value", "$S", text).build();
     }
 

@@ -433,12 +433,22 @@ and nothing else; the starter carries neither.
 
 Set `<exeris.integrationTests>true</exeris.integrationTests>` to emit integration tests under
 `src/test/generated-it/java` (ADR-058 Amendment 1). `mvn verify` runs them through Failsafe: they
-boot the generated application on an in-memory H2 database and call its routes over HTTP. Add
-`com.h2database:h2` at `test` scope beside JUnit 5 and AssertJ; `exeris-app-bom` manages its
-version. They are emitted only for an application whose entities are all `GLOBAL` and that has no
-graph entity, `@Blob` field or `@CapabilityModule`; any other application gets a warning
-(`EXT-GEN-3105`) and no tree. `-Dexeris.it.application=<class>` boots a subclass of the generated
-`Application` instead.
+boot the generated application on a database and call its routes over HTTP. The database follows
+the build: an application whose entities are all `GLOBAL` boots on in-memory H2, and needs
+`com.h2database:h2` at `test` scope beside JUnit 5 and AssertJ. An application with a `TENANT` or
+`UNIVERSE` entity boots on PostgreSQL, and needs `org.testcontainers:testcontainers-postgresql` and
+`org.postgresql:postgresql` at `test` scope; `exeris-app-bom` manages the Testcontainers and H2
+versions, and the PostgreSQL driver is `42.7.14`, the kernel BOM's. It gets, besides the CRUD tests,
+an `<Entity>TenantIsolationIT` per tenant-partitioned entity with REST routes and a create body the
+generator can fill, and a `RowLevelSecurityIT`, run as a role that is neither a superuser nor
+`BYPASSRLS`. Testcontainers starts the server and needs Docker; without Docker,
+`-Dexeris.it.postgres.url=jdbc:postgresql://host:port/db` with `-Dexeris.it.postgres.username` and
+`-Dexeris.it.postgres.password` names one, and `-DskipITs` skips the integration tests
+(ADR-058 Amendment 2). A tenant-partitioned entity must declare access on its routes
+(`@RouteAccess(AUTHENTICATED)`). They are emitted only for an application with no graph entity,
+`@Blob` field or `@CapabilityModule`, and whose tenant-partitioned entities declare access; any other
+application gets a warning (`EXT-GEN-3105`) and no tree. `-Dexeris.it.application=<class>` boots a
+subclass of the generated `Application` instead.
 
 Failsafe is bound by `exeris-app-parent`'s `exeris-integration-tests` profile, which is active only
 when `src/test/generated-it/java` exists as the build starts. An application without that directory

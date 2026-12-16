@@ -1,6 +1,9 @@
 package eu.exeris.tooling.codegen.java.kernel;
 
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
+import eu.exeris.tooling.codegen.core.access.RouteRequirements;
+import eu.exeris.tooling.codegen.core.access.RouteRequirements.Kind;
+import eu.exeris.tooling.codegen.core.access.RouteRequirements.Requirement;
 import eu.exeris.tooling.codegen.core.driver.RequiredSubsystems;
 import eu.exeris.tooling.codegen.java.support.DataScopeSupport;
 
@@ -8,17 +11,19 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Decides whether a build is one the generated integration tests can boot (ADR-058 Amendment 1).
+ * Decides whether a build is one the generated integration tests boot (ADR-058 Amendments 1 and 2).
  *
- * <p>The integration tests boot the whole generated application on an in-memory H2 database and
- * apply every generated migration to it. That holds only for a build whose migrations H2 can run
- * and whose subsystems need nothing but HTTP, persistence and, where a route demands one, a
- * verified identity:
+ * <p>The integration tests boot the whole generated application on a database and apply every
+ * generated migration to it: in-memory H2 for a build whose entities are all {@code GLOBAL}, and
+ * PostgreSQL for a build with a tenant-partitioned entity. They are emitted only for a build whose
+ * subsystems need nothing but HTTP, persistence and, where a route demands one, a verified
+ * identity, and whose tenant-partitioned entities the booted application can serve:
  *
  * <ul>
- *   <li>every entity's data scope resolves to {@code GLOBAL}: a tenant-partitioned table carries
- *       row-level-security DDL that H2 does not run, and because the migrations apply to the whole
- *       application, one such table rules H2 out for every entity;</li>
+ *   <li>every tenant-partitioned entity with HTTP routes declares access on its CRUD routes, and
+ *       does not declare them public. The application as generated binds no tenant on a route
+ *       that demands nothing, so such an entity answers {@code 500} to every request (ADR-105
+ *       obligation 9); the remedy is {@code @RouteAccess(AUTHENTICATED)};</li>
  *   <li>no entity carries graph metadata, so the build derives no graph subsystem;</li>
  *   <li>no entity declares a {@code @Blob} field, so the build derives no storage subsystem, whose
  *       store needs a configured driver;</li>
@@ -46,10 +51,16 @@ public final class KernelIntegrationScope {
      */
     public static Optional<String> withheldReason(List<DomainMetadata> domains, boolean composed) {
         for (DomainMetadata domain : domains) {
-            if (DataScopeSupport.isTenantPartitioned(domain)) {
-                return Optional.of("entity " + domain.fullyQualifiedName() + " has data scope "
-                        + domain.effectiveDataScope() + ", and H2 runs no row-level-security migration;"
-                        + " only an application whose every entity is GLOBAL is booted");
+            if (DataScopeSupport.isTenantPartitioned(domain) && domain.restApi()) {
+                Requirement requirement = RouteRequirements.forEntity(domain);
+                if (requirement == null || requirement.kind() == Kind.PERMIT_ALL) {
+                    return Optional.of("entity " + domain.fullyQualifiedName() + " has data scope "
+                            + domain.effectiveDataScope() + " and its CRUD routes "
+                            + (requirement == null ? "declare no access" : "are public")
+                            + ", so the generated application answers 500 to every request it receives, since"
+                            + " it binds no tenant on a route that demands nothing; declare"
+                            + " @RouteAccess(AUTHENTICATED) on it (ADR-105 obligation 9)");
+                }
             }
         }
         if (RequiredSubsystems.usesGraph(domains)) {

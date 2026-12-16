@@ -549,13 +549,13 @@
     {
       "id": "integration-test-support",
       "generator": "KernelIntegrationSupportGenerator",
-      "artefact": "The class that boots the generated application once per test JVM on in-memory H2, and the HTTP helper the integration tests send their requests through.",
+      "artefact": "The class that boots the generated application once per test JVM, on in-memory H2 or, for a build with a tenant-partitioned entity, on PostgreSQL, and the HTTP helper the integration tests send their requests through.",
       "outputRoot": "integration-test",
       "pathPattern": "^(?:[^/]+/)*testsupport/(?:ApplicationUnderTest|IntegrationHttp)\\.java$",
       "pathTemplate": "{app}/testsupport/{ApplicationUnderTest,IntegrationHttp}.java",
       "scope": "project",
       "cardinality": "fixed-set",
-      "condition": "every entity `GLOBAL`, none with graph metadata or a `@Blob` field, and no `@CapabilityModule`; otherwise nothing is written (`EXT-GEN-3105`)",
+      "condition": "no entity with graph metadata or a `@Blob` field, no `@CapabilityModule`, and every tenant-partitioned entity with routes declaring access on them; otherwise nothing is written (`EXT-GEN-3105`)",
       "ambiguousWith": [],
       "adr": "ADR-058",
       "since": "0.11.0"
@@ -589,6 +589,20 @@
       "since": "0.11.0"
     },
     {
+      "id": "row-level-security-integration-test",
+      "generator": "KernelRowLevelSecurityIntegrationTestGenerator",
+      "artefact": "The integration test of the row-level security of the PostgreSQL the application boots on: the role, the forced policies and what a session sees per tenant setting.",
+      "outputRoot": "integration-test",
+      "pathPattern": "^(?:[^/]+/)*RowLevelSecurityIT\\.java$",
+      "pathTemplate": "{app}/RowLevelSecurityIT.java",
+      "scope": "project",
+      "cardinality": "zero-or-one",
+      "condition": "as `integration-test-support`, and some entity is tenant-partitioned",
+      "ambiguousWith": [],
+      "adr": "ADR-058",
+      "since": "0.12.0"
+    },
+    {
       "id": "crud-integration-test",
       "generator": "KernelCrudIntegrationTestGenerator",
       "artefact": "The integration test of the entity's CRUD routes on the booted application.",
@@ -601,6 +615,20 @@
       "ambiguousWith": [],
       "adr": "ADR-058",
       "since": "0.11.0"
+    },
+    {
+      "id": "tenant-isolation-integration-test",
+      "generator": "KernelTenantIsolationIntegrationTestGenerator",
+      "artefact": "The integration test of the isolation of two tenants on the entity's routes of the application booted on PostgreSQL.",
+      "outputRoot": "integration-test",
+      "pathPattern": "^(?:[^/]+/)*handler/[^/]+TenantIsolationIT\\.java$",
+      "pathTemplate": "{base}/handler/{E}TenantIsolationIT.java",
+      "scope": "entity",
+      "cardinality": "zero-or-one",
+      "condition": "`@ExerisDomain(restApi = true)` on a tenant-partitioned entity whose create body can be synthesized, when `integration-test-support` is written",
+      "ambiguousWith": [],
+      "adr": "ADR-058",
+      "since": "0.12.0"
     }
   ],
   "retired": []
