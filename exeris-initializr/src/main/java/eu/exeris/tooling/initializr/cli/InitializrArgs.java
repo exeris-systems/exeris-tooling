@@ -1,5 +1,6 @@
 package eu.exeris.tooling.initializr.cli;
 
+import eu.exeris.tooling.initializr.model.Broker;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
@@ -27,6 +28,7 @@ import java.util.Set;
  * --package=&lt;package&gt;                         default derived from the groupId and the artifactId
  * --name=&lt;text&gt;                               default the artifactId
  * --database=postgresql|h2                    default postgresql
+ * --broker=kafka|none                         default none; kafka needs postgresql
  * --entity=&lt;TypeName&gt;                         default Item
  * --services=&lt;a&gt;[,&lt;b&gt;...]                    the services of a workspace
  * --frontend=&lt;service&gt;                        the service that carries the workspace's frontend
@@ -42,8 +44,8 @@ import java.util.Set;
  *
  * <p>{@code --add-to} adds one service to a workspace that exists. It requires {@code --artifact-id}
  * and takes {@code --package}, {@code --name}, {@code --entity}, {@code --consumes},
- * {@code --frontend} (which names that service) and {@code --integration-tests}; the group and the
- * database are the workspace's, so every other switch is refused with it.
+ * {@code --frontend} (which names that service) and {@code --integration-tests}; the group, the
+ * database and the broker are the workspace's, so every other switch is refused with it.
  *
  * @param action    what the run does
  * @param request   the project to write; {@code null} unless {@code action} is
@@ -66,6 +68,7 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
     private static final String PACKAGE = "--package";
     private static final String NAME = "--name";
     private static final String DATABASE = "--database";
+    private static final String BROKER = "--broker";
     private static final String ENTITY = "--entity";
     private static final String OUTPUT_DIR = "--output-dir";
     private static final String ZIP_FLAG = "--zip";
@@ -79,9 +82,9 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
     private static final String HELP = "--help";
 
     private static final Set<String> VALUE_SWITCHES =
-            Set.of(TOPOLOGY, GROUP_ID, ARTIFACT_ID, PACKAGE, NAME, DATABASE, ENTITY, SERVICES, FRONTEND, CONSUMES,
-                    ADD_TO, OUTPUT_DIR, ZIP_FLAG);
-    private static final List<String> REFUSED_WITH_ADD_TO = List.of(TOPOLOGY, GROUP_ID, DATABASE, SERVICES,
+            Set.of(TOPOLOGY, GROUP_ID, ARTIFACT_ID, PACKAGE, NAME, DATABASE, BROKER, ENTITY, SERVICES, FRONTEND,
+                    CONSUMES, ADD_TO, OUTPUT_DIR, ZIP_FLAG);
+    private static final List<String> REFUSED_WITH_ADD_TO = List.of(TOPOLOGY, GROUP_ID, DATABASE, BROKER, SERVICES,
             OUTPUT_DIR, ZIP_FLAG, FORCE_FLAG);
     private static final Set<String> FLAGS = Set.of(INTEGRATION_TESTS_FLAG, FORCE_FLAG, VERSION, HELP);
 
@@ -140,7 +143,8 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
                 list(values, SERVICES),
                 list(values, CONSUMES),
                 values.get(FRONTEND),
-                values.containsKey(INTEGRATION_TESTS_FLAG));
+                values.containsKey(INTEGRATION_TESTS_FLAG),
+                broker(values));
         Path zip = values.containsKey(ZIP_FLAG) ? Path.of(values.get(ZIP_FLAG)) : null;
         Path outputDir = zip != null ? null : Path.of(values.getOrDefault(OUTPUT_DIR, request.artifactId()));
         return new InitializrArgs(Action.GENERATE, request, null, null, outputDir, zip,
@@ -151,7 +155,8 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
         for (String refused : REFUSED_WITH_ADD_TO) {
             if (values.containsKey(refused)) {
                 throw new IllegalArgumentException(refused + " is not accepted with " + ADD_TO
-                        + ": the group and the database are the workspace's, and the service is written in place");
+                        + ": the group, the database and the broker are the workspace's, and the service is written "
+                        + "in place");
             }
         }
         String artifactId = values.get(ARTIFACT_ID);
@@ -219,6 +224,15 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
         }
         return ProjectTopology.fromCliValue(given).orElseThrow(() ->
                 new IllegalArgumentException(TOPOLOGY + " is one of backend-only, e2e, workspace: " + given));
+    }
+
+    private static Broker broker(Map<String, String> values) {
+        String given = values.get(BROKER);
+        if (given == null) {
+            return Broker.NONE;
+        }
+        return Broker.fromCliValue(given).orElseThrow(() ->
+                new IllegalArgumentException(BROKER + " is one of kafka, none: " + given));
     }
 
     private static DatabaseType database(Map<String, String> values) {

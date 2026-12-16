@@ -127,7 +127,7 @@ java -Dexeris.http.port={{httpPort}} \
 `docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
 `{{artifactId}}` service before starting it on the host, which uses the same port.
 
-### After you change an entity
+{{eventsSection}}### After you change an entity
 
 Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
 entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change rewrites

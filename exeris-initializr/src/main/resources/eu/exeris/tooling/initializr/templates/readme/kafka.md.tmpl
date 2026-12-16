@@ -1,0 +1,101 @@
+### Events through Kafka
+
+This {{scope}} is written with `--broker=kafka`. `{{pomFile}}` declares the Community Kafka binding,
+`eu.exeris:exeris-kernel-community-kafka`, and the compose file starts one Apache Kafka broker,
+`kafka`, which `{{artifactId}}` waits for. The generated code is the same as without the option: it
+stays on the kernel's events SPI and names no broker.
+
+The kernel boots the events subsystem when an entity declares a `@DomainEvent`, and the starting
+entity declares none. Until one does, the application connects to no broker. From then on the Kafka
+binding replaces the in-memory event provider, because it outranks it wherever it is on the class
+path, and it refuses to start without a bootstrap address and a group id.
+
+| Key | In the compose file | On the host |
+|---|---|---|
+| `events.kafka.bootstrap-servers` | `kafka:19092` | `localhost:9092` |
+| `events.kafka.group-id` | `{{artifactId}}` | `{{artifactId}}` |
+| `events.kafka.topic-prefix` | `{{topicPrefix}}` | `{{topicPrefix}}` |
+| `events.kafka.consumer-properties-file` | `/etc/exeris/kafka-consumer.properties`, which mounts `{{treeFile}}` | `{{hostFile}}` |
+
+On the host, start the broker with `docker compose up -d kafka`, and add the four keys to the `java`
+command as `-Dexeris.<key>=<value>`:
+
+```bash
+    -Dexeris.events.kafka.bootstrap-servers=localhost:9092 \
+    -Dexeris.events.kafka.group-id={{artifactId}} \
+    -Dexeris.events.kafka.topic-prefix={{topicPrefix}} \
+    -Dexeris.events.kafka.consumer-properties-file={{hostFile}} \
+```
+
+- **The group id is the service's own.** A service in a consumer group of its own receives every event of
+  the topics it subscribes to. Two services in one group would split the events
+  between them.
+- **The topic prefix is the same for every service of the {{scope}}.** A service consumes only the topics
+  of the event types it registers, each named by the prefix and the type's own topic or name. A service
+  with another prefix consumes nothing, and nothing reports it. The prefix is the compose project's name,
+  so a second {{scope}} on one broker does not share topics with this one.
+- **Commit is manual.** `{{treeFile}}` sets `enable.auto.commit=false`. The binding then commits a batch
+  after every handler of it returned. An exception from a handler ends the consumer loop without
+  committing, every event type of the engine stops with it, and a restart redelivers the batch. With
+  auto commit on, a handler that fails loses the event. There is no dead-letter topic, so deduplicate
+  on the event id.
+- **The broker creates the topics.** Nothing in the kernel creates a topic: the binding only produces to
+  and subscribes to names. Kafka creates a topic when a client first asks for its metadata, because the
+  compose file leaves `auto.create.topics.enable` on and the clients' `allow.auto.create.topics` is on
+  by default, and it has the one partition `KAFKA_NUM_PARTITIONS` sets. A consumer that subscribes
+  before anything was published therefore creates the topic empty, and its group reads the topic from
+  the start (`auto.offset.reset=earliest`), so no service has to start first. A deployment creates its topics itself, with the partitions it needs.
+- **The binding binds no payload codec registry.** Without one, a generated publisher sends every event
+  with an empty payload, and a generated subscriber for a peer's events refuses to subscribe when an
+  event has a payload. The initializr writes no override, because the choice of codec is the
+  application's. The codec is not on the compile class path: `eu.exeris:exeris-kernel-community`
+  reaches the project at runtime scope only. Declare it at compile scope in `{{pomFile}}`,
+  without a version, which `exeris-app-bom` manages:
+
+```xml
+<dependency>
+    <groupId>eu.exeris</groupId>
+    <artifactId>exeris-kernel-community</artifactId>
+</dependency>
+```
+
+  Then override `eventPayloadCodecRegistry()` in a subclass of `RuntimeComponents`, subclass
+  `Application` to use it, and set `exeris.mainClass` in `{{pomFile}}` to the subclass, which
+  has a `main` of its own. The generated `RuntimeComponents` has the method once an event of the
+  service, or of a peer it listens to, carries a payload, and hands the registry to every publisher
+  and subscriber:
+
+```java
+public class MyComponents extends RuntimeComponents {
+
+    private static final EventPayloadCodecRegistry CODECS = EventPayloadCodecRegistry.of(List.of(
+            new CommunityJsonEventPayloadCodec(JsonMapper.builder().build())));
+
+    public MyComponents(TransactionalExecutor transactionalExecutor) {
+        super(transactionalExecutor);
+    }
+
+    @Override
+    protected EventPayloadCodecRegistry eventPayloadCodecRegistry() {
+        return CODECS;
+    }
+}
+
+public class MyApplication extends Application {
+
+    @Override
+    protected RuntimeComponents components(TransactionalExecutor transactionalExecutor) {
+        return new MyComponents(transactionalExecutor);
+    }
+
+    public static void main(String[] args) {
+        new MyApplication().run();
+    }
+}
+```
+
+The imports are `java.util.List`, `eu.exeris.kernel.spi.events.codec.EventPayloadCodecRegistry`,
+`eu.exeris.kernel.community.events.CommunityJsonEventPayloadCodec`,
+`eu.exeris.kernel.spi.persistence.TransactionalExecutor` and
+`tools.jackson.databind.json.JsonMapper`. The mapper ignores members it does not know, so a consumer generated from an
+older contract keeps decoding.

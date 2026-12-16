@@ -12,11 +12,19 @@
     depends_on:
       "migrate-{{service}}":
         condition: service_completed_successfully
-    environment:
+{{#kafka}}      kafka:
+        condition: service_healthy
+{{/kafka}}    environment:
       EXERIS_HTTP_PORT: "{{port}}"
       EXERIS_PERSISTENCE_JDBCURL: "jdbc:postgresql://postgres:5432/{{database}}"
       EXERIS_PERSISTENCE_USERNAME: "{{database}}"
       EXERIS_PERSISTENCE_PASSWORD: "{{database}}"
       EXERIS_PERSISTENCE_RUNMIGRATIONS: "true"
-    ports:
+{{#kafka}}      EXERIS_EVENTS_KAFKA_BOOTSTRAP_SERVERS: "kafka:19092"
+      EXERIS_EVENTS_KAFKA_GROUP_ID: "{{service}}"
+      EXERIS_EVENTS_KAFKA_TOPIC_PREFIX: "{{kafkaTopicPrefix}}"
+      EXERIS_EVENTS_KAFKA_CONSUMER_PROPERTIES_FILE: "/etc/exeris/kafka-consumer.properties"
+    volumes:
+      - "./{{directory}}kafka-consumer.properties:/etc/exeris/kafka-consumer.properties:ro"
+{{/kafka}}    ports:
       - "{{port}}:{{port}}"

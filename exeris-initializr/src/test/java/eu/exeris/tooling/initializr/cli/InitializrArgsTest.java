@@ -1,5 +1,6 @@
 package eu.exeris.tooling.initializr.cli;
 
+import eu.exeris.tooling.initializr.model.Broker;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
 import org.junit.jupiter.api.DisplayName;
@@ -137,6 +138,7 @@ class InitializrArgsTest {
         "--add-to=ws --artifact-id=b --topology=workspace       | --topology is not accepted with --add-to",
         "--add-to=ws --artifact-id=b --group-id=x.y             | --group-id is not accepted with --add-to",
         "--add-to=ws --artifact-id=b --database=h2              | --database is not accepted with --add-to",
+        "--add-to=ws --artifact-id=b --broker=kafka             | --broker is not accepted with --add-to",
         "--add-to=ws --artifact-id=b --services=c               | --services is not accepted with --add-to",
         "--add-to=ws --artifact-id=b --output-dir=out           | --output-dir is not accepted with --add-to",
         "--add-to=ws --artifact-id=b --zip=out.zip              | --zip is not accepted with --add-to",
@@ -172,5 +174,32 @@ class InitializrArgsTest {
         assertThat(args.addition().integrationTests()).isTrue();
         assertThat(InitializrArgs.parse(new String[] {"--add-to=ws", "--artifact-id=b"}).addition().frontend())
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("--broker names the broker, defaults to none, and refuses a value that names none")
+    void broker() {
+        assertThat(InitializrArgs.parse(new String[0]).request().broker()).isEqualTo(Broker.NONE);
+        assertThat(InitializrArgs.parse(new String[] {"--broker=none"}).request().broker()).isEqualTo(Broker.NONE);
+        assertThat(InitializrArgs.parse(new String[] {"--broker=kafka"}).request().broker())
+                .isEqualTo(Broker.KAFKA);
+        assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--broker=rabbit"}))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("--broker is one of kafka, none");
+        assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--broker"}))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("--broker takes a value");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "--broker=kafka --database=h2                       | a PostgreSQL project",
+        "--broker=kafka --integration-tests                 | --integration-tests",
+        "--broker=kafka --artifact-id=kafka                 | the broker's service",
+        "--broker=kafka --topology=e2e --database=h2        | a PostgreSQL project"
+    })
+    @DisplayName("refuses a broker that makes no sense with another option, naming both")
+    void refusesBroker(String arguments, String message) {
+        String[] args = arguments.split(" +");
+        assertThatThrownBy(() -> InitializrArgs.parse(args))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
     }
 }

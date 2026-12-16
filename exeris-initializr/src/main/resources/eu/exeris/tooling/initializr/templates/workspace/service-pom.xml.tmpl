@@ -57,7 +57,18 @@
             <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
-{{/integrationTestsH2}}    </dependencies>
+{{/integrationTestsH2}}{{#kafka}}
+        <!-- The Community Kafka binding. Wherever it is on the classpath it outranks the in-memory event
+             provider, and it needs events.kafka.bootstrap-servers and events.kafka.group-id once an
+             entity declares a @DomainEvent. The compose file sets them. The
+             version is the kernel's, which exeris-app-bom states. -->
+        <dependency>
+            <groupId>eu.exeris</groupId>
+            <artifactId>exeris-kernel-community-kafka</artifactId>
+            <version>${exeris.kernel.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+{{/kafka}}    </dependencies>
 
     <build>
         <!-- target/{{artifactId}}.jar, the jar the Dockerfile and java -jar start. -->

@@ -28,7 +28,8 @@ Flyway does, in the compose file's `migrate-{{artifactId}}` service, before the 
 |---|---|---|
 | `postgres` | PostgreSQL 16, with the superuser `postgres` | 5432 |
 | `db-init` | makes the role and the database `{{databaseName}}` if they are absent, on every start | |
-| `migrate-{{artifactId}}` | Flyway applies `{{backendDir}}src/main/generated/java/db/migration` to `{{databaseName}}`, then exits | |
+{{#kafka}}| `kafka` | Apache Kafka, one broker, which {{artifactId}} waits for | 9092 |
+{{/kafka}}| `migrate-{{artifactId}}` | Flyway applies `{{backendDir}}src/main/generated/java/db/migration` to `{{databaseName}}`, then exits | |
 | `{{artifactId}}` | the backend, from `{{backendDir}}Dockerfile` | {{httpPort}} |
 {{#e2e}}| `frontend` | nginx: serves the Angular application, and proxies an API request to `{{artifactId}}` | 8000 |
 {{/e2e}}
@@ -64,7 +65,7 @@ docker compose run --rm migrate-{{artifactId}}
 `docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
 `{{artifactId}}` service before starting the backend on the host, which uses the same port.
 
-### After you change an entity
+{{eventsSection}}### After you change an entity
 
 Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
 entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change

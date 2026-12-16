@@ -153,6 +153,8 @@ public final class InitializrCliMain {
         stream.println("  --name=<text>         Display name (default: the artifactId)");
         stream.println("  --database=<db>       postgresql (default; with a docker-compose.yml and Dockerfiles),");
         stream.println("                        or h2, which builds and tests but cannot run the application");
+        stream.println("  --broker=<broker>     kafka adds the Community Kafka binding, a consumer group per");
+        stream.println("                        service and a broker to the compose file; needs postgresql");
         stream.println("  --entity=<Name>       The first @ExerisDomain entity (default: Item)");
         stream.println("  --services=<a>,<b>    The services of a workspace, each its own directory and database");
         stream.println("  --frontend=<service>  The service of a workspace that carries frontend/");

@@ -13,7 +13,14 @@
 #      the service is not started; after `docker compose down -v` the next start applies every
 #      migration.
 #
-# Usage: compose-smoke.sh <initializr jar> <exeris-codegen-ts directory> <work directory> [e2e|workspace]
+# The `broker` topology is a workspace of two services written with --broker=kafka (ADR-115,
+# obligation 18). It checks a plain start of the broker, not a delivery: the broker becomes healthy
+# before any service starts, each service starts and answers, a consumer that subscribes to a topic
+# before anything was published finds the topic created and receives the first record, and the broker
+# starts again on its volume. An event delivered between two generated services needs hand-written
+# application code (the Kafka binding binds no payload codec registry), so exeris-e2e-tests holds it.
+#
+# Usage: compose-smoke.sh <initializr jar> <exeris-codegen-ts directory> <work directory> [e2e|workspace|broker]
 # The project's build resolves exeris-app-parent and the plugin from the local Maven repository, so
 # the reactor's artefacts must be installed there first. Docker, JDK 25, Maven and Node are required.
 set -euo pipefail
@@ -22,7 +29,7 @@ jar=$(realpath "$1")
 codegen_ts=$(realpath "$2")
 work=$(realpath -m "$3")
 topology=${4:-e2e}
-case "$topology" in e2e | workspace) ;; *) echo "the topology is e2e or workspace: $topology" >&2; exit 2 ;; esac
+case "$topology" in e2e | workspace | broker) ;; *) echo "the topology is e2e, workspace or broker: $topology" >&2; exit 2 ;; esac
 
 log() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -276,10 +283,91 @@ smoke_workspace() {
   wait_for_status "http://localhost:8081/reports" 200
 }
 
-if [ "$topology" = workspace ]; then
-  smoke_workspace
-else
-  smoke_e2e
-fi
+# Waits until the compose service's health check passes.
+wait_healthy() {
+  local id status
+  for _ in $(seq 1 90); do
+    id=$(container_of "$1")
+    if [ -n "$id" ]; then
+      status=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+      [ "$status" = healthy ] && return 0
+    fi
+    sleep 2
+  done
+  fail "$1 was not healthy within 180 seconds"
+}
+
+# The Kafka tools of the broker's image, against the listener of the compose network.
+kafka_tool() {
+  local tool=$1
+  shift
+  compose exec -T kafka "/opt/kafka/bin/$tool" --bootstrap-server localhost:19092 "$@"
+}
+
+# Whether the broker lists a topic.
+has_topic() {
+  local topics
+  topics=$(kafka_tool kafka-topics.sh --list 2> /dev/null || true)
+  grep -qx "$1" <<< "$topics"
+}
+
+# A consumer subscribes to a topic nothing has published to, the topic exists before the first record
+# is produced, and the consumer receives that record.
+topic_probe() {
+  local topic=$1 received="$work/probe-received.txt"
+  rm -f "$received"
+  kafka_tool kafka-console-consumer.sh --topic "$topic" --group "probe-$topic" --from-beginning \
+    --max-messages 1 --timeout-ms 90000 > "$received" &
+  local consumer=$!
+  for _ in $(seq 1 30); do
+    has_topic "$topic" && break
+    sleep 2
+  done
+  has_topic "$topic" || fail "the consumer's subscription did not create $topic"
+  echo first-record | kafka_tool kafka-console-producer.sh --topic "$topic"
+  wait "$consumer" || fail "the consumer of $topic did not end cleanly"
+  grep -qx first-record "$received" || fail "the consumer of $topic did not receive the first record"
+}
+
+# A workspace written with the broker: the broker starts first and each service starts and answers.
+smoke_broker() {
+  local project="$work/broker"
+  log "write the workspace with a broker"
+  rm -rf "$project"
+  java -jar "$jar" --topology=workspace --broker=kafka --group-id=eu.exeris.smoke --artifact-id=broker \
+    --services=catalog,orders --output-dir="$project"
+  cd "$project"
+  trap finish EXIT
+
+  log "build the reactor, as the README does"
+  sh first-build.sh -B -ntp
+
+  log "start 1: the broker is healthy, and each service starts and answers"
+  compose up --build -d || true
+  wait_healthy kafka
+  local service
+  for service in catalog orders; do
+    migrated "$service" "the first start"
+    [ "$(docker inspect -f '{{.State.Running}}' "$(container_of "$service")")" = true ] || fail "$service is not running"
+  done
+  wait_for_status "http://localhost:8080/items" 200
+  wait_for_status "http://localhost:8081/items" 200
+
+  log "a consumer subscribes before anything is published: the topic is created, and the record is received"
+  topic_probe broker.probe-1
+
+  log "start 2: the broker starts again on its volume, and the topic is still there"
+  compose down
+  compose up -d || true
+  wait_healthy kafka
+  has_topic broker.probe-1 || fail "the topic did not survive a restart on the volume"
+  wait_for_status "http://localhost:8080/items" 200
+}
+
+case "$topology" in
+  workspace) smoke_workspace ;;
+  broker) smoke_broker ;;
+  *) smoke_e2e ;;
+esac
 
 log "the compose smoke passed"

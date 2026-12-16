@@ -1,5 +1,6 @@
 package eu.exeris.tooling.initializr.engine;
 
+import eu.exeris.tooling.initializr.model.Broker;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
@@ -34,13 +35,16 @@ import java.util.regex.Pattern;
  * @param name       the root's display name
  * @param groupId    the groupId of the root and of every service
  * @param database   the database every service is written for
+ * @param broker     the broker the compose file starts and every service is configured for; only
+ *                   PostgreSQL has one, and a service added later keeps it
  * @param versions   the versions the root POM names
- * @param images     the images the compose file and the Dockerfiles name
+ * @param images     the images the compose file and the Dockerfiles name; the Kafka image is named
+ *                   only when {@code broker} is {@link Broker#KAFKA}
  * @param services   the services, in the order they were added
  * @param owned      for each shared file the initializr may rewrite, the SHA-256 of the bytes it
  *                   last wrote there; sorted by path
  */
-record Workspace(String artifactId, String name, String groupId, DatabaseType database,
+record Workspace(String artifactId, String name, String groupId, DatabaseType database, Broker broker,
                  ScaffoldVersions versions, Images images, List<WorkspaceService> services,
                  Map<String, String> owned) {
 
@@ -89,6 +93,8 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     private static final String POSTGRES_KEY = "postgres";
     private static final String JAVA_KEY = "java";
     private static final String NODE_KEY = "node";
+    private static final String BROKER_KEY = "broker";
+    private static final String KAFKA_KEY = "kafka";
     private static final Set<String> TOP_KEYS = Set.of(ARTIFACT_ID_KEY, DATABASE_KEY, FORMAT_KEY, GROUP_ID_KEY,
             IMAGES_KEY, NAME_KEY, OWNED_KEY, SERVICES_KEY, VERSIONS_KEY);
     private static final Set<String> SERVICE_KEYS = Set.of(ARTIFACT_ID_KEY, CONSUMES_KEY, DATABASE_KEY, FRONTEND_KEY,
@@ -97,6 +103,10 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     private static final Set<String> IMAGE_KEYS = Set.of(FLYWAY_KEY, JAVA_KEY, NGINX_KEY, NODE_KEY, POSTGRES_KEY);
 
     Workspace {
+        Objects.requireNonNull(broker, "broker");
+        if (broker == Broker.KAFKA && (images.kafka() == null || database != DatabaseType.POSTGRESQL)) {
+            throw new IllegalArgumentException("a Kafka workspace needs PostgreSQL and a Kafka image");
+        }
         services = List.copyOf(services);
         owned = Collections.unmodifiableMap(new TreeMap<>(owned));
     }
@@ -127,6 +137,11 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
         return services.stream().filter(WorkspaceService::frontend).findFirst().orElse(null);
     }
 
+    /** The broker as the compose file and the services name it, or {@code null} for none. */
+    KafkaSpec kafka() {
+        return KafkaSpec.of(broker, artifactId, images);
+    }
+
     /** The services as the compose file and the database script list them: by artifactId. */
     List<ServiceSpec> composeServices() {
         return services.stream().sorted(Comparator.comparing(WorkspaceService::artifactId))
@@ -145,11 +160,11 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     Workspace withService(WorkspaceService service) {
         List<WorkspaceService> all = new ArrayList<>(services);
         all.add(service);
-        return new Workspace(artifactId, name, groupId, database, versions, images, all, owned);
+        return new Workspace(artifactId, name, groupId, database, broker, versions, images, all, owned);
     }
 
     Workspace withOwned(Map<String, String> hashes) {
-        return new Workspace(artifactId, name, groupId, database, versions, images, services, hashes);
+        return new Workspace(artifactId, name, groupId, database, broker, versions, images, services, hashes);
     }
 
     /**
@@ -190,10 +205,17 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
         top.put(NAME_KEY, name);
         top.put(GROUP_ID_KEY, groupId);
         top.put(DATABASE_KEY, database.cliValue());
+        if (broker != Broker.NONE) {
+            top.put(BROKER_KEY, broker.cliValue());
+        }
         top.put(VERSIONS_KEY, Map.of(TOOLING_KEY, versions.tooling(), H2_KEY, versions.h2(),
                 POSTGRESQL_KEY, versions.postgresql(), JUNIT_KEY, versions.junit(), ASSERTJ_KEY, versions.assertj()));
-        top.put(IMAGES_KEY, Map.of(POSTGRES_KEY, images.postgres(), FLYWAY_KEY, images.flyway(),
+        Map<String, Object> pinned = new TreeMap<>(Map.of(POSTGRES_KEY, images.postgres(), FLYWAY_KEY, images.flyway(),
                 JAVA_KEY, images.javaRuntime(), NODE_KEY, images.node(), NGINX_KEY, images.nginx()));
+        if (broker == Broker.KAFKA) {
+            pinned.put(KAFKA_KEY, images.kafka());
+        }
+        top.put(IMAGES_KEY, pinned);
         List<Object> written = new ArrayList<>();
         for (WorkspaceService service : services) {
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -220,7 +242,7 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     static Workspace fromJson(String text) {
         Object parsed = Json.parse(text);
         Map<String, Object> top = object("the descriptor", parsed);
-        requireKeys("the descriptor", top, TOP_KEYS);
+        requireKeys("the descriptor", top, TOP_KEYS, Set.of(BROKER_KEY));
         if (!Objects.equals(top.get(FORMAT_KEY), FORMAT)) {
             throw new IllegalArgumentException("format is " + top.get(FORMAT_KEY) + ", and only format " + FORMAT
                     + " is read");
@@ -229,18 +251,25 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
                 new IllegalArgumentException("database is one of postgresql, h2: " + top.get(DATABASE_KEY)));
         Map<String, Object> versions = object(VERSIONS_KEY, top.get(VERSIONS_KEY));
         requireKeys(VERSIONS_KEY, versions, VERSION_KEYS);
+        Broker broker = top.containsKey(BROKER_KEY) ? parseBroker(string(top, BROKER_KEY)) : Broker.NONE;
         Map<String, Object> images = object(IMAGES_KEY, top.get(IMAGES_KEY));
-        requireKeys(IMAGES_KEY, images, IMAGE_KEYS);
+        Set<String> imageKeys = new HashSet<>(IMAGE_KEYS);
+        if (broker == Broker.KAFKA) {
+            imageKeys.add(KAFKA_KEY);
+        }
+        requireKeys(IMAGES_KEY, images, imageKeys);
         List<WorkspaceService> services = parseServices(list(SERVICES_KEY, top.get(SERVICES_KEY)));
         Map<String, String> owned = parseOwned(object(OWNED_KEY, top.get(OWNED_KEY)));
         ScaffoldVersions scaffold = new ScaffoldVersions(string(versions, TOOLING_KEY), string(versions, H2_KEY),
                 string(versions, POSTGRESQL_KEY), string(versions, JUNIT_KEY), string(versions, ASSERTJ_KEY));
         Images pinned = new Images(string(images, POSTGRES_KEY), string(images, FLYWAY_KEY), string(images, JAVA_KEY),
-                string(images, NODE_KEY), string(images, NGINX_KEY));
+                string(images, NODE_KEY), string(images, NGINX_KEY),
+                broker == Broker.KAFKA ? string(images, KAFKA_KEY) : null);
         String artifactId = string(top, ARTIFACT_ID_KEY);
         String groupId = string(top, GROUP_ID_KEY);
         requireNamesValid(groupId, artifactId, services);
-        return new Workspace(artifactId, string(top, NAME_KEY), groupId, database, scaffold, pinned, services, owned);
+        return new Workspace(artifactId, string(top, NAME_KEY), groupId, database, broker, scaffold, pinned, services,
+                owned);
     }
 
     /** Reads the services and checks them against each other. */
@@ -332,16 +361,30 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     }
 
     private static void requireKeys(String what, Map<String, Object> map, Set<String> keys) {
+        requireKeys(what, map, keys, Set.of());
+    }
+
+    /** Requires every key of {@code keys}, accepts the ones of {@code optional}, and refuses any other. */
+    private static void requireKeys(String what, Map<String, Object> map, Set<String> keys, Set<String> optional) {
         for (String key : keys) {
             if (!map.containsKey(key)) {
                 throw new IllegalArgumentException(what + " has no '" + key + "'");
             }
         }
         for (String key : map.keySet()) {
-            if (!keys.contains(key)) {
+            if (!keys.contains(key) && !optional.contains(key)) {
                 throw new IllegalArgumentException(what + " has the unknown key '" + key + "'");
             }
         }
+    }
+
+    private static Broker parseBroker(String value) {
+        Broker broker = Broker.fromCliValue(value).orElseThrow(() ->
+                new IllegalArgumentException("broker is kafka: " + value));
+        if (broker == Broker.NONE) {
+            throw new IllegalArgumentException("broker is written only for a workspace that has one: " + value);
+        }
+        return broker;
     }
 
     private static String string(Map<String, Object> map, String key) {

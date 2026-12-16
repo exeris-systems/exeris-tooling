@@ -24,7 +24,7 @@ It writes a new project, and adds a service to a workspace it wrote, rewriting o
 | Bundled | Its one dependency, `exeris-diagnostics`, shaded into the jar |
 | Manifest | `Main-Class: eu.exeris.tooling.initializr.cli.InitializrCliMain`, with `Implementation-Version` |
 | Versions it writes | `META-INF/exeris/initializr/versions.properties`, filled by its build: the tooling version (the parent's and the npm generator's), and the H2, PostgreSQL driver, JUnit and AssertJ versions |
-| Images it writes | `META-INF/exeris/initializr/images.properties`: the PostgreSQL, Flyway, Java runtime, Node and nginx images, each `<name>:<tag>@sha256:<digest>`. PostgreSQL is the image `build.yml` runs its PostgreSQL job on, and Flyway is on the 11.19 line; both are held by `ImagesTest`. The digests are refreshed by hand at each release's cut |
+| Images it writes | `META-INF/exeris/initializr/images.properties`: the PostgreSQL, Flyway, Java runtime, Node, nginx and Kafka images, each `<name>:<tag>@sha256:<digest>`. PostgreSQL is the image `build.yml` runs its PostgreSQL job on, and Flyway is on the 11.19 line; both are held by `ImagesTest`. The digests are refreshed by hand at each release's cut |
 
 ## Contract
 
@@ -40,6 +40,7 @@ java -jar exeris-initializr-<version>.jar [--switch=value ...]
 | `--package=<package>` | derived from the group and artifact ids |
 | `--name=<text>` | the artifact id |
 | `--database=postgresql\|h2` | `postgresql` |
+| `--broker=kafka\|none` | `none`; `kafka` adds the Community Kafka binding, a consumer group and a consumer properties file per service, and a broker to the compose file (see [The Kafka broker](#the-kafka-broker)) |
 | `--entity=<TypeName>` | `Item` |
 | `--services=<a>,<b>` | with `workspace`: the services to write, each its own directory and database |
 | `--frontend=<service>` | with `workspace`: the service that carries `frontend/`; with `--add-to`: the service being added |
@@ -57,6 +58,7 @@ A request is validated on construction, and each of these is refused, the comman
 - a package whose first segment is `java`, or that holds `$`, which a shell expands in the README's run command;
 - an artifact id that does not start with a letter or a digit, ends in a dot, or is longer than `ProjectScaffoldRequest.MAX_ARTIFACT_ID_LENGTH` (100) characters, so the npm name derived from it stays within npm's limit;
 - an entity name, a package segment, a group id or an artifact id that is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`), compared without regard to case, which Windows cannot extract; for a Maven id the part before its first dot counts;
+- a broker with `--database=h2`, which writes no compose file for the broker to run in; a broker with `--integration-tests`, because the generated integration tests boot the application on the in-memory event provider, which the Kafka binding outranks wherever it is on the classpath; and, outside a workspace, an artifact id `kafka`, the name of the broker's service;
 - a name that holds a character XML 1.0 forbids, a line separator or a bidirectional override;
 - for PostgreSQL, an artifact id whose database name (`ProjectScaffoldRequest.databaseName`) is one of `RESERVED_DATABASE_NAMES` (`public`, `none`, `postgres`, `template0`, `template1`) or starts with `pg_`, which PostgreSQL refuses for a role or already holds as a database, an artifact id that does not match `[a-z][a-z0-9]*(-[a-z0-9]+)*` (the compose file names the image `<project>-<service>` after it, which Docker accepts only as a lower-case path component), and an artifact id that is one of `RESERVED_COMPOSE_NAMES` (`db-init`, `frontend`), the names of services of the compose file.
 
@@ -68,9 +70,9 @@ An unknown switch, a positional argument, a switch given twice, a value switch w
 
 | Topology | Writes |
 |---|---|
-| `backend-only` | `pom.xml`, `first-build.sh`, the entity, `README.md`, `.gitignore`, `.gitattributes`; with PostgreSQL, `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `compose/databases.sql` |
-| `e2e` | The backend under `backend/`; under `frontend/`, a `package.json` that depends on `@exeris/codegen-ts` at the initializr's version and runs `exeris-gen` on the backend's metadata; with PostgreSQL, `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `docker-compose.yml` and `compose/databases.sql` |
-| `workspace` | The root `pom.xml` (the aggregator and the parent of every service), `exeris-workspace.json`, `first-build.sh`, `README.md`, `.gitignore`, `.gitattributes`; per service `<service>/pom.xml`, `README.md` and the entity; with PostgreSQL `docker-compose.yml`, `compose/databases.sql` and per service `Dockerfile` and `.dockerignore`; with `--frontend`, `frontend/` as `e2e` writes it, its `generate` script reading the carrying service's metadata |
+| `backend-only` | `pom.xml`, `first-build.sh`, the entity, `README.md`, `.gitignore`, `.gitattributes`; with PostgreSQL, `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `kafka-consumer.properties` and the broker in `docker-compose.yml` |
+| `e2e` | The backend under `backend/`; under `frontend/`, a `package.json` that depends on `@exeris/codegen-ts` at the initializr's version and runs `exeris-gen` on the backend's metadata; with PostgreSQL, `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `backend/kafka-consumer.properties` and the broker in `docker-compose.yml` |
+| `workspace` | The root `pom.xml` (the aggregator and the parent of every service), `exeris-workspace.json`, `first-build.sh`, `README.md`, `.gitignore`, `.gitattributes`; per service `<service>/pom.xml`, `README.md` and the entity; with PostgreSQL `docker-compose.yml`, `compose/databases.sql` and per service `Dockerfile` and `.dockerignore`, and with `--broker=kafka` its `kafka-consumer.properties` and the broker in `docker-compose.yml`; with `--frontend`, `frontend/` as `e2e` writes it, its `generate` script reading the carrying service's metadata |
 
 The POM declares only what the starter leaves to the application: the JDBC driver at runtime scope, and JUnit 5 and AssertJ at test scope, with `exeris.tests=true`. It sets `exeris.mainClass` to `<package>.Application` and `<finalName>` to the artifactId, so `exeris-app-parent` writes `target/<artifactId>.jar`, which `java -jar` and the Dockerfile start. `first-build.sh` runs the two-pass first build, `mvn -Dexeris.codegen.skip=true compile` then `mvn verify`. The tree is a function of the request, the versions and the images: the same input gives the same paths, order and bytes.
 
@@ -78,7 +80,7 @@ The POM declares only what the starter leaves to the application: the JDBC drive
 
 A workspace is one Maven reactor. The root POM has packaging `pom`, `exeris-app-parent` as its parent and a `<module>` per service, and manages the JDBC driver, JUnit 5 and AssertJ; a service's POM has the root as its parent and declares its dependencies without a version. `first-build.sh` runs the two passes over the reactor. After it, `mvn verify` builds every service and `mvn -pl <service> -am verify` one service and the services it consumes; `mvn compile`, and `-pl` without `-am`, leave a consumer without its producer's contract.
 
-Each service has an HTTP port, recorded in `exeris-workspace.json` when it is written: 8443 for the service that carries the frontend, otherwise the lowest port from 8080 up that no service has, skipping 8443. The descriptor also holds the groupId, the database, each service's package, database name and peers, the versions and images the shared files were written with, and `owned`: the SHA-256 of the bytes last written to each shared file.
+Each service has an HTTP port, recorded in `exeris-workspace.json` when it is written: 8443 for the service that carries the frontend, otherwise the lowest port from 8080 up that no service has, skipping 8443. The descriptor also holds the groupId, the database, the broker when there is one, each service's package, database name and peers, the versions and images the shared files were written with, and `owned`: the SHA-256 of the bytes last written to each shared file.
 
 `--add-to=<workspace> --artifact-id=<service>` creates `<service>/` and, with `--frontend`, `frontend/`, and refuses with `EXT-INIT-5002` when either exists. It rewrites only the root `pom.xml`, `docker-compose.yml`, `compose/databases.sql` and the descriptor, and a shared file only when its bytes still hash to the value `owned` records. A file edited by hand is left as it is: the initializr prints `EXT-INIT-5101` naming it and the lines to add, and exits `0`. The new files are written first and the descriptor last. Adding `b` to a workspace written with `a` gives the bytes of one written with `--services=a,b`.
 
@@ -92,11 +94,32 @@ For PostgreSQL, `docker-compose.yml` starts, in this order:
 
 1. `postgres`, the pinned PostgreSQL 16 image with the superuser `postgres`, a named volume and host port 5432;
 2. `db-init`, a one-shot service that runs `compose/databases.sql` on every start. For each service the script makes, if they are absent, a role that cannot bypass row-level security and a database that role owns, and revokes `CONNECT` on it from `PUBLIC`. The kernel refuses a role that bypasses row-level security once a tenant policy is registered, which the superuser would;
-3. `migrate-<service>`, a one-shot Flyway service that mounts the service's `src/main/generated/java/db/migration` and runs `migrate` with `-outOfOrder=true` against the service's database. The generated application does not apply its own migrations, because the kernel applies only its own;
-4. `<service>`, the backend built from its Dockerfile, which starts after `migrate-<service>` completes, configured by `EXERIS_HTTP_PORT` and `EXERIS_PERSISTENCE_*`;
-5. `frontend` (`e2e`, or a workspace with `--frontend`), built from `frontend/Dockerfile`: nginx serves the Angular application the generator wrote into `frontend/app/`, gives `index.html` to a request that accepts `text/html`, and proxies every other request to the backend. It is published on host port 8000.
+3. with `--broker=kafka`, `kafka`, one Apache Kafka broker with a health check, which each service waits for ([The Kafka broker](#the-kafka-broker));
+4. `migrate-<service>`, a one-shot Flyway service that mounts the service's `src/main/generated/java/db/migration` and runs `migrate` with `-outOfOrder=true` against the service's database. The generated application does not apply its own migrations, because the kernel applies only its own;
+5. `<service>`, the backend built from its Dockerfile, which starts after `migrate-<service>` completes, configured by `EXERIS_HTTP_PORT` and `EXERIS_PERSISTENCE_*`;
+6. `frontend` (`e2e`, or a workspace with `--frontend`), built from `frontend/Dockerfile`: nginx serves the Angular application the generator wrote into `frontend/app/`, gives `index.html` to a request that accepts `text/html`, and proxies every other request to the backend. It is published on host port 8000.
 
 Flyway refuses a migration that changed after it was applied, so after an entity edit `migrate-<service>` fails and the service does not start. In development the loop is `docker compose down -v`, then `docker compose up --build`; a deployed schema is migrated by a migration its owner writes. The files are written for a list of services: one for `backend-only` and `e2e`, and in a workspace one per service in artifact id order, with one `postgres` and one `db-init`. The top-level compose project name is the root artifact id, so two workspaces on one machine do not share containers; they do share host ports.
+
+### The Kafka broker
+
+`--broker=kafka` needs PostgreSQL, because the broker is a service of the compose file, and is refused with `--integration-tests`. It writes, and changes nothing the build generates: the generated main and test trees, and the metadata they come from, are byte for byte the same with and without it, which the `initializr-broker` invoker fixture compares on a workspace. A project written without it is byte-identical to one written before the option existed, which `TopologyGoldenTest` holds.
+
+Per service:
+
+- `pom.xml` declares `eu.exeris:exeris-kernel-community-kafka` at runtime scope, at `${exeris.kernel.version}`, the kernel version `exeris-app-bom` states. The binding outranks the in-memory event provider wherever it is on the classpath, and refuses to start without `events.kafka.bootstrap-servers` and `events.kafka.group-id`. It is read only when an entity declares a `@DomainEvent`, which boots the events subsystem; the starting entity declares none.
+- `kafka-consumer.properties` (under `backend/` for `e2e`, in the service's directory in a workspace) holds `enable.auto.commit=false`, which the compose file mounts at `/etc/exeris/kafka-consumer.properties` and names with `events.kafka.consumer-properties-file`. With auto commit off the binding commits a batch after every handler of it returned, and an exception from a handler ends the consumer loop without committing; with it on, a handler that fails loses the event.
+- In the compose file, the service waits for `kafka` to be healthy and sets `EXERIS_EVENTS_KAFKA_BOOTSTRAP_SERVERS` (`kafka:19092`), `EXERIS_EVENTS_KAFKA_GROUP_ID` (the service's own artifact id, so each service receives every event of the topics it subscribes to), `EXERIS_EVENTS_KAFKA_TOPIC_PREFIX` and `EXERIS_EVENTS_KAFKA_CONSUMER_PROPERTIES_FILE`. The community driver reads these as the keys `events.kafka.*` (`EXERIS_<KEY>`, dots and hyphens turned into underscores).
+- The README describes the settings, the host-run system properties and the two points below.
+
+For the project:
+
+- `kafka` is one KRaft broker, the pinned `apache/kafka:3.9.1` image, listening on `kafka:19092` in the compose network and published on the host at `localhost:9092`, with a named volume. The service name `kafka` is reserved for it.
+- The topic prefix is the compose project's name and a dot, the same for every service of the workspace, and a service added with `--add-to` gets the same one. A service consumes only the topics of the event types it registers, so a service with another prefix consumes nothing, and nothing reports it. `exeris-workspace.json` holds `"broker": "kafka"` and the image under `images`, so `--add-to` keeps the workspace's choice and takes no `--broker`.
+
+Who creates the topics: no one in the kernel. The binding at `v0.13.2` has no admin client, and only produces to and subscribes to the names its registered event types give. The broker creates a topic when a client first asks for its metadata, because `auto.create.topics.enable` is on (the compose file sets it) and the Kafka clients' `allow.auto.create.topics` is on by default; the topic has the one partition `num.partitions` gives. A consumer that subscribes before anything was published therefore creates the topic empty, and its group reads it from the start (`auto.offset.reset=earliest`), so no service has to start first. A deployment creates its topics itself. `compose-smoke.sh broker` starts a consumer on a topic nothing has published to and checks that the topic exists before the first record and that the record arrives.
+
+The binding binds no payload codec registry at the pin, so a generated publisher sends every event with an empty payload, and a generated subscriber for a peer's events refuses to subscribe when an event has a payload. The initializr writes no override, because the choice of codec is the application's. The README shows the override: `eventPayloadCodecRegistry()` of the generated `RuntimeComponents`, returning a registry with the Community JSON codec, in a subclass of `Application` that `exeris.mainClass` names. It also tells the user to declare `eu.exeris:exeris-kernel-community` at compile scope, because the project reaches it at runtime scope only. The delivery of an event between two generated services is held by `exeris-e2e-tests`, not here.
 
 ## Hot path
 
@@ -120,6 +143,8 @@ What to do about each is in the [diagnostics reference](../diagnostics.md). Unde
 
 Trade-off: the database is a scaffold default the application owns from its first commit. H2 builds the project and runs its generated tests with no server, but it cannot run the application, because the generated migrations are PostgreSQL SQL; the README of an H2 project says so, and an H2 project has no compose file or Dockerfile.
 
+Trade-off: a Kafka project cannot also run the generated integration tests, and a service added to its workspace cannot either.
+
 Trade-off: the images are pinned by digest, so a new project starts on the images of the initializr's release, security fixes included or not.
 
 ## Owning ADRs
@@ -128,6 +153,7 @@ Trade-off: the images are pinned by digest, so a new project starts on the image
 |---|---|
 | [ADR-091](../adr/ADR-091-opt-in-application-starter.md) | Amendment 5: the initializr, its topologies, versions and command line; Amendment 6: a new project pins its generated trees to LF; Amendment 8: the workspace topology, adding a service and peers, the compose file, the Dockerfiles, the images and the `--integration-tests` option |
 | [ADR-095](../adr/ADR-095-stable-diagnostic-identifiers.md) | Amendment 2: the `INIT` area |
+| [ADR-115](../adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md) | Obligation 18: the broker option, its consumer settings, one topic prefix per workspace and the broker in the compose file |
 
 ## Where this does not apply
 

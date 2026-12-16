@@ -20,34 +20,56 @@ final class ComposeFiles {
     private ComposeFiles() {
     }
 
+    /** The compose file of a project with no broker. */
+    static String compose(String projectName, List<ServiceSpec> services, ServiceSpec frontend, Images images) {
+        return compose(projectName, services, frontend, images, null);
+    }
+
     /**
      * The compose file: {@code postgres}, {@code db-init}, then {@code migrate-<s>} and
-     * {@code <s>} for each service, then {@code frontend} when a service carries one.
+     * {@code <s>} for each service, then {@code frontend} when a service carries one. A project with
+     * a broker has {@code kafka} after {@code db-init}, and each service waits for it.
      *
      * @param projectName the project's artifactId, from which the compose project name derives
      * @param services    the services, in the order they are written
      * @param frontend    the service the frontend proxies to, or {@code null} for no frontend
      * @param images      the images the file names
+     * @param kafka       the broker, or {@code null} for none
      */
-    static String compose(String projectName, List<ServiceSpec> services, ServiceSpec frontend, Images images) {
+    static String compose(String projectName, List<ServiceSpec> services, ServiceSpec frontend, Images images,
+                          KafkaSpec kafka) {
         StringBuilder written = new StringBuilder();
         for (ServiceSpec service : services) {
-            written.append(serviceBlock(service, images));
+            written.append(serviceBlock(service, images, kafka));
         }
         String frontendService = frontend == null ? "" : frontendBlock(frontend);
         Map<String, Object> context = new HashMap<>();
         context.put("project", composeProject(projectName));
         context.put("postgresImage", images.postgres());
+        context.put("broker", kafka == null ? "" : Templates.render("compose/kafka.yml",
+                Map.of("kafkaImage", kafka.image())));
         context.put("services", written.toString());
         context.put("frontend", frontendService);
+        context.put("brokerVolume", kafka == null ? "" : Templates.render("compose/kafka-volume.yml", Map.of()));
         return Templates.render("compose/docker-compose.yml", context);
     }
 
-    /** The compose services of one backend: {@code migrate-<s>} and {@code <s>}, as they stand in the file. */
-    static String serviceBlock(ServiceSpec service, Images images) {
+    /**
+     * The compose services of one backend: {@code migrate-<s>} and {@code <s>}, as they stand in the
+     * file. With a broker, {@code <s>} waits for {@code kafka} and is configured to consume in the
+     * consumer group named after it.
+     */
+    static String serviceBlock(ServiceSpec service, Images images, KafkaSpec kafka) {
         Map<String, Object> context = serviceContext(service);
         context.put("flywayImage", images.flyway());
+        context.put("kafka", kafka != null);
+        context.put("kafkaTopicPrefix", kafka == null ? "" : kafka.topicPrefix());
         return Templates.render("compose/service.yml", context);
+    }
+
+    /** The consumer properties file of one service, written beside its POM. */
+    static String kafkaConsumerProperties(ServiceSpec service) {
+        return Templates.render("kafka/consumer.properties", Map.of("service", service.artifactId()));
     }
 
     /** The compose service {@code frontend}, which proxies to the given service. */

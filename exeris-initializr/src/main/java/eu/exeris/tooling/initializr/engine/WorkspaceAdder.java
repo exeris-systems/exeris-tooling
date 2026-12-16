@@ -2,6 +2,7 @@ package eu.exeris.tooling.initializr.engine;
 
 import eu.exeris.tooling.diagnostics.DiagnosticId;
 import eu.exeris.tooling.initializr.engine.Workspace.WorkspaceService;
+import eu.exeris.tooling.initializr.model.Broker;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
@@ -161,6 +162,11 @@ public final class WorkspaceAdder {
                         + "' is the one of the service " + existing.artifactId());
             }
         }
+        if (addition.integrationTests() && workspace.broker() == Broker.KAFKA) {
+            throw new IllegalArgumentException("the generated integration tests boot the application on the "
+                    + "in-memory event provider, which the Kafka binding of this workspace outranks wherever it is "
+                    + "on the classpath: --integration-tests with the workspace's broker, kafka");
+        }
         if (addition.frontend() && workspace.frontendService() != null) {
             throw conflict("the workspace has one frontend, carried by the service "
                     + workspace.frontendService().artifactId() + ", and the emitted dev proxy has one target");
@@ -207,7 +213,8 @@ public final class WorkspaceAdder {
     private static String linesToAdd(String path, Workspace workspace, WorkspaceService service) {
         return switch (path) {
             case Workspace.POM -> WorkspaceFiles.module(service.artifactId());
-            case Workspace.COMPOSE -> ComposeFiles.serviceBlock(Workspace.spec(service), workspace.images())
+            case Workspace.COMPOSE -> ComposeFiles.serviceBlock(Workspace.spec(service), workspace.images(),
+                    workspace.kafka())
                     + (service.frontend() ? ComposeFiles.frontendBlock(Workspace.spec(service)) : "");
             case Workspace.DATABASES -> ComposeFiles.databaseStatements(Workspace.spec(service));
             default -> throw new IllegalStateException("not a shared file: " + path);

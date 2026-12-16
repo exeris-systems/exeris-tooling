@@ -69,7 +69,12 @@ the databases on every start, so a service added later gets its database with th
 `docker compose up`. The passwords are literals for local development: set the `EXERIS_PERSISTENCE_*`
 variables yourself in a deployment.
 
-Flyway refuses a migration that changed after it was applied, and a field change rewrites one. After
+{{#kafka}}The workspace is written with `--broker=kafka`. The compose file also starts one Apache Kafka broker, `kafka`,
+and each service consumes in a consumer group named after it, with manual commit and the topic prefix the
+whole workspace shares. A service added with `--add-to` gets the same, without the switch. Each
+service's README says what the application must still provide.
+
+{{/kafka}}Flyway refuses a migration that changed after it was applied, and a field change rewrites one. After
 an entity edit the service's `migrate-<service>` then exits non-zero and the service does not start.
 In development, drop the data and start again:
 
