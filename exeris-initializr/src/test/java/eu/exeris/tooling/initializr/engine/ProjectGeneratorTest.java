@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ProjectGeneratorTest {
@@ -253,7 +255,8 @@ class ProjectGeneratorTest {
     private static ProjectTree generateWithImages(ProjectTopology topology, boolean integrationTests,
                                                   DatabaseType database) {
         return ProjectGenerator.generate(new ProjectScaffoldRequest("com.example", "order-service", null,
-                "Orders", topology, database, "OrderLine", integrationTests), VERSIONS, IMAGES);
+                "Orders", topology, database, "OrderLine", List.of(), List.of(), null, integrationTests), VERSIONS,
+                IMAGES);
     }
 
     @Test
@@ -411,7 +414,7 @@ class ProjectGeneratorTest {
     @Test
     @DisplayName("the POM sets the main class of the application, and names the jar after the artifactId")
     void mainClassAndFinalName() {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E)) {
             String root = topology == ProjectTopology.E2E ? "backend/" : "";
             String pom = text(generateWithImages(topology, false, DatabaseType.H2), root + "pom.xml");
             assertThat(pom)
@@ -465,7 +468,7 @@ class ProjectGeneratorTest {
     @Test
     @DisplayName("an H2 project writes no compose file, no Dockerfile and no database script")
     void h2WritesNoContainerFiles() {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E)) {
             assertThat(generate(topology, DatabaseType.H2).paths())
                     .noneMatch(path -> path.contains("Dockerfile") || path.contains("compose")
                             || path.contains("dockerignore") || path.endsWith("nginx.conf"));
@@ -473,7 +476,7 @@ class ProjectGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ProjectTopology.class)
+    @EnumSource(value = ProjectTopology.class, mode = EnumSource.Mode.EXCLUDE, names = "WORKSPACE")
     @DisplayName("the same request gives the same tree, byte for byte")
     void deterministic(ProjectTopology topology) {
         assertThat(generate(topology, DatabaseType.POSTGRESQL)).isEqualTo(generate(topology, DatabaseType.POSTGRESQL));

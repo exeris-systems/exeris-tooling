@@ -113,4 +113,83 @@ class InitializrCliMainTest {
         assertThat(out()).contains("--topology=<t>", "Exit status: 0 success, 1 write refused or failed, 2 invalid");
         assertThat(err()).isEmpty();
     }
+
+    @Test
+    @DisplayName("writes a workspace, adds a service to it with a peer, and gives what a request for all of them gives")
+    void workspaceAndAdd() {
+        Path ws = tmp.resolve("ws");
+        assertThat(run("--topology=workspace", "--artifact-id=suite", "--services=a", "--output-dir=" + ws)).isZero();
+        assertThat(out()).contains("Wrote the workspace project suite (");
+        out.reset();
+        assertThat(run("--add-to=" + ws, "--artifact-id=b", "--consumes=a")).isZero();
+        assertThat(out()).isEqualTo("Added the service b (5 files) to " + ws.toAbsolutePath()
+                + System.lineSeparator());
+        assertThat(err()).isEmpty();
+        assertThat(ws.resolve("b/pom.xml")).content().contains("${project.groupId}:a:${project.version}");
+        assertThat(ws.resolve("pom.xml")).content().contains("<module>a</module>", "<module>b</module>");
+    }
+
+    @Test
+    @DisplayName("an edited shared file is left, EXT-INIT-5101 and the lines to add are printed, and the exit status is 0")
+    void editedSharedFile() throws IOException {
+        Path ws = tmp.resolve("ws");
+        assertThat(run("--topology=workspace", "--artifact-id=suite", "--services=a", "--output-dir=" + ws)).isZero();
+        String edited = Files.readString(ws.resolve("pom.xml")).replace("<url/>", "<url>https://example.org</url>");
+        Files.writeString(ws.resolve("pom.xml"), edited);
+        err.reset();
+
+        assertThat(run("--add-to=" + ws, "--artifact-id=b")).isZero();
+
+        assertThat(ws.resolve("pom.xml")).hasContent(edited);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5101: pom.xml has changed since the initializr wrote it")
+                .contains("\n            <module>b</module>\n").doesNotContain("EXT-INIT-5001");
+        assertThat(ws.resolve("b/pom.xml")).exists();
+    }
+
+    @Test
+    @DisplayName("refuses a directory that is not a workspace with EXT-INIT-5004 and exit 1")
+    void notAWorkspace() {
+        Path backend = tmp.resolve("shop");
+        assertThat(run("--artifact-id=shop", "--output-dir=" + backend)).isZero();
+        err.reset();
+        assertThat(run("--add-to=" + backend, "--artifact-id=b")).isEqualTo(1);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5004: ").contains("not a workspace");
+        assertThat(backend.resolve("b")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("refuses a service that collides with EXT-INIT-5005, an unknown peer with EXT-INIT-5006, both exit 1")
+    void conflictAndUnknownPeer() {
+        Path ws = tmp.resolve("ws");
+        assertThat(run("--topology=workspace", "--services=a,b", "--output-dir=" + ws)).isZero();
+        err.reset();
+        assertThat(run("--add-to=" + ws, "--artifact-id=b")).isEqualTo(1);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5005: ").contains("the workspace has the service b");
+        err.reset();
+        assertThat(run("--add-to=" + ws, "--artifact-id=c", "--consumes=a,zzz")).isEqualTo(1);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5006: ").contains("zzz").contains("the workspace has a, b");
+        assertThat(ws.resolve("c")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("refuses an existing service directory with EXT-INIT-5002 and exit 1, and a bad name with exit 2")
+    void existingDirectoryAndBadName() throws IOException {
+        Path ws = tmp.resolve("ws");
+        assertThat(run("--topology=workspace", "--services=a", "--output-dir=" + ws)).isZero();
+        Files.createDirectory(ws.resolve("c"));
+        err.reset();
+        assertThat(run("--add-to=" + ws, "--artifact-id=c")).isEqualTo(1);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5002: ").contains("nothing was written");
+        err.reset();
+        assertThat(run("--add-to=" + ws, "--artifact-id=Bad")).isEqualTo(2);
+        assertThat(err()).startsWith("[Exeris] EXT-INIT-5001: ");
+    }
+
+    @Test
+    @DisplayName("the usage names the workspace switches")
+    void usage() {
+        assertThat(run("--help")).isZero();
+        assertThat(out()).contains("--topology=<t>", "workspace", "--services=<a>,<b>", "--add-to=<dir>",
+                "--consumes=<a>,<b>", "--frontend=<service>");
+    }
 }

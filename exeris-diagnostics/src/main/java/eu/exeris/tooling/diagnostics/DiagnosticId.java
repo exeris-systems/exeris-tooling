@@ -575,7 +575,42 @@ public enum DiagnosticId {
 
     /** The {@code exeris-initializr} command line failed writing the project; the cause follows. */
     INITIALIZR_WRITE_FAILED("EXT-INIT-5003",
-            "The initializr failed to write the project.");
+            "The initializr failed to write the project."),
+
+    /**
+     * {@code --add-to} names a directory with no {@code exeris-workspace.json}, one that is not
+     * JSON of the subset the initializr reads, or one of a format other than 1; nothing is
+     * written and the command line exits with status 1.
+     */
+    INITIALIZR_WORKSPACE_UNREADABLE("EXT-INIT-5004",
+            "The directory is not a workspace the initializr wrote: its descriptor is missing or unreadable."),
+
+    /**
+     * The service to add has the artifactId, package or Java peer segment of a service of the
+     * workspace, or is a second frontend; nothing is written and the command line exits with
+     * status 1.
+     */
+    INITIALIZR_SERVICE_CONFLICT("EXT-INIT-5005",
+            "The service collides with a service of the workspace, or is a second frontend."),
+
+    /**
+     * {@code --consumes} names a service the workspace does not have, or the service being added;
+     * nothing is written and the command line exits with status 1.
+     */
+    INITIALIZR_PEER_UNKNOWN("EXT-INIT-5006",
+            "A peer the service consumes is not a service of the workspace."),
+
+    // -----------------------------------------------------------------------
+    // EXT-INIT-51xx — the exeris-initializr command line, warnings
+    // -----------------------------------------------------------------------
+
+    /**
+     * A shared file of a workspace that {@code --add-to} would rewrite has changed since the
+     * initializr wrote it. The file is left as it is, the lines to add follow, and the command line
+     * exits with status 0.
+     */
+    INITIALIZR_SHARED_FILE_EDITED("EXT-INIT-5101",
+            "A shared file of the workspace was edited by hand, so it is left as it is; the lines to add follow.");
 
 
     /** Prepended to every message, ahead of the identifier. */

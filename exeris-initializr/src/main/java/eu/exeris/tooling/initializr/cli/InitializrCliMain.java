@@ -5,6 +5,8 @@ import eu.exeris.tooling.initializr.engine.ProjectGenerator;
 import eu.exeris.tooling.initializr.engine.ProjectWriter;
 import eu.exeris.tooling.initializr.engine.ScaffoldVersions;
 import eu.exeris.tooling.initializr.engine.TargetExistsException;
+import eu.exeris.tooling.initializr.engine.WorkspaceAdder;
+import eu.exeris.tooling.initializr.engine.WorkspaceException;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTree;
 
@@ -20,10 +22,13 @@ import java.nio.file.Path;
  * <p>The exit status says how the run ended, as for the {@code exeris-codegen-cli} jar (ADR-097):
  * <ul>
  *   <li>{@code 0}: the project was written, or the version or usage was printed;</li>
- *   <li>{@code 1}: the write was refused, because the target exists, or failed;</li>
+ *   <li>{@code 1}: the write was refused, because the target exists or the workspace does not take the
+ *       service, or failed;</li>
  *   <li>{@code 2}: the arguments were invalid.</li>
  * </ul>
- * Every non-zero exit prints a line carrying a {@link DiagnosticId} to {@code stderr}.
+ * Every non-zero exit prints a line carrying a {@link DiagnosticId} to {@code stderr}. A run that
+ * adds a service to a workspace exits {@code 0} after printing {@code EXT-INIT-5101} for each shared
+ * file it left as it was edited by hand, with the lines to add to it.
  *
  * <p>The version printed by {@code --version} and written as the generated parent's version is the
  * one this initializr was built as ({@link ScaffoldVersions#bundled()}).
@@ -85,6 +90,9 @@ public final class InitializrCliMain {
     }
 
     private static int generate(InitializrArgs args, PrintStream out, PrintStream err) {
+        if (args.addTo() != null) {
+            return add(args, out, err);
+        }
         ProjectScaffoldRequest request = args.request();
         Path target = args.zip() != null ? args.zip() : args.outputDir();
         try {
@@ -107,11 +115,38 @@ public final class InitializrCliMain {
         }
     }
 
+    private static int add(InitializrArgs args, PrintStream out, PrintStream err) {
+        try {
+            WorkspaceAdder.Result result = WorkspaceAdder.add(args.addTo(), args.addition());
+            for (WorkspaceAdder.LeftFile left : result.left()) {
+                err.println(DiagnosticId.INITIALIZR_SHARED_FILE_EDITED.format(left.path()
+                        + " has changed since the initializr wrote it, so it is left as it is. Add these lines:"));
+                left.linesToAdd().lines().forEach(line -> err.println("    " + line));
+            }
+            out.println("Added the service " + args.addition().artifactId() + " (" + result.created().size()
+                    + " files) to " + args.addTo().toAbsolutePath().normalize());
+            return EXIT_OK;
+        } catch (WorkspaceException refused) {
+            err.println(refused.diagnostic().format(refused.getMessage() + "; nothing was written."));
+            return EXIT_FAILED;
+        } catch (TargetExistsException refused) {
+            err.println(DiagnosticId.INITIALIZR_TARGET_NOT_EMPTY.format(refused.getMessage()
+                    + "; nothing was written."));
+            return EXIT_FAILED;
+        } catch (IllegalArgumentException invalid) {
+            err.println(DiagnosticId.INITIALIZR_ARGUMENTS_INVALID.format(invalid.getMessage()));
+            return EXIT_USAGE;
+        } catch (IOException | RuntimeException e) {
+            err.println(DiagnosticId.INITIALIZR_WRITE_FAILED.format("Adding to " + args.addTo() + " failed: " + e));
+            return EXIT_FAILED;
+        }
+    }
+
     private static void printUsage(PrintStream stream) {
         stream.println("Usage: java -jar exeris-initializr-<version>.jar [options]");
         stream.println("Writes a new Exeris project built on eu.exeris:exeris-app-parent and exeris-app-starter.");
         stream.println("Options, each written --switch=value:");
-        stream.println("  --topology=<t>        backend-only (default), or e2e (backend/ and frontend/)");
+        stream.println("  --topology=<t>        backend-only (default), e2e (backend/ and frontend/), or workspace");
         stream.println("  --group-id=<id>       Maven groupId (default: com.example)");
         stream.println("  --artifact-id=<id>    Maven artifactId and npm package name (default: demo)");
         stream.println("  --package=<pkg>       Base package (default: derived from the groupId and artifactId)");
@@ -119,6 +154,10 @@ public final class InitializrCliMain {
         stream.println("  --database=<db>       postgresql (default; with a docker-compose.yml and Dockerfiles),");
         stream.println("                        or h2, which builds and tests but cannot run the application");
         stream.println("  --entity=<Name>       The first @ExerisDomain entity (default: Item)");
+        stream.println("  --services=<a>,<b>    The services of a workspace, each its own directory and database");
+        stream.println("  --frontend=<service>  The service of a workspace that carries frontend/");
+        stream.println("  --add-to=<dir>        Add the service --artifact-id names to the workspace in <dir>");
+        stream.println("  --consumes=<a>,<b>    With --add-to: the services of the workspace the new one consumes");
         stream.println("  --integration-tests   Emit the generated integration tests; Failsafe runs them");
         stream.println("  --output-dir=<dir>    Directory to write (default: ./<artifactId>)");
         stream.println("  --zip=<file>          Write a ZIP archive instead of a directory");

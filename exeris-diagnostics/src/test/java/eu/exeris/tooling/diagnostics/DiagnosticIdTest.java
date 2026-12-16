@@ -129,6 +129,10 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.INITIALIZR_ARGUMENTS_INVALID, "EXT-INIT-5001");
         m.put(DiagnosticId.INITIALIZR_TARGET_NOT_EMPTY, "EXT-INIT-5002");
         m.put(DiagnosticId.INITIALIZR_WRITE_FAILED, "EXT-INIT-5003");
+        m.put(DiagnosticId.INITIALIZR_WORKSPACE_UNREADABLE, "EXT-INIT-5004");
+        m.put(DiagnosticId.INITIALIZR_SERVICE_CONFLICT, "EXT-INIT-5005");
+        m.put(DiagnosticId.INITIALIZR_PEER_UNKNOWN, "EXT-INIT-5006");
+        m.put(DiagnosticId.INITIALIZR_SHARED_FILE_EDITED, "EXT-INIT-5101");
         m.put(DiagnosticId.NO_METADATA_FOUND, "EXT-GEN-3101");
         m.put(DiagnosticId.OPTIONAL_REQUIREMENT_UNSATISFIED, "EXT-GEN-3102");
         m.put(DiagnosticId.CAPABILITY_GRAPH_DEFERRED, "EXT-GEN-3103");

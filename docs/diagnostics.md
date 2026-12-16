@@ -218,15 +218,27 @@ fail-fast.
 Printed by `exeris-initializr`, the command line that writes a new project
 ([ADR-091](adr/ADR-091-opt-in-application-starter.md), Amendment 5). It exits with `0` on success, `1`
 when the write was refused or failed, and `2` when its arguments were invalid, and prints a line
-carrying an identifier on every non-zero exit.
+carrying an identifier on every non-zero exit. A `51xx` warning is printed on exit `0`.
 
 ### 50xx — errors
 
 | ID | Meaning | What to do |
 |---|---|---|
-| `EXT-INIT-5001` | The initializr command line (`exeris-initializr`) was given a switch it does not know, a switch without its value, a positional argument, or a value it cannot use (an unknown topology or database, a groupId, artifactId, package or entity name that is not valid, or, for PostgreSQL, an artifactId for PostgreSQL that does not match `[a-z][a-z0-9]*(-[a-z0-9]+)*`, whose database name PostgreSQL reserves, or that names a service of the compose file). Exit status 2. | Pass only the switches the usage text printed under it lists, each as `--switch=value`. |
-| `EXT-INIT-5002` | The initializr refused to write a project into a directory that is not empty, or over an archive file that exists. Nothing is written. Exit status 1. | Choose another `--output-dir` or `--zip`, or pass `--force` to write over it; files of the same path are replaced and every other file is left in place. |
+| `EXT-INIT-5001` | The initializr command line (`exeris-initializr`) was given a switch it does not know, a switch without its value, a positional argument, or a value it cannot use (an unknown topology or database, a groupId, artifactId, package or entity name that is not valid, or, for PostgreSQL, an artifactId that does not match `[a-z][a-z0-9]*(-[a-z0-9]+)*`, whose database name PostgreSQL reserves, or that names a service of the compose file; for a workspace, a service name that breaks the rules of `--services`, two services with the same artifactId, package or Java peer segment, `--package` with `--topology=workspace`, `--consumes` or `--frontend` where they do not apply, or a switch `--add-to` does not take). Exit status 2. | Pass only the switches the usage text printed under it lists, each as `--switch=value`. |
+| `EXT-INIT-5002` | The initializr refused to write a project into a directory that is not empty, or over an archive file that exists; with `--add-to`, the service's directory or `frontend/` exists. Nothing is written. Exit status 1. | Choose another `--output-dir` or `--zip`, or pass `--force` to write over it; files of the same path are replaced and every other file is left in place. With `--add-to`, `--output-dir`, `--zip` and `--force` are refused: choose another `--artifact-id` or remove the directory. |
 | `EXT-INIT-5003` | The initializr failed writing the project. Exit status 1. | Read the cause printed with it; check the path, permissions and disk space of the output directory or archive. |
+| `EXT-INIT-5004` | `--add-to` names a directory with no `exeris-workspace.json`, one whose descriptor is not JSON the initializr reads, one of a format other than 1, or one that lists two services with a port or a name in common, a `consumes` entry naming no service of the descriptor, or a groupId or package that is not valid. A `backend-only` or `e2e` project is not a workspace. Nothing is written. Exit status 1. | Run `--add-to` on the root of a workspace written by `--topology=workspace`. Do not edit `exeris-workspace.json`; restore it from version control if it was changed. |
+| `EXT-INIT-5005` | The service to add has the artifactId, package or Java peer segment (the artifactId lower-cased, hyphens removed) of a service of the workspace or of the root, or is a second frontend: the workspace has one `frontend/`, and the emitted dev proxy has one target. Nothing is written. Exit status 1. | Choose another `--artifact-id` or `--package`, or leave `--frontend` out. |
+| `EXT-INIT-5006` | `--consumes` names a service the workspace does not have, or the service being added. Nothing is written. Exit status 1. | Name services the workspace already holds; the message lists them. A service consumes only services written before it. |
+
+### 51xx — warnings
+
+A `51xx` identifier is a warning: the run goes on, the command line prints it to `stderr`, and the
+exit status stays `0`.
+
+| ID | Meaning | What to do |
+|---|---|---|
+| `EXT-INIT-5101` | A shared file that `--add-to` would rewrite (the root `pom.xml`, `docker-compose.yml`, `compose/databases.sql`) does not hash to the value `exeris-workspace.json` records for it, so it was edited by hand, or is gone. It is left as it is, and the lines the new service needs in it are printed under the warning. The new service's own files and the descriptor are written. | Add the printed lines to the file: the `<module>` line, the compose services, the SQL statements. |
 
 ## Retired identifiers
 

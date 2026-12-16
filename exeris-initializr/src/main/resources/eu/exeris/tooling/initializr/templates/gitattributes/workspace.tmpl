@@ -1,0 +1,13 @@
+# The Exeris generators write every file with LF line endings on every platform; checking the
+# generated trees out with CRLF would show each regenerated file as changed. The patterns cover
+# every service, so adding a service never edits this file. The shared files the initializr hashes
+# to decide whether it may rewrite them, and the descriptor that holds the hashes, are pinned the
+# same way: a checkout with CRLF would change their bytes.
+/pom.xml text eol=lf
+/docker-compose.yml text eol=lf
+/compose/databases.sql text eol=lf
+/exeris-workspace.json text eol=lf
+**/src/main/generated/** text eol=lf
+**/src/test/generated/** text eol=lf
+**/src/test/generated-it/** text eol=lf
+frontend/app/** text eol=lf

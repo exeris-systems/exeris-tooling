@@ -1,0 +1,90 @@
+# {{nameXml}}
+
+An Exeris workspace: several services built in one Maven reactor. The root `pom.xml` aggregates
+them and is their parent, so `eu.exeris:exeris-app-parent` {{toolingVersion}} is stated once and every
+service builds on the same tooling. Each service is a directory with its own `pom.xml`, `README.md`
+and `@ExerisDomain` entity; its build generates the rest. The service's README names its port and
+the peers it consumes.
+
+`exeris-workspace.json` is the initializr's own file. It records what the initializr wrote, so that
+`--add-to` can add a service. Do not edit it.
+
+## First build
+
+```bash
+sh first-build.sh
+```
+
+It runs `mvn -Dexeris.codegen.skip=true compile`, then `mvn verify`, over the whole reactor. The
+annotation processor writes each service's entity metadata to `target/classes/exeris-metadata`
+during `compile`, and `compile` runs after `exeris:generate`. So the first pass writes the metadata
+with generation skipped, and the second generates the code and its tests, compiles them and runs the
+tests. In the second pass the reactor builds each service before the services that consume it, so a
+producer's contract exists when its consumer generates. Do not run `mvn clean` between the passes: it
+deletes the metadata the first pass wrote.
+
+## Build after the first
+
+```bash
+mvn verify                     # every service
+mvn -pl <service> -am verify   # one service and the services it consumes
+```
+
+Use `mvn package` or `mvn verify`, and give `-pl` the option `-am`. A consumer reads its producer's
+contract from the producer's jar, which exists only after `package`:
+
+- `mvn compile` stops before the producer's `process-classes`, so the consumer finds no contract.
+- `-pl <service>` without `-am` leaves the producer out of the reactor, and its `SNAPSHOT` jar is in
+  no repository, because this build installs nothing.
+
+Commit the generated tree of a service once its own code depends on a generated type: a build from an
+empty tree compiles your code before anything is generated.
+
+## Add a service
+
+```bash
+java -jar exeris-initializr-{{toolingVersion}}.jar --add-to=. --artifact-id=<service> \
+    [--consumes=<service>[,<service>...]] [--frontend=<service>] [--entity=<Name>] [--integration-tests]
+```
+
+It creates the service's directory, and with `--frontend` the `frontend/` directory. It refuses when
+either exists. It rewrites the root `pom.xml`{{#postgresql}}, `docker-compose.yml` and `compose/databases.sql`{{/postgresql}} and
+`exeris-workspace.json`, and no other file that exists. A shared file you edited by hand is left as
+it is: the initializr prints `EXT-INIT-5101` naming the file, and the lines to add to it. Run
+`sh first-build.sh` again afterwards: the new service has no metadata yet.
+
+A service consumes only services that exist when it is added. Making an existing service consume
+another is an edit to its `pom.xml`, which its README shows.
+{{#postgresql}}
+## Run
+
+```bash
+sh first-build.sh
+docker compose up --build
+```
+
+`docker compose up --build` starts one PostgreSQL server with a database and a role for each service,
+applies each service's generated migrations with Flyway, and starts the services. `db-init` makes
+the databases on every start, so a service added later gets its database with the next
+`docker compose up`. The passwords are literals for local development: set the `EXERIS_PERSISTENCE_*`
+variables yourself in a deployment.
+
+Flyway refuses a migration that changed after it was applied, and a field change rewrites one. After
+an entity edit the service's `migrate-<service>` then exits non-zero and the service does not start.
+In development, drop the data and start again:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+An entity added with no relation only adds migrations. Each service's README gives the rest.
+
+Two workspaces, or a workspace and another project, cannot run at once on one machine: each publishes
+the PostgreSQL server's host port and its services' ports. Change the host side of `ports:` in
+`docker-compose.yml`.
+{{/postgresql}}{{^postgresql}}
+H2 builds the workspace and runs its generated tests with no database server, but it does not run the
+generated migrations, so a service started on it has no tables of its own. To run the services,
+generate the workspace with `--database=postgresql`.
+{{/postgresql}}

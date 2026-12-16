@@ -714,12 +714,13 @@ jobs:
 
   # A project written by exeris-initializr on PostgreSQL, started with `docker compose up --build`
   # (ADR-091 Amendment 8). The job installs the reactor's initializr, application POMs, plugin and
-  # processor, writes an e2e project with the installed initializr, builds it against them, and
-  # checks the three starts compose-smoke.sh documents: the first start, a second start with an
-  # entity added, and a start after a field of an applied entity changed. Not a required check;
-  # making it one is a branch-protection edit. It must pass on the commit that is tagged.
+  # processor, writes an e2e project and a workspace of two services with the installed initializr,
+  # builds each against them, and checks the starts compose-smoke.sh documents: the first start, a
+  # second start with a service or an entity added, and a start after a field of an applied entity
+  # changed. Not a required check; making it one is a branch-protection edit. It must pass on the
+  # commit that is tagged.
   compose:
-    name: docker compose up (initializr e2e project)
+    name: docker compose up (initializr e2e project and workspace)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -768,12 +769,21 @@ jobs:
           npm ci
           npm run build
 
-      - name: docker compose up --build (first start, second start, changed entity)
+      - name: docker compose up --build (e2e project, three starts)
         run: >-
           tools/compose-smoke/compose-smoke.sh
           "$(ls exeris-initializr/target/exeris-initializr-[0-9]*.jar | grep -v -e -sources -e -javadoc | head -n 1)"
           exeris-codegen-ts
           "$RUNNER_TEMP/compose-smoke"
+          e2e
+
+      - name: docker compose up --build (workspace, added service and entity, changed entity)
+        run: >-
+          tools/compose-smoke/compose-smoke.sh
+          "$(ls exeris-initializr/target/exeris-initializr-[0-9]*.jar | grep -v -e -sources -e -javadoc | head -n 1)"
+          exeris-codegen-ts
+          "$RUNNER_TEMP/compose-smoke"
+          workspace
 
   # MIGRATION's open release train is written one file per change under docs/migration/<version>/
   # and assembled at the cut (docs/migration/README.md). The check holds every fragment to the

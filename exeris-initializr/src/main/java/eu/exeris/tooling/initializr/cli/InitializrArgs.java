@@ -3,9 +3,12 @@ package eu.exeris.tooling.initializr.cli;
 import eu.exeris.tooling.initializr.model.DatabaseType;
 import eu.exeris.tooling.initializr.model.ProjectScaffoldRequest;
 import eu.exeris.tooling.initializr.model.ProjectTopology;
+import eu.exeris.tooling.initializr.model.ServiceAddition;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,13 +21,17 @@ import java.util.Set;
  * goes ahead with an option silently dropped.
  *
  * <pre>
- * --topology=backend-only|e2e                default backend-only
+ * --topology=backend-only|e2e|workspace      default backend-only
  * --group-id=&lt;groupId&gt;                        default com.example
  * --artifact-id=&lt;artifactId&gt;                  default demo
  * --package=&lt;package&gt;                         default derived from the groupId and the artifactId
  * --name=&lt;text&gt;                               default the artifactId
  * --database=postgresql|h2                    default postgresql
  * --entity=&lt;TypeName&gt;                         default Item
+ * --services=&lt;a&gt;[,&lt;b&gt;...]                    the services of a workspace
+ * --frontend=&lt;service&gt;                        the service that carries the workspace's frontend
+ * --consumes=&lt;p&gt;[,&lt;q&gt;...]                    the services the service being added consumes
+ * --add-to=&lt;dir&gt;                              add the service --artifact-id names to the workspace in dir
  * --output-dir=&lt;dir&gt;                          default ./&lt;artifactId&gt;
  * --zip=&lt;file&gt;                                write a ZIP archive instead of a directory
  * --integration-tests                         emit the generated integration tests in the backend
@@ -33,17 +40,25 @@ import java.util.Set;
  * --help                                      print the usage and exit
  * </pre>
  *
+ * <p>{@code --add-to} adds one service to a workspace that exists. It requires {@code --artifact-id}
+ * and takes {@code --package}, {@code --name}, {@code --entity}, {@code --consumes},
+ * {@code --frontend} (which names that service) and {@code --integration-tests}; the group and the
+ * database are the workspace's, so every other switch is refused with it.
+ *
  * @param action    what the run does
  * @param request   the project to write; {@code null} unless {@code action} is
- *                  {@link Action#GENERATE}
- * @param outputDir the directory to write the project into; {@code null} when {@code zip} is set
- *                  or {@code action} is not {@link Action#GENERATE}
+ *                  {@link Action#GENERATE} and {@code addTo} is {@code null}
+ * @param addition  the service to add to the workspace in {@code addTo}; {@code null} unless
+ *                  {@code addTo} is set
+ * @param addTo     the workspace root {@code --add-to} names, or {@code null}
+ * @param outputDir the directory to write the project into; {@code null} when {@code zip} is set,
+ *                  when {@code addTo} is set, or when {@code action} is not {@link Action#GENERATE}
  * @param zip       the archive to write instead of a directory, or {@code null}
  * @param force     whether to write into a non-empty directory or over an existing archive
  * @since 0.10
  */
-public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path outputDir, Path zip,
-                             boolean force) {
+public record InitializrArgs(Action action, ProjectScaffoldRequest request, ServiceAddition addition, Path addTo,
+                             Path outputDir, Path zip, boolean force) {
 
     private static final String TOPOLOGY = "--topology";
     private static final String GROUP_ID = "--group-id";
@@ -54,13 +69,20 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
     private static final String ENTITY = "--entity";
     private static final String OUTPUT_DIR = "--output-dir";
     private static final String ZIP_FLAG = "--zip";
+    private static final String SERVICES = "--services";
+    private static final String FRONTEND = "--frontend";
+    private static final String CONSUMES = "--consumes";
+    private static final String ADD_TO = "--add-to";
     private static final String INTEGRATION_TESTS_FLAG = "--integration-tests";
     private static final String FORCE_FLAG = "--force";
     private static final String VERSION = "--version";
     private static final String HELP = "--help";
 
     private static final Set<String> VALUE_SWITCHES =
-            Set.of(TOPOLOGY, GROUP_ID, ARTIFACT_ID, PACKAGE, NAME, DATABASE, ENTITY, OUTPUT_DIR, ZIP_FLAG);
+            Set.of(TOPOLOGY, GROUP_ID, ARTIFACT_ID, PACKAGE, NAME, DATABASE, ENTITY, SERVICES, FRONTEND, CONSUMES,
+                    ADD_TO, OUTPUT_DIR, ZIP_FLAG);
+    private static final List<String> REFUSED_WITH_ADD_TO = List.of(TOPOLOGY, GROUP_ID, DATABASE, SERVICES,
+            OUTPUT_DIR, ZIP_FLAG, FORCE_FLAG);
     private static final Set<String> FLAGS = Set.of(INTEGRATION_TESTS_FLAG, FORCE_FLAG, VERSION, HELP);
 
     /**
@@ -94,13 +116,17 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
             record(values, arg);
         }
         if (values.containsKey(HELP)) {
-            return new InitializrArgs(Action.HELP, null, null, null, false);
+            return new InitializrArgs(Action.HELP, null, null, null, null, null, false);
         }
         if (values.containsKey(VERSION)) {
-            return new InitializrArgs(Action.VERSION, null, null, null, false);
+            return new InitializrArgs(Action.VERSION, null, null, null, null, null, false);
         }
         if (values.containsKey(OUTPUT_DIR) && values.containsKey(ZIP_FLAG)) {
             throw new IllegalArgumentException(OUTPUT_DIR + " and " + ZIP_FLAG + " are alternatives; pass one");
+        }
+
+        if (values.containsKey(ADD_TO)) {
+            return addition(values);
         }
 
         ProjectScaffoldRequest request = new ProjectScaffoldRequest(
@@ -111,10 +137,53 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
                 topology(values),
                 database(values),
                 values.get(ENTITY),
+                list(values, SERVICES),
+                list(values, CONSUMES),
+                values.get(FRONTEND),
                 values.containsKey(INTEGRATION_TESTS_FLAG));
         Path zip = values.containsKey(ZIP_FLAG) ? Path.of(values.get(ZIP_FLAG)) : null;
         Path outputDir = zip != null ? null : Path.of(values.getOrDefault(OUTPUT_DIR, request.artifactId()));
-        return new InitializrArgs(Action.GENERATE, request, outputDir, zip, values.containsKey(FORCE_FLAG));
+        return new InitializrArgs(Action.GENERATE, request, null, null, outputDir, zip,
+                values.containsKey(FORCE_FLAG));
+    }
+
+    private static InitializrArgs addition(Map<String, String> values) {
+        for (String refused : REFUSED_WITH_ADD_TO) {
+            if (values.containsKey(refused)) {
+                throw new IllegalArgumentException(refused + " is not accepted with " + ADD_TO
+                        + ": the group and the database are the workspace's, and the service is written in place");
+            }
+        }
+        String artifactId = values.get(ARTIFACT_ID);
+        if (artifactId == null) {
+            throw new IllegalArgumentException(ADD_TO + " needs " + ARTIFACT_ID + ", the service to add");
+        }
+        String frontend = values.get(FRONTEND);
+        if (frontend != null && !frontend.equals(artifactId)) {
+            throw new IllegalArgumentException(FRONTEND + " names the service being added, " + artifactId
+                    + ", with " + ADD_TO + ": " + frontend);
+        }
+        ServiceAddition addition = new ServiceAddition(artifactId, values.get(PACKAGE), values.get(NAME),
+                values.get(ENTITY), list(values, CONSUMES), frontend != null,
+                values.containsKey(INTEGRATION_TESTS_FLAG));
+        return new InitializrArgs(Action.GENERATE, null, addition, Path.of(values.get(ADD_TO)), null, null, false);
+    }
+
+    /** The comma-separated names of a switch, in the order given; empty when the switch is absent. */
+    private static List<String> list(Map<String, String> values, String switchName) {
+        String given = values.get(switchName);
+        if (given == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (String name : given.split(",", -1)) {
+            if (name.isBlank()) {
+                throw new IllegalArgumentException(switchName + " is a comma-separated list of names, with none "
+                        + "empty: " + given);
+            }
+            names.add(name.trim());
+        }
+        return names;
     }
 
     private static void record(Map<String, String> values, String arg) {
@@ -149,7 +218,7 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Path
             return ProjectTopology.BACKEND_ONLY;
         }
         return ProjectTopology.fromCliValue(given).orElseThrow(() ->
-                new IllegalArgumentException(TOPOLOGY + " is one of backend-only, e2e: " + given));
+                new IllegalArgumentException(TOPOLOGY + " is one of backend-only, e2e, workspace: " + given));
     }
 
     private static DatabaseType database(Map<String, String> values) {

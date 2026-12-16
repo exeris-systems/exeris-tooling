@@ -32,12 +32,9 @@ final class ComposeFiles {
     static String compose(String projectName, List<ServiceSpec> services, ServiceSpec frontend, Images images) {
         StringBuilder written = new StringBuilder();
         for (ServiceSpec service : services) {
-            Map<String, Object> context = serviceContext(service);
-            context.put("flywayImage", images.flyway());
-            written.append(Templates.render("compose/service.yml", context));
+            written.append(serviceBlock(service, images));
         }
-        String frontendService = frontend == null ? ""
-                : Templates.render("compose/frontend.yml", serviceContext(frontend));
+        String frontendService = frontend == null ? "" : frontendBlock(frontend);
         Map<String, Object> context = new HashMap<>();
         context.put("project", composeProject(projectName));
         context.put("postgresImage", images.postgres());
@@ -46,11 +43,28 @@ final class ComposeFiles {
         return Templates.render("compose/docker-compose.yml", context);
     }
 
+    /** The compose services of one backend: {@code migrate-<s>} and {@code <s>}, as they stand in the file. */
+    static String serviceBlock(ServiceSpec service, Images images) {
+        Map<String, Object> context = serviceContext(service);
+        context.put("flywayImage", images.flyway());
+        return Templates.render("compose/service.yml", context);
+    }
+
+    /** The compose service {@code frontend}, which proxies to the given service. */
+    static String frontendBlock(ServiceSpec target) {
+        return Templates.render("compose/frontend.yml", serviceContext(target));
+    }
+
+    /** The statements of {@code compose/databases.sql} that make one service's role and database. */
+    static String databaseStatements(ServiceSpec service) {
+        return Templates.render("compose/database.sql", serviceContext(service));
+    }
+
     /** The script {@code db-init} runs: a role and a database for each service. */
     static String databases(List<ServiceSpec> services) {
         StringBuilder written = new StringBuilder();
         for (ServiceSpec service : services) {
-            written.append(Templates.render("compose/database.sql", serviceContext(service)));
+            written.append(databaseStatements(service));
         }
         return Templates.render("compose/databases.sql", Map.of("databases", written.toString()));
     }

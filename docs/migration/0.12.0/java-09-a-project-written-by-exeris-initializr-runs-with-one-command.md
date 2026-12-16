@@ -48,7 +48,7 @@ its data keeps its old compose file and its `psql` loop.
 **`--integration-tests`** is a new command-line flag. It sets `exeris.integrationTests`, adds
 `com.h2database:h2` at test scope when the database is PostgreSQL (with H2 the runtime driver is
 already on the test classpath), and adds the integration-test tree to `.gitattributes`.
-`ProjectScaffoldRequest` gains a boolean component `integrationTests` after `entityName`; the
+`ProjectScaffoldRequest` gains a boolean component `integrationTests`; the
 seven-argument constructor is kept and leaves it `false`.
 
 **A narrowing.** For PostgreSQL, a `backend-only` or `e2e` artifactId whose database name is

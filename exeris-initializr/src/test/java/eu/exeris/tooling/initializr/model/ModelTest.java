@@ -3,6 +3,7 @@ package eu.exeris.tooling.initializr.model;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -11,6 +12,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ModelTest {
+
+    /** The topologies that write one service from the request's artifactId. */
+    private static final List<ProjectTopology> SERVICE_TOPOLOGIES =
+            List.of(ProjectTopology.BACKEND_ONLY, ProjectTopology.E2E);
 
     private static ProjectScaffoldRequest request(String groupId, String artifactId, String pkg, String name,
                                                   String entity) {
@@ -32,14 +37,14 @@ class ModelTest {
     void integrationTestsDefault() {
         assertThat(request("com.example", "shop", null, null, null).integrationTests()).isFalse();
         assertThat(new ProjectScaffoldRequest("com.example", "shop", null, null, ProjectTopology.E2E,
-                DatabaseType.POSTGRESQL, null, true).integrationTests()).isTrue();
+                DatabaseType.POSTGRESQL, null, List.of(), List.of(), null, true).integrationTests()).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"postgres", "public", "none", "template0", "template1", "pg-tools"})
     @DisplayName("refuses an artifactId whose PostgreSQL database and role name is reserved")
     void refusesReservedPostgresNames(String artifactId) {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
             assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
                     DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("which PostgreSQL reserves");
@@ -50,7 +55,7 @@ class ModelTest {
     @ValueSource(strings = {"db-init", "frontend"})
     @DisplayName("refuses an artifactId that is a service of the compose file")
     void refusesComposeServiceNames(String artifactId) {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
             assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
                     DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("name of a service of the compose file");
@@ -62,7 +67,7 @@ class ModelTest {
         "shopAPI", "Frontend", "DB-INIT", "Postgres", "PG.catalog", "pg_x"})
     @DisplayName("refuses a PostgreSQL artifactId that does not match [a-z][a-z0-9]*(-[a-z0-9]+)*, naming the rule")
     void refusesArtifactIdOutsideTheRuleForPostgres(String artifactId) {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
             assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
                     DatabaseType.POSTGRESQL, null)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("artifactId must match [a-z][a-z0-9]*(-[a-z0-9]+)*");
@@ -84,7 +89,7 @@ class ModelTest {
     @ValueSource(strings = {"shop", "a", "a1", "order-service", "a-b-c", "shop2-api", "x9"})
     @DisplayName("accepts a PostgreSQL artifactId of the rule in every topology")
     void acceptsArtifactIdOfTheRuleForPostgres(String artifactId) {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
             assertThat(new ProjectScaffoldRequest("com.example", artifactId, null, null, topology,
                     DatabaseType.POSTGRESQL, null).artifactId()).isEqualTo(artifactId);
         }
@@ -289,7 +294,7 @@ class ModelTest {
     @Test
     @DisplayName("finds topologies and databases by their exact command-line value")
     void cliValues() {
-        for (ProjectTopology topology : ProjectTopology.values()) {
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
             assertThat(ProjectTopology.fromCliValue(topology.cliValue())).contains(topology);
         }
         for (DatabaseType database : DatabaseType.values()) {
@@ -335,5 +340,140 @@ class ModelTest {
         assertThat(tree.find("a")).contains(a);
         assertThat(tree.find("b")).isEmpty();
         assertThat(tree.paths()).containsExactly("a");
+    }
+
+    private static ProjectScaffoldRequest workspace(String root, String... services) {
+        return new ProjectScaffoldRequest("com.example", root, null, null, ProjectTopology.WORKSPACE,
+                DatabaseType.POSTGRESQL, null, List.of(services), List.of(), null, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", "billing", "order-svc", "a-b-c", "x9", "shop2-api", "migrate", "kafkas", "pgsql",
+        "a123456789012345678901234567890123456789012345678901234567890"})
+    @DisplayName("accepts a service name of the pattern, of at most 63 characters, that is not reserved")
+    void acceptsServiceNames(String name) {
+        ProjectScaffoldRequest.requireServiceName(name);
+        assertThat(workspace("suite", name).services()).containsExactly(name);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Shop            | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "a_b             | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "a--b            | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "-a              | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "9a              | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "a.b             | must match [a-z][a-z0-9]*(-[a-z0-9]+)*",
+        "postgres        | must not be one of [postgres, db-init, frontend, kafka]",
+        "db-init         | must not be one of [postgres, db-init, frontend, kafka]",
+        "frontend        | must not be one of [postgres, db-init, frontend, kafka]",
+        "kafka           | must not be one of [postgres, db-init, frontend, kafka]",
+        "migrate-orders  | must not start with 'migrate-'",
+        "migrate-        | must match",
+        "new             | Java peer segment that is not a keyword or a literal",
+        "class           | Java peer segment that is not a keyword or a literal",
+        "true            | Java peer segment that is not a keyword or a literal",
+        "null            | Java peer segment that is not a keyword or a literal",
+        "n-ew            | Java peer segment that is not a keyword or a literal"
+    })
+    @DisplayName("refuses a service name that breaks a rule of obligation 3, naming the rule")
+    void refusesServiceNames(String name, String message) {
+        assertThatThrownBy(() -> ProjectScaffoldRequest.requireServiceName(name))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
+        assertThatThrownBy(() -> workspace("suite", name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("refuses a service name of 64 characters, which PostgreSQL would cut")
+    void refusesLongServiceName() {
+        String name = "a".repeat(64);
+        assertThatThrownBy(() -> ProjectScaffoldRequest.requireServiceName(name))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at most 63 characters");
+    }
+
+    @Test
+    @DisplayName("refuses a service whose database and role name PostgreSQL reserves")
+    void refusesReservedServiceDatabase() {
+        for (String name : List.of("pg-tools", "template0", "template1", "none")) {
+            assertThatThrownBy(() -> workspace("suite", name)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("which PostgreSQL reserves");
+        }
+    }
+
+    @Test
+    @DisplayName("refuses two services with the same artifactId, package or Java peer segment")
+    void refusesCollidingServices() {
+        assertThatThrownBy(() -> workspace("suite", "a", "b", "a")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("same artifactId 'a'");
+        assertThatThrownBy(() -> workspace("suite", "order-svc", "ordersvc"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("same Java peer segment 'ordersvc'");
+        assertThat(ProjectScaffoldRequest.javaPeerSegment("Order-Svc")).isEqualTo("ordersvc");
+    }
+
+    @Test
+    @DisplayName("a workspace takes any root artifactId, at least one service, and none of --package or --consumes")
+    void workspaceRequest() {
+        List<String> one = List.of("a");
+        List<String> none = List.of();
+        assertThat(workspace("Shop.Suite", "a").artifactId()).isEqualTo("Shop.Suite");
+        assertThatThrownBy(() -> workspace("suite")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at least one service");
+        assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "suite", "com.example.x", null,
+                ProjectTopology.WORKSPACE, DatabaseType.H2, null, one, none, null, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("package is not accepted");
+        assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "suite", null, null,
+                ProjectTopology.WORKSPACE, DatabaseType.H2, null, one, one, null, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no service to consume");
+        assertThatThrownBy(() -> workspace("a", "a")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("artifactId of the workspace root");
+    }
+
+    @Test
+    @DisplayName("the frontend service is one of the services")
+    void frontendIsOneOfTheServices() {
+        List<String> one = List.of("a");
+        List<String> none = List.of();
+        assertThat(new ProjectScaffoldRequest("com.example", "suite", null, null, ProjectTopology.WORKSPACE,
+                DatabaseType.H2, null, List.of("a", "b"), List.of(), "b", false).frontendService()).isEqualTo("b");
+        assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "suite", null, null,
+                ProjectTopology.WORKSPACE, DatabaseType.H2, null, one, none, "z", false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not one of the services");
+    }
+
+    @Test
+    @DisplayName("services, peers and a frontend service belong to the workspace topology alone")
+    void singleServiceTopologiesTakeNoServices() {
+        List<String> one = List.of("a");
+        List<String> none = List.of();
+        for (ProjectTopology topology : SERVICE_TOPOLOGIES) {
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "shop", null, null, topology,
+                    DatabaseType.H2, null, one, none, null, false))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("belong to a workspace");
+            assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "shop", null, null, topology,
+                    DatabaseType.H2, null, none, none, "shop", false))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("belong to a workspace");
+        }
+    }
+
+    @Test
+    @DisplayName("a service to add is validated with the rules of a new workspace's services")
+    void serviceAddition() {
+        List<String> none = List.of();
+        List<String> twice = List.of("b", "b");
+        ServiceAddition addition = new ServiceAddition("order-svc", null, null, null, List.of("a", "b"), true, false);
+        assertThat(addition.entityName()).isEqualTo("Item");
+        assertThat(addition.name()).isEqualTo("order-svc");
+        assertThat(addition.packageName()).isNull();
+        assertThatThrownBy(() -> new ServiceAddition("Order", null, null, null, none, false, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ServiceAddition("a", "com.example.class", null, null, none, false, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("package");
+        assertThatThrownBy(() -> new ServiceAddition("a", null, null, "item", none, false, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("entity must be");
+        assertThatThrownBy(() -> new ServiceAddition("a", null, null, null, twice, false, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("consumed once");
+        assertThatThrownBy(() -> new ServiceAddition("pg-x", null, null, null, none, false, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("which PostgreSQL reserves");
     }
 }
