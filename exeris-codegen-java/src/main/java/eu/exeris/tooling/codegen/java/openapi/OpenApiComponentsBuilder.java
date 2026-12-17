@@ -347,6 +347,7 @@ public final class OpenApiComponentsBuilder {
             if (format != null) {
                 paramSchema.setFormat(format);
             }
+            OpenApiSchemas.withItems(paramSchema, param.type());
             if (param.description() != null && !param.description().isBlank()) {
                 paramSchema.setDescription(param.description());
             }
@@ -369,6 +370,7 @@ public final class OpenApiComponentsBuilder {
         if (format != null) {
             schema.setFormat(format);
         }
+        OpenApiSchemas.withItems(schema, field.type());
         // @Field.dataType=url is a front-presentation hint with a standard OpenAPI
         // format counterpart ("uri"); apply it as a cheap, additive parity hint
         // (Wave 1A, Java∪TS union). Other dataType values are FE-only facets.

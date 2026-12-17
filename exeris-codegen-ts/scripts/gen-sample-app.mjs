@@ -5,7 +5,7 @@
  * `npm install` + `ng build` it — catching component/service/template breakage
  * (the layer that needs `@angular/*`).
  *
- * Usage: node scripts/gen-sample-app.mjs <output-dir> [--view-only] [--ssg]
+ * Usage: node scripts/gen-sample-app.mjs <output-dir> [--view-only] [--ssg] [--grow]
  *
  * `--view-only` generates the backend-less shape instead: no entity, only `@View` pages with
  * authored (STATIC / NONE) content, which is the scaffold without HTTP wiring. It is built
