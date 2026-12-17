@@ -132,13 +132,21 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
     public static final int MAX_SERVICE_NAME_LENGTH = 63;
 
     /**
+     * The compose service the broker takes. Only a project written with a broker refuses it as a
+     * service name outside a workspace, where {@link #RESERVED_SERVICE_NAMES} always does.
+     *
+     * @since 0.12
+     */
+    public static final String RESERVED_BROKER_SERVICE = "kafka";
+
+    /**
      * The names a workspace service may not take: the compose services {@code postgres},
      * {@code db-init} and {@code frontend}, and {@code kafka}, which the broker's service uses.
      *
      * @since 0.12
      */
     public static final Set<String> RESERVED_SERVICE_NAMES = Collections.unmodifiableSet(
-            new LinkedHashSet<>(List.of("postgres", "db-init", "frontend", "kafka")));
+            new LinkedHashSet<>(List.of("postgres", "db-init", "frontend", RESERVED_BROKER_SERVICE)));
 
     /**
      * The prefix of the compose service that applies a service's migrations, which no service
@@ -147,14 +155,6 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
      * @since 0.12
      */
     public static final String RESERVED_SERVICE_PREFIX = "migrate-";
-
-    /**
-     * The compose service the broker takes. Only a project written with a broker refuses it as a
-     * service name outside a workspace, where {@link #RESERVED_SERVICE_NAMES} always does.
-     *
-     * @since 0.12
-     */
-    public static final String RESERVED_BROKER_SERVICE = "kafka";
 
     private static final String ARTIFACT_ID = "artifactId";
     private static final Pattern WINDOWS_DEVICE = Pattern.compile("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])");
@@ -225,17 +225,7 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
         Objects.requireNonNull(topology, "topology");
         Objects.requireNonNull(database, "database");
         requireMavenId("groupId", groupId);
-        requireMavenId(ARTIFACT_ID, artifactId);
-        if (!Character.isLetterOrDigit(artifactId.charAt(0))) {
-            throw new IllegalArgumentException("artifactId must start with a letter or a digit: " + artifactId);
-        }
-        if (artifactId.endsWith(".")) {
-            throw new IllegalArgumentException("artifactId must not end in a dot: " + artifactId);
-        }
-        if (artifactId.length() > MAX_ARTIFACT_ID_LENGTH) {
-            throw new IllegalArgumentException(
-                    "artifactId may hold at most " + MAX_ARTIFACT_ID_LENGTH + " characters: " + artifactId.length());
-        }
+        requireArtifactId(artifactId);
 
         boolean workspace = topology == ProjectTopology.WORKSPACE;
         if (workspace && packageName != null) {
@@ -269,6 +259,20 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
                 throw new IllegalArgumentException("artifactId is the name of the broker's service in the compose "
                         + "file the project is written with: " + artifactId);
             }
+        }
+    }
+
+    private static void requireArtifactId(String artifactId) {
+        requireMavenId(ARTIFACT_ID, artifactId);
+        if (!Character.isLetterOrDigit(artifactId.charAt(0))) {
+            throw new IllegalArgumentException("artifactId must start with a letter or a digit: " + artifactId);
+        }
+        if (artifactId.endsWith(".")) {
+            throw new IllegalArgumentException("artifactId must not end in a dot: " + artifactId);
+        }
+        if (artifactId.length() > MAX_ARTIFACT_ID_LENGTH) {
+            throw new IllegalArgumentException(
+                    "artifactId may hold at most " + MAX_ARTIFACT_ID_LENGTH + " characters: " + artifactId.length());
         }
     }
 
