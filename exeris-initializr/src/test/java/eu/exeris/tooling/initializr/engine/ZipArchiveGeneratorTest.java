@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -45,6 +46,25 @@ class ZipArchiveGeneratorTest {
     @DisplayName("gives the same bytes for the same tree, whenever it runs")
     void deterministic() throws IOException {
         assertThat(zip(TREE)).isEqualTo(zip(TREE));
+    }
+
+    @Test
+    @DisplayName("gives the same bytes in every default time zone")
+    void sameBytesInEveryTimeZone() throws IOException {
+        TimeZone original = TimeZone.getDefault();
+        try {
+            byte[] expected = null;
+            for (String id : List.of("UTC", "Europe/Warsaw", "Pacific/Kiritimati", "America/Los_Angeles")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(id));
+                byte[] bytes = zip(TREE);
+                if (expected == null) {
+                    expected = bytes;
+                }
+                assertThat(bytes).as(id).isEqualTo(expected);
+            }
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     @Test
