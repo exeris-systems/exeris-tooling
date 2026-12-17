@@ -18,6 +18,7 @@ import java.util.TreeSet;
  */
 final class WorkspaceFiles {
 
+    private static final String ARTIFACT_ID = "artifactId";
     private static final String NAME_XML = "nameXml";
     private static final String TOOLING_VERSION = "toolingVersion";
     private static final String PEERS = "peers";
@@ -65,7 +66,7 @@ final class WorkspaceFiles {
         Map<String, Object> context = new HashMap<>();
         context.put("groupId", workspace.groupId());
         context.put("rootArtifactId", workspace.artifactId());
-        context.put("artifactId", service.artifactId());
+        context.put(ARTIFACT_ID, service.artifactId());
         context.put(NAME_XML, Names.xml(name));
         context.put("packageName", service.packageName());
         context.put("entityName", entityName);
@@ -85,7 +86,7 @@ final class WorkspaceFiles {
         String consumerFile = directory + KafkaSpec.CONSUMER_PROPERTIES;
         context.put("kafka", kafka != null);
         context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
-                "scope", "workspace", "artifactId", service.artifactId(), "topicPrefix", kafka.topicPrefix(),
+                "scope", "workspace", ARTIFACT_ID, service.artifactId(), "topicPrefix", kafka.topicPrefix(),
                 "pomFile", directory + "pom.xml", "treeFile", consumerFile, "hostFile", consumerFile)));
         context.put("hasPeers", !service.consumes().isEmpty());
         context.put("peerPlugin", peerPlugin(service.consumes()));
@@ -143,7 +144,7 @@ final class WorkspaceFiles {
         Map<String, Object> context = new HashMap<>();
         context.put(TOOLING_VERSION, workspace.versions().tooling());
         context.put("groupId", workspace.groupId());
-        context.put("artifactId", workspace.artifactId());
+        context.put(ARTIFACT_ID, workspace.artifactId());
         context.put(NAME_XML, Names.xml(workspace.name()));
         context.put("modules", modules.toString());
         context.put("driverGroupId", database.driverGroupId());

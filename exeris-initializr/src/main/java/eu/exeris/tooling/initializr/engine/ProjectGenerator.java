@@ -81,50 +81,32 @@ public final class ProjectGenerator {
         KafkaSpec kafka = KafkaSpec.of(request.broker(), request.artifactId(), images);
         Map<String, Object> context = context(request, versions, kafka);
         boolean postgresql = request.database() == DatabaseType.POSTGRESQL;
-        ServiceSpec service = new ServiceSpec(request.artifactId(),
-                request.topology() == ProjectTopology.E2E ? BACKEND_SERVICE : "",
-                request.topology() == ProjectTopology.E2E ? E2E_BACKEND_PORT : BACKEND_PORT);
+        boolean e2e = request.topology() == ProjectTopology.E2E;
+        String root = e2e ? BACKEND : "";
+        String layout = e2e ? "e2e" : "backend-only";
+        ServiceSpec service = new ServiceSpec(request.artifactId(), e2e ? BACKEND_SERVICE : "",
+                e2e ? E2E_BACKEND_PORT : BACKEND_PORT);
         List<ServiceSpec> services = List.of(service);
         List<ScaffoldFile> files = new ArrayList<>();
 
         files.add(ScaffoldFile.text(".gitignore", template("gitignore", context)));
-        if (request.topology() == ProjectTopology.E2E) {
-            files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/e2e", context)));
-            files.add(ScaffoldFile.text("README.md", template("readme/e2e.md", context)));
-            backend(request, BACKEND, context, files);
-            if (postgresql) {
-                files.add(ScaffoldFile.text(BACKEND + DOCKERFILE,
-                        ComposeFiles.backendDockerfile(service, images)));
-                files.add(ScaffoldFile.text(BACKEND + DOCKERIGNORE,
-                        ComposeFiles.backendDockerignore(service)));
-            }
-            if (kafka != null) {
-                files.add(ScaffoldFile.text(BACKEND + KafkaSpec.CONSUMER_PROPERTIES,
-                        ComposeFiles.kafkaConsumerProperties(service)));
-            }
-            files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
-            if (postgresql) {
-                files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
-                files.add(ScaffoldFile.text(FRONTEND + "nginx.conf", ComposeFiles.nginxConf(service)));
-                files.add(ScaffoldFile.text(FRONTEND + DOCKERIGNORE, ComposeFiles.frontendDockerignore()));
-            }
-        } else {
-            files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/backend-only", context)));
-            files.add(ScaffoldFile.text("README.md", template("readme/backend-only.md", context)));
-            backend(request, "", context, files);
-            if (postgresql) {
-                files.add(ScaffoldFile.text(DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
-                files.add(ScaffoldFile.text(DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
-            }
-            if (kafka != null) {
-                files.add(ScaffoldFile.text(KafkaSpec.CONSUMER_PROPERTIES,
-                        ComposeFiles.kafkaConsumerProperties(service)));
-            }
+        files.add(ScaffoldFile.text(".gitattributes", template("gitattributes/" + layout, context)));
+        files.add(ScaffoldFile.text("README.md", template("readme/" + layout + ".md", context)));
+        backend(request, root, context, files);
+        if (postgresql) {
+            files.add(ScaffoldFile.text(root + DOCKERFILE, ComposeFiles.backendDockerfile(service, images)));
+            files.add(ScaffoldFile.text(root + DOCKERIGNORE, ComposeFiles.backendDockerignore(service)));
+        }
+        if (kafka != null) {
+            files.add(ScaffoldFile.text(root + KafkaSpec.CONSUMER_PROPERTIES,
+                    ComposeFiles.kafkaConsumerProperties(service)));
+        }
+        if (e2e) {
+            frontend(service, postgresql, images, context, files);
         }
         if (postgresql) {
-            boolean frontend = request.topology() == ProjectTopology.E2E;
             files.add(ScaffoldFile.text("docker-compose.yml",
-                    ComposeFiles.compose(request.artifactId(), services, frontend ? service : null, images, kafka)));
+                    ComposeFiles.compose(request.artifactId(), services, e2e ? service : null, images, kafka)));
             files.add(ScaffoldFile.text("compose/databases.sql", ComposeFiles.databases(services)));
         }
         return new ProjectTree(files);
@@ -171,11 +153,22 @@ public final class ProjectGenerator {
                 template("backend/Entity.java", context)));
     }
 
+    private static void frontend(ServiceSpec service, boolean postgresql, Images images, Map<String, Object> context,
+                                 List<ScaffoldFile> files) {
+        files.add(ScaffoldFile.text(FRONTEND + "package.json", template("frontend/package.json", context)));
+        if (postgresql) {
+            files.add(ScaffoldFile.text(FRONTEND + DOCKERFILE, ComposeFiles.frontendDockerfile(images)));
+            files.add(ScaffoldFile.text(FRONTEND + "nginx.conf", ComposeFiles.nginxConf(service)));
+            files.add(ScaffoldFile.text(FRONTEND + DOCKERIGNORE, ComposeFiles.frontendDockerignore()));
+        }
+    }
+
     private static Map<String, Object> context(ProjectScaffoldRequest request, ScaffoldVersions versions,
                                                KafkaSpec kafka) {
         DatabaseType database = request.database();
         String databaseName = Names.databaseName(request.artifactId());
         boolean e2e = request.topology() == ProjectTopology.E2E;
+        String backendDir = e2e ? BACKEND : "";
 
         Map<String, Object> context = new HashMap<>();
         context.put("name", request.name());
@@ -201,12 +194,12 @@ public final class ProjectGenerator {
         context.put("httpPort", e2e ? E2E_BACKEND_PORT : BACKEND_PORT);
         context.put("postgresql", database == DatabaseType.POSTGRESQL);
         context.put("e2e", e2e);
-        context.put("backendDir", e2e ? BACKEND : "");
+        context.put("backendDir", backendDir);
         context.put("kafka", kafka != null);
         context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
                 "scope", "project", "artifactId", request.artifactId(), "topicPrefix", kafka.topicPrefix(),
-                "pomFile", (e2e ? BACKEND : "") + "pom.xml",
-                "treeFile", (e2e ? BACKEND : "") + KafkaSpec.CONSUMER_PROPERTIES,
+                "pomFile", backendDir + "pom.xml",
+                "treeFile", backendDir + KafkaSpec.CONSUMER_PROPERTIES,
                 "hostFile", KafkaSpec.CONSUMER_PROPERTIES)));
 
         context.put("buildSection", template("readme/build.md", context));

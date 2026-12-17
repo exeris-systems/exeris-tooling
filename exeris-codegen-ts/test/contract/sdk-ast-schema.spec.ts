@@ -175,7 +175,7 @@ const NOT_IN_SDK: Readonly<Record<string, string>> = {
   'DomainMetadata.displayName': 'Not a component of the SDK record, so only hand-written metadata carries it.',
   'DomainMetadata.pluralName': 'Not a component of the SDK record, so only hand-written metadata carries it.',
   'DomainMetadata.apiPath': 'A full-path override that is not a component of the SDK record, so only hand-written metadata carries it.',
-  'DomainMetadata.multiTenant': 'Superseded by dataScope; no TS generator reads it.',
+  'DomainMetadata.multiTenant': 'Not a component of the SDK record, whose dataScope carries the tenancy; no TS generator reads it.',
   'DomainMetadata.cacheSeconds': 'Cache configuration the SDK record does not carry; inert while cacheable is.',
   'DomainMetadata.standaloneSaga': "Tooling's own key: the processor writes it for a saga type that is not an entity.",
 };

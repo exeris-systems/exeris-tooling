@@ -161,7 +161,7 @@ class BrokerTest {
                     || path.equals("exeris-workspace.json")) {
                 continue;
             }
-            assertThat(added.get(path)).as(path).isEqualTo(all.get(path));
+            assertThat(added).as(path).containsEntry(path, all.get(path));
         }
         assertThat(added.get("orders/kafka-consumer.properties")).contains("enable.auto.commit=false");
         assertThat(added.get("exeris-workspace.json")).contains("\"broker\": \"kafka\"");
@@ -186,8 +186,8 @@ class BrokerTest {
     @DisplayName("a workspace with a broker refuses the integration tests of a service added to it")
     void addRefusesIntegrationTests(@TempDir Path tmp) throws IOException {
         ProjectWriter.writeDirectory(workspace(Broker.KAFKA, "catalog"), tmp, false);
-        assertThatThrownBy(() -> WorkspaceAdder.add(tmp,
-                new ServiceAddition("orders", null, null, null, List.of(), false, true)))
+        ServiceAddition addition = new ServiceAddition("orders", null, null, null, List.of(), false, true);
+        assertThatThrownBy(() -> WorkspaceAdder.add(tmp, addition))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("integration tests");
         assertThat(tmp.resolve("orders")).doesNotExist();
     }
@@ -212,29 +212,34 @@ class BrokerTest {
         assertThat(noImage).doesNotContain("apache/kafka");
         assertThatThrownBy(() -> Workspace.fromJson(noImage)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no 'kafka'");
-        assertThatThrownBy(() -> Workspace.fromJson(json.replace("\"broker\": \"kafka\"", "\"broker\": \"rabbit\"")))
+        String unknownBroker = json.replace("\"broker\": \"kafka\"", "\"broker\": \"rabbit\"");
+        assertThatThrownBy(() -> Workspace.fromJson(unknownBroker))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("broker is kafka");
-        assertThatThrownBy(() -> Workspace.fromJson(json.replace("\"broker\": \"kafka\",\n  ", "")))
+        String imageWithoutBroker = json.replace("\"broker\": \"kafka\",\n  ", "");
+        assertThatThrownBy(() -> Workspace.fromJson(imageWithoutBroker))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unknown key 'kafka'");
-        assertThatThrownBy(() -> Workspace.fromJson(json.replace("\"broker\": \"kafka\"", "\"broker\": \"none\"")))
+        String namedNone = json.replace("\"broker\": \"kafka\"", "\"broker\": \"none\"");
+        assertThatThrownBy(() -> Workspace.fromJson(namedNone))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("a broker needs PostgreSQL, refuses the integration tests, and takes the compose name kafka")
     void refusals() {
+        List<String> none = List.of();
+        List<String> services = List.of("a");
         assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "shop", null, null,
-                ProjectTopology.BACKEND_ONLY, DatabaseType.H2, null, List.of(), List.of(), null, false, Broker.KAFKA))
+                ProjectTopology.BACKEND_ONLY, DatabaseType.H2, null, none, none, null, false, Broker.KAFKA))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("PostgreSQL");
         assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "shop", null, null,
-                ProjectTopology.WORKSPACE, DatabaseType.H2, null, List.of("a"), List.of(), null, false, Broker.KAFKA))
+                ProjectTopology.WORKSPACE, DatabaseType.H2, null, services, none, null, false, Broker.KAFKA))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("PostgreSQL");
         assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "shop", null, null,
-                ProjectTopology.WORKSPACE, DatabaseType.POSTGRESQL, null, List.of("a"), List.of(), null, true,
+                ProjectTopology.WORKSPACE, DatabaseType.POSTGRESQL, null, services, none, null, true,
                 Broker.KAFKA)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("--integration-tests");
         assertThatThrownBy(() -> new ProjectScaffoldRequest("com.example", "kafka", null, null,
-                ProjectTopology.BACKEND_ONLY, DatabaseType.POSTGRESQL, null, List.of(), List.of(), null, false,
+                ProjectTopology.BACKEND_ONLY, DatabaseType.POSTGRESQL, null, none, none, null, false,
                 Broker.KAFKA)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("broker's service");
         assertThat(new ProjectScaffoldRequest("com.example", "kafka", null, null, ProjectTopology.BACKEND_ONLY,
                 DatabaseType.POSTGRESQL, null).broker()).isEqualTo(Broker.NONE);

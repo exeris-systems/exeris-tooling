@@ -103,7 +103,7 @@ record Workspace(String artifactId, String name, String groupId, DatabaseType da
     private static final Set<String> IMAGE_KEYS = Set.of(FLYWAY_KEY, JAVA_KEY, NGINX_KEY, NODE_KEY, POSTGRES_KEY);
 
     Workspace {
-        Objects.requireNonNull(broker, "broker");
+        Objects.requireNonNull(broker, BROKER_KEY);
         if (broker == Broker.KAFKA && (images.kafka() == null || database != DatabaseType.POSTGRESQL)) {
             throw new IllegalArgumentException("a Kafka workspace needs PostgreSQL and a Kafka image");
         }

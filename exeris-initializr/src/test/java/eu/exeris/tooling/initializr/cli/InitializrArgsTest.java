@@ -151,9 +151,7 @@ class InitializrArgsTest {
     })
     @DisplayName("refuses a workspace request or a run of --add-to that breaks a rule, naming it")
     void refusesWorkspaceOrAddition(String arguments, String message) {
-        String[] args = arguments.split(" +");
-        assertThatThrownBy(() -> InitializrArgs.parse(args))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
+        assertRefused(arguments, message);
     }
 
     @Test
@@ -198,6 +196,10 @@ class InitializrArgsTest {
     })
     @DisplayName("refuses a broker that makes no sense with another option, naming both")
     void refusesBroker(String arguments, String message) {
+        assertRefused(arguments, message);
+    }
+
+    private static void assertRefused(String arguments, String message) {
         String[] args = arguments.split(" +");
         assertThatThrownBy(() -> InitializrArgs.parse(args))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
