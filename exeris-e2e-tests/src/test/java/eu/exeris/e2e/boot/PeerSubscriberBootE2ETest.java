@@ -87,6 +87,18 @@ class PeerSubscriberBootE2ETest {
         assertThat(held("tenantSubscriber")).as("the TENANT subscriber holds no subscription").isEmpty();
     }
 
+    @Test
+    @DisplayName("the emitted subsystems() lists events although the consumer declares no event of its own")
+    void theGeneratedSelectorListsEvents() throws Exception {
+        java.lang.reflect.Method subsystems = app.loader().loadClass(BASE_PACKAGE + ".Application")
+                .getDeclaredMethod("subsystems");
+        subsystems.setAccessible(true);
+        Object application = app.loader().loadClass(BASE_PACKAGE + ".PeerApplication")
+                .getDeclaredConstructor().newInstance();
+
+        assertThat((String) subsystems.invoke(application)).isEqualTo("http,persistence,events,crypto");
+    }
+
     // ------------------------------------------------------------------ harness
 
     @SuppressWarnings("unchecked")
@@ -201,11 +213,6 @@ class PeerSubscriberBootE2ETest {
                 import eu.exeris.kernel.spi.persistence.TransactionalExecutor;
 
                 public class PeerApplication extends Application {
-
-                    @Override
-                    protected String subsystems() {
-                        return "http,events,flow";
-                    }
 
                     @Override
                     protected RuntimeComponents components(TransactionalExecutor transactionalExecutor) {

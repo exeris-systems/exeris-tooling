@@ -7,8 +7,14 @@ import eu.exeris.tooling.codegen.core.contract.PeerContractResolver;
 import eu.exeris.tooling.codegen.core.contract.PeerContractResolver.CoordinateResolver;
 import eu.exeris.tooling.codegen.core.contract.PeerReference;
 
+import org.apache.maven.execution.MavenSession;
+import org.apache.maven.project.MavenProject;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -19,6 +25,37 @@ import java.util.Set;
 final class PeerContracts {
 
     private PeerContracts() {
+    }
+
+    /**
+     * Reads every declared peer of a build the way the {@code generate} goal does: a module of the
+     * current reactor is a source a path may not name, and a coordinate is resolved against the
+     * project's remote repositories.
+     *
+     * @param declarations the configured peers; {@code null} or empty reads nothing
+     * @param session      the running build, for the modules of the reactor; may be {@code null}
+     * @param project      the project whose remote repositories resolve a coordinate; may be {@code null}
+     * @param system       the Maven resolver
+     * @param repository   the resolver session
+     * @return the contracts, sorted by name; empty when no peer is declared
+     * @throws PeerContractException naming the peer, when one is refused
+     */
+    static List<PeerContract> read(List<PeerDeclaration> declarations, MavenSession session,
+                                   MavenProject project, RepositorySystem system,
+                                   RepositorySystemSession repository) {
+        if (declarations == null || declarations.isEmpty()) {
+            return List.of();
+        }
+        Set<Path> reactorRoots = new HashSet<>();
+        if (session != null && session.getProjects() != null) {
+            for (MavenProject module : session.getProjects()) {
+                if (!"pom".equals(module.getPackaging()) && module.getBasedir() != null) {
+                    reactorRoots.add(module.getBasedir().toPath());
+                }
+            }
+        }
+        return read(declarations, reactorRoots, new AetherCoordinateResolver(system, repository,
+                project == null ? List.of() : project.getRemoteProjectRepositories()));
     }
 
     /**

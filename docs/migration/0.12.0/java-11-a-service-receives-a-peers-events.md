@@ -54,6 +54,11 @@ method. `RuntimeLifecycle` subscribes the subscribers of a `GLOBAL` entity at bo
 own subscribers, and releases them at shutdown. A subscriber of a `TENANT` or `UNIVERSE` entity is
 subscribed by the application, once per isolation key, inside a bound storage context.
 
+A build with such a subscriber lists `events` in the generated `Application.subsystems()` and requires an
+event provider, whether or not it declares an event of its own. `exeris:verify-runtime` reads the same
+`<peers>` configuration as `exeris:generate` and names a missing event provider; declare the peers where
+both goals see them, in the plugin's own `<configuration>`.
+
 An application that publishes payload events, or that has such a subscriber, gets a protected
 `eventPayloadCodecRegistry()` in `RuntimeComponents`, and builds its publishers through it:
 

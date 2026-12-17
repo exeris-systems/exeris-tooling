@@ -485,18 +485,9 @@ public class GenerateMojo extends AbstractMojo {
         if (peers == null || peers.isEmpty()) {
             return List.of();
         }
-        Set<Path> reactorRoots = new HashSet<>();
-        if (session != null && session.getProjects() != null) {
-            for (MavenProject module : session.getProjects()) {
-                if (!"pom".equals(module.getPackaging()) && module.getBasedir() != null) {
-                    reactorRoots.add(module.getBasedir().toPath());
-                }
-            }
-        }
         try {
-            List<PeerContract> contracts = PeerContracts.read(peers, reactorRoots,
-                    new AetherCoordinateResolver(repositorySystem, repositorySession,
-                            project == null ? List.of() : project.getRemoteProjectRepositories()));
+            List<PeerContract> contracts = PeerContracts.read(peers, session, project, repositorySystem,
+                    repositorySession);
             for (PeerContract contract : contracts) {
                 getLog().info("Peer '" + contract.name() + "': contract read ("
                         + contract.entities().size() + " entity file(s), " + contract.enums().size()

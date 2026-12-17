@@ -4,13 +4,20 @@ import eu.exeris.tooling.codegen.core.driver.RequiredDrivers;
 import eu.exeris.tooling.codegen.core.driver.RuntimeDriverCheck;
 import eu.exeris.tooling.codegen.java.CodegenPipeline;
 import eu.exeris.tooling.diagnostics.DiagnosticId;
+import eu.exeris.tooling.codegen.core.contract.PeerContract;
+import eu.exeris.tooling.codegen.core.contract.PeerContractException;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.project.MavenProject;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession;
 
 import java.io.File;
 import java.io.IOException;
@@ -97,6 +104,31 @@ public class VerifyRuntimeMojo extends AbstractMojo {
     List<String> runtimeClasspathElements;
 
     /**
+     * The backends this build consumes: the same configuration as the {@code generate} goal's
+     * {@code peers}, read the same way. A build that receives a peer's events needs the event
+     * provider whether or not it declares an event of its own, so this goal has to know the peers
+     * to name a missing one.
+     */
+    @Parameter
+    List<PeerDeclaration> peers;
+
+    /** The project, for the remote repositories a peer coordinate is resolved against. */
+    @Parameter(defaultValue = "${project}", readonly = true)
+    MavenProject project;
+
+    /** The running build, for the modules of the current reactor. */
+    @Parameter(defaultValue = "${session}", readonly = true)
+    MavenSession session;
+
+    /** The resolver session coordinates are resolved in. */
+    @Parameter(defaultValue = "${repositorySystemSession}", readonly = true)
+    RepositorySystemSession repositorySession;
+
+    /** The Maven resolver. */
+    @Component
+    RepositorySystem repositorySystem;
+
+    /**
      * Driver-check seam, mirroring {@code VerifyCapabilitiesMojo}'s validator and Wall seams —
      * same reason: keep the mojo's control flow (skips, message shape, failure wrapping)
      * unit-testable without writing real processor output to disk ({@code CodegenPipeline} is
@@ -104,8 +136,8 @@ public class VerifyRuntimeMojo extends AbstractMojo {
      */
     @FunctionalInterface
     interface DriverVerifier {
-        RuntimeDriverCheck.Result verify(Path metadataDir, List<Path> runtimeClasspath)
-                throws IOException;
+        RuntimeDriverCheck.Result verify(Path metadataDir, List<Path> runtimeClasspath,
+                                         List<PeerContract> peers) throws IOException;
     }
 
     /**
@@ -136,7 +168,11 @@ public class VerifyRuntimeMojo extends AbstractMojo {
 
         RuntimeDriverCheck.Result result;
         try {
-            result = verifier.verify(metadataDir.toPath(), classpath());
+            List<PeerContract> peerContracts = PeerContracts.read(peers, session, project, repositorySystem,
+                    repositorySession);
+            result = verifier.verify(metadataDir.toPath(), classpath(), peerContracts);
+        } catch (PeerContractException e) {
+            throw new MojoFailureException(DiagnosticId.PEER_CONTRACT_REFUSED.format(e.getMessage()), e);
         } catch (IOException e) {
             throw new MojoExecutionException(DiagnosticId.RUNTIME_METADATA_UNREADABLE.format(
                     "Could not read domain metadata (metadataDir=" + metadataDir + "): " + e), e);
