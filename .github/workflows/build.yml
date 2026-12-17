@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ github.job }}-jdk${{ matrix.java }}-${{ hashFiles('**/pom.xml') }}
+          key: maven-${{ github.job }}-jdk${{ matrix.java }}-${{ hashFiles('**/pom.xml', '**/tools/ci/*.sh') }}
           restore-keys: |
             maven-${{ github.job }}-jdk${{ matrix.java }}-
             maven-
@@ -81,9 +81,10 @@ jobs:
       # coordinate published or installed before the release is purged. Maven never re-fetches a
       # release it already holds, so an ~/.m2 restored by the cache above would otherwise keep
       # serving a pre-release kernel jar, or an SDK built from source, under the final version.
-      # The kernel and SDK jars are re-fetched from Central on every run; that is a few megabytes.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      # A copy that came from Central is kept: every job fetching it again at once is what Central
+      # answers with 429.
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: exeris-tooling/tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify (exeris-tooling)
         working-directory: exeris-tooling
@@ -96,6 +97,12 @@ jobs:
         # No settings file: every remote dependency comes from Central, the only
         # repository a consumer of the published POMs has.
         run: mvn -B -ntp verify
+
+      # The fixtures build in target/it-repo, which the cache above does not hold. A file they fetched
+      # from Central is copied to the repository it does hold, so the next run does not fetch it again.
+      - name: Keep what the fixtures fetched from Central
+        working-directory: exeris-tooling
+        run: tools/ci/keep-fixture-artefacts.sh exeris-app-starter-it/target/it-repo
 
       # SONAR_TOKEN is in the environment of this step and of the analysis step only, never of a
       # step that runs the pull request's build or npm scripts. A step-level `if` can read neither
@@ -219,8 +226,8 @@ jobs:
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version. The baselines are tooling coordinates,
       # which this job never installs, so the purge leaves them cached.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Psemver (the published jars)
         run: >-
@@ -276,8 +283,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Pe2e-postgres (exeris-e2e-tests)
         run: >-
@@ -315,15 +322,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml', '**/tools/ci/*.sh') }}
           restore-keys: |
             maven-${{ github.job }}-
             maven-
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Pe2e-containers (exeris-e2e-tests, exeris-app-starter-it)
         run: mvn -B -ntp -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
@@ -359,6 +366,10 @@ jobs:
         env:
           DOCKER_HOST: tcp://127.0.0.1:1
         run: mvn -B -ntp -pl exeris-app-starter-it -am verify -Dinvoker.test=app-integration-tests-no-docker
+
+      # Same reason as in the `build` job: target/it-repo is not in the cache.
+      - name: Keep what the fixtures fetched from Central
+        run: tools/ci/keep-fixture-artefacts.sh exeris-app-starter-it/target/it-repo
 
   # exeris-codegen-ts is the TypeScript / Angular emitter sibling of
   # exeris-codegen-java. It is NOT a Maven module — vitest drives its
@@ -591,8 +602,8 @@ jobs:
             maven-${{ github.job }}-
             maven-
 
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: View metadata from the processor (ViewSiteFixtureE2ETest)
         run: >-
@@ -744,8 +755,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       # The test phase only: the metadata is what this job needs, and `verify` with the rest of the
       # suite already runs in the `build` job.
@@ -826,8 +837,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       # The written project's parent, plugin and processor are this reactor's SNAPSHOTs, which no
       # remote repository holds.
@@ -891,3 +902,15 @@ jobs:
 
       - name: assemble-migration --check
         run: python3 -B tools/migration/assemble-migration.py --check
+
+  # What the two scripts keep in the Maven cache decides whether a job builds against a release of the
+  # kernel and the SDK or against a copy installed under the same version.
+  ci-scripts:
+    name: CI script tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exeris-tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Maven cache scripts
+        run: python3 -B -m unittest discover -s tools/ci -v
