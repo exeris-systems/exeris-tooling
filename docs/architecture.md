@@ -4,7 +4,7 @@ type: explanation
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Architecture
@@ -61,6 +61,7 @@ graph TD
     ts["@exeris/codegen-ts (npm)"]
 
     proc --> diag
+    core --> diag
     java --> core
     java --> diag
     cli --> java
@@ -89,7 +90,7 @@ The shape of `DomainMetadata` and its record family is defined upstream, in `exe
 
 [ADR-042](adr/ADR-042.link.md) requires that the processor and the SDK's design-time `SourceModelReader` produce the same metadata from the same source. The processor makes that executable by binding the SDK conformance kit: producer, reader and parity suites over the SDK corpus, with no facet declared unsupported and a ratchet test that keeps it that way ([processor](modules/02-processor.md)).
 
-The TypeScript side reads through `DomainMetadataSchema`, a Zod mirror of the record. `contract-coverage.ts` classifies every top-level field as `READ`, `JAVA_ONLY`, `RESERVED` or `GAP`, measured by running the orchestrator over proxied metadata, so a field added to the schema fails the TS build until someone classifies what the front does with it. No test in this repository compares the Zod schema with the SDK records, so mirroring a new SDK field is a deliberate change to `exeris-codegen-ts`.
+The TypeScript side reads through `DomainMetadataSchema`, a Zod mirror of the record. `contract-coverage.ts` classifies every top-level field as `READ`, `JAVA_ONLY`, `RESERVED` or `GAP`, measured by running the orchestrator over proxied metadata, so a field added to the schema fails the TS build until someone classifies what the front does with it. `sdk-ast-schema.spec.ts` compares each mirrored Zod schema with `test/contract/sdk-ast-projection.json`, a committed projection of the pinned SDK's AST schema that `SdkAstProjectionTest` in the processor keeps equal to the jar, so an SDK component the schema lacks, or a schema key the SDK does not declare, fails the `exeris-codegen-ts` tests unless the spec lists it with a reason. Mirroring a new SDK field is a deliberate change to `exeris-codegen-ts`.
 
 ## Extraction: refuse at the declaration
 
@@ -108,6 +109,8 @@ The TypeScript side cannot share that Java code. Its route-requirement and serve
 The pipeline has one target, the Exeris kernel ([ADR-015](adr/ADR-015-codegen-emission-strategy.md), [kernel target only](../.agents/policies/kernel-target-only.md)). For each entity in `<pkg>.domain` it writes sibling packages under `<pkg>`: `handler`, `service`, `repository`, and `event`, `graph`, `saga`, `client` where the metadata asks. Per build it writes, in the base package, `Application`, `RuntimeComponents`, `RuntimeLifecycle` and `GeneratedRoutePolicy`, plus Flyway migrations under `db/migration` and an OpenAPI 3.1 document per entity under `openapi`. Every path, with the generator and condition behind it, is a row of the [generator catalogue](generators.md).
 
 `Application.main()` boots the kernel by subsystem name and composes inside the boot callback, through `RuntimeLifecycle`, because the http subsystem reads its server handler before that callback runs; a forwarding edge handler bridges the two ([ADR-070](adr/ADR-070-generated-composition-root-seam.md)). `RuntimeComponents` and the `protected` hooks of `Application` are where an application substitutes its own service, route, executor or policy without editing generated code. The route policy is the first declared of the application's own policy and the generated one, falling back to `unmatchedRoutes()`, which is `permitAll()` unless overridden ([ADR-105](adr/ADR-105-generated-route-policy-emission.md)).
+
+A service that depends on another declares it as a peer. `exeris:contract`, bound in `exeris-app-parent`, writes the backend's contract into its jar under `META-INF/exeris/contract/`: `cap-manifest.json`, the entity and enum metadata and, when an entity declares an event, `events.json`. The consumer's build reads the peer's contract and generates the peer's types and a client in a `peers` package or directory named after the peer, and, for the events the consumer lists, a subscriber ([ADR-048](adr/ADR-048-cross-app-contract-mesh.md), [ADR-115](adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md)).
 
 ## TypeScript emission
 

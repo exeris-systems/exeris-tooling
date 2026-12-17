@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Glossary
@@ -51,6 +51,8 @@ Terms as `exeris-tooling` uses them, in alphabetical order. Each entry names the
 
 **Migration fragment.** One file under `docs/migration/<version>/` stating what a consumer sees after regenerating and what to change. The release assembles the fragments into `MIGRATION-0.x-to-1.0.md` ([format](migration/README.md)).
 
+**Peer.** Another service whose contract an application declares: the `<peer>` entry of `exeris:generate` or `--peer` of `exeris-gen`. The contract is the peer's `cap-manifest.json`, its entity and enum metadata and, when it declares events, `events.json`, read from a directory, a jar or a Maven coordinate; the generators write the peer's types and a client in a `peers` package (Java) or `peers/<name>/` directory (TypeScript), and, for the events a Java consumer lists, a subscriber ([ADR-048](adr/ADR-048-cross-app-contract-mesh.md), [ADR-115](adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md)).
+
 **Refusal.** A `javac` error from the processor, or a run failure from the pipeline, on a declaration the generated application cannot serve, carrying its own identifier. A refused pipeline run writes nothing.
 
 **Route requirement.** What a generated route demands of its caller: `PERMIT_ALL`, `AUTHENTICATED`, `ANY_SCOPE` over the declared permissions, or none. Derived by `RouteRequirements`; the nearest declaration wins ([ADR-105](adr/ADR-105-generated-route-policy-emission.md)).
@@ -64,6 +66,8 @@ Terms as `exeris-tooling` uses them, in alphabetical order. Each entry names the
 **Tested triple.** The tooling, kernel and SDK versions one tooling release was built and tested against, named by `exeris-app-bom` ([ADR-091](adr/ADR-091-opt-in-application-starter.md)).
 
 **Two-pass build.** The first build of a project: `mvn compile -Dexeris.codegen.skip=true` to let the processor write metadata, then an ordinary build, because `exeris:generate` runs before the `compile` that writes what it reads.
+
+**Workspace.** A root POM that aggregates several services, written by `exeris-initializr` with `--topology=workspace`, with one directory per service and an `exeris-workspace.json` ([initializr](modules/08-initializr.md)).
 
 ## Where this does not apply
 

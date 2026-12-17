@@ -60,7 +60,7 @@ import java.util.Map;
  *       handler through {@code RuntimeLifecycle.edgeHandler(handlerSlot)},
  *       binds it via {@code ScopedValue.where(HTTP_SERVER_HANDLER)},
  *       and drives {@code KernelBootstrap.builder().selector(
- *       BootstrapSelector.forNames(subsystems())).build().boot(() -> new
+ *       BootstrapSelector.forNames(subsystems().split(","))).build().boot(() -> new
  *       RuntimeLifecycle(handlerSlot,
  *       components(transactionalExecutor())).run())}.
  *       The {@code transactionalExecutor()} method is {@code protected}

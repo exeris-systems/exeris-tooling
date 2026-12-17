@@ -4,7 +4,7 @@ type: howto
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Add the tooling to a build
@@ -13,7 +13,7 @@ last-verified: 2026-11-08
 
 **Goal:** put the processor and the codegen goals into the build, know which kernel and SDK versions come with them, and lay the entities out the way the processor requires.
 
-> **Verified against** exeris-tooling `main` at commit `b70edc67` (`0.11.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`, 2026-11-08. Snippets are quoted or adapted from the cited file. If a snippet and its source disagree, **the source wins and this guide is the defect**.
+> **Verified against** exeris-tooling `main` at commit `e389df97` (`0.12.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`, 2026-12-17. Snippets are quoted or adapted from the cited file. If a snippet and its source disagree, **the source wins and this guide is the defect**.
 
 ## Prerequisites
 
@@ -26,26 +26,26 @@ last-verified: 2026-11-08
 
 Two routes, both written out in full in the repository [README](../../README.md#quick-start-an-application-on-the-starter):
 
-- **Route 1, the parent.** Inherit `eu.exeris:exeris-app-parent`. It runs the processor, binds `exeris:generate` at `generate-sources` and `exeris:verify-capabilities` plus `exeris:verify-runtime` at `process-classes`, and puts the generated migrations and OpenAPI documents on the classpath. Depend on `eu.exeris:exeris-app-starter` (type `pom`) for what the generated code compiles against.
+- **Route 1, the parent.** Inherit `eu.exeris:exeris-app-parent`. It runs the processor, binds `exeris:generate` at `generate-sources` and `exeris:verify-capabilities`, `exeris:verify-runtime` and `exeris:contract` at `process-classes`, and puts the generated migrations and OpenAPI documents on the classpath. Depend on `eu.exeris:exeris-app-starter` (type `pom`) for what the generated code compiles against.
 - **Route 2, a build that already has a parent.** Import `eu.exeris:exeris-app-bom` and copy the build block the README gives. Nothing checks that copy against the parent by building it; review does.
 
-What each of the three POMs holds is on the [application BOM, parent and starter](../modules/09-app-starter.md) page. Neither carries a JDBC driver or a logging backend: those stay your choice.
+What each of the three POMs holds is on the [application BOM, parent and starter](../modules/09-app-starter.md) page. None of them carries a JDBC driver or a logging backend: those stay your choice.
 
 ### 2. Know what the version pins
 
 `exeris-app-bom` names the kernel and SDK versions one tooling release was built and tested against.
 
-Source: `exeris-app-bom/pom.xml`, the `<properties>` block (adapted, the Jackson property and its comment removed).
+Source: `exeris-app-bom/pom.xml`, the `<properties>` block (adapted: the Jackson, H2 and Testcontainers properties and their comments removed).
 
 ```xml
 <properties>
-    <exeris.tooling.version>0.11.0</exeris.tooling.version>
-    <exeris.kernel.version>0.13.1</exeris.kernel.version>
+    <exeris.tooling.version>0.12.0-SNAPSHOT</exeris.tooling.version>
+    <exeris.kernel.version>0.13.2</exeris.kernel.version>
     <exeris.sdk.version>0.13.3</exeris.sdk.version>
 </properties>
 ```
 
-These are the pins of the 0.11.0 BOM, the version the README's snippets name. The 0.12.0 BOM pins kernel `0.13.2`, SDK `0.13.3` and `jackson3.version` `3.3.0`, the Jackson 3 line that kernel's BOM manages. The 0.10.0 BOM pins kernel and SDK `0.12.0`. Overriding `exeris.kernel.version` or `exeris.sdk.version` leaves the combination the tooling's suites ran against ([ADR-091](../adr/ADR-091-opt-in-application-starter.md)).
+The BOM also pins `jackson3.version` (`3.3.0`), the Jackson 3 line that kernel's BOM manages, and the H2 and Testcontainers versions the generated integration tests use. A released BOM carries release versions in place of `0.12.0-SNAPSHOT`. Overriding `exeris.kernel.version` or `exeris.sdk.version` leaves the combination the tooling's suites ran against ([ADR-091](../adr/ADR-091-opt-in-application-starter.md)).
 
 ### 3. Put each entity in a `.domain` package
 
@@ -84,7 +84,7 @@ mvn compile -Dexeris.codegen.skip=true
 mvn verify
 ```
 
-Do not `clean` between the two. The reason, and why the same two passes follow every change to an entity source, are in the README's [two-pass section](../../README.md#the-first-build-takes-two-passes).
+Do not `clean` between the two. The same two passes follow every change to an entity source: `exeris:generate` compares each metadata file's `sourceDigest` with the entity source and, when the metadata is older, stops with `EXT-PLUG-2008` and names the two commands. The reason is in the README's [two-pass section](../../README.md#the-first-build-takes-two-passes).
 
 ## Verify
 

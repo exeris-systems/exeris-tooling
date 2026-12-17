@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Application BOM, parent and starter
@@ -19,7 +19,7 @@ The generators never emit any of them, nor any other build file. An application 
 
 | Module | Parent | Holds |
 |---|---|---|
-| `exeris-app-bom` | none | `dependencyManagement` for `exeris-processor`, `exeris-app-starter`, `exeris-kernel-spi`, `exeris-kernel-core`, `exeris-kernel-community`, `exeris-kernel-community-testkit`, `exeris-sdk-annotations`, `exeris-sdk-composition-runtime`, Jackson 3 `jackson-databind` and `com.h2database:h2`; `pluginManagement` for `exeris-codegen-maven-plugin` |
+| `exeris-app-bom` | none | `dependencyManagement` for `exeris-processor`, `exeris-app-starter`, `exeris-kernel-spi`, `exeris-kernel-core`, `exeris-kernel-community`, `exeris-kernel-community-testkit`, `exeris-sdk-annotations`, `exeris-sdk-composition-runtime`, Jackson 3 `jackson-databind`, `com.h2database:h2` and `org.testcontainers:testcontainers-postgresql`; `pluginManagement` for `exeris-codegen-maven-plugin` |
 | `exeris-app-parent` | `exeris-app-bom` | The build, below |
 | `exeris-app-starter` | `exeris-app-bom` | The dependencies, below |
 
@@ -39,7 +39,7 @@ It manages `com.h2database:h2` at `h2.version` ([ADR-091](../adr/ADR-091-opt-in-
 |---|---|
 | Compiler | `maven.compiler.release` 25; `exeris-processor` on `annotationProcessorPaths` |
 | Enforcer | JDK `[25,)` and Maven `[3.9,)`, each failing with one line |
-| Codegen | `exeris:generate` at `generate-sources`; `exeris:verify-capabilities`, `exeris:verify-runtime` and `exeris:contract` at `process-classes` |
+| Codegen | `exeris:generate` at `generate-sources`; `exeris:verify-capabilities`, `exeris:verify-runtime` and `exeris:contract` at `process-classes` (`-Dexeris.contract.skip=true` opts out of the contract) |
 | Resources | `src/main/resources`, and `db/migration/**` and `openapi/**` from `src/main/generated/java`, so the migrations and the OpenAPI document reach the classpath |
 | Launchable jar | `maven-dependency-plugin` 3.8.1 `copy-dependencies` at `package` writes the runtime jars to `target/lib/` (`pom`-type artefacts excluded; `-Dmdep.skip=true` skips it). `maven-jar-plugin` 3.4.2 writes `Class-Path` (`lib/`, a SNAPSHOT named by its base version), `Enable-Native-Access: ALL-UNNAMED` and, when `exeris.mainClass` is set, `Main-Class`. The property is declared empty, which writes no `Main-Class`. `java -jar target/<finalName>.jar` then starts the application from any directory ([ADR-091](../adr/ADR-091-opt-in-application-starter.md) Amendment 8). The kernel's `eu.exeris` jars are not preview-compiled, so no JVM flag is needed |
 | Surefire | 3.2.5, which runs the JUnit 5 generated tests with no provider declared |

@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-09-27
+last-verified: 2026-12-17
 ---
 
 # Review rules for `exeris-tooling`

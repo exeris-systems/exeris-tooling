@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Codegen core
@@ -21,7 +21,7 @@ It depends on no emission library. JavaPoet stays in [codegen-java](04-codegen-j
 |---|---|
 | Group and artifact | `eu.exeris:exeris-codegen-core` |
 | Published | Yes, to Maven Central |
-| Compile dependencies | `exeris-sdk-source-model`, `exeris-sdk-composition-spec`, Jackson 2 `jackson-databind` and `jackson-datatype-jsr310` |
+| Compile dependencies | `exeris-sdk-source-model`, `exeris-sdk-composition-spec`, `exeris-diagnostics`, Jackson 2 `jackson-databind` and `jackson-datatype-jsr310` |
 | Test dependencies | JUnit Jupiter, AssertJ, ArchUnit |
 
 The `ban-host-and-kernel-runtime` enforcer execution holds the resolved graph free of host frameworks and of the kernel runtime. `CodegenCoreArchitectureTest` holds the bytecode: no `javax.lang.model..` other than `Modifier`, no `javax.annotation.processing..`, no clock and no randomness ([DomainMetadata contract](../../.agents/policies/domain-metadata-contract.md), [codegen determinism](../../.agents/policies/codegen-determinism.md)).
@@ -33,20 +33,20 @@ The `ban-host-and-kernel-runtime` enforcer execution holds the resolved graph fr
 | Type | Guarantee |
 |---|---|
 | `generator.KernelArtifactGenerator` | One per artifact kind. `generate(DomainMetadata)` returns one `GeneratedFile` or `null` when the generator does not apply. `generateMultiple(metadata)` returns zero or more, and `generateMultiple(metadata, build)` sees every entity of the build; the defaults delegate down the chain. `ArtifactType` names the artifact kind |
-| `generator.GeneratorRegistry` | An ordered list of generators. `generateAll(metadata, build)` runs each one whose `supports` holds, in registration order, and drops `null` results; `generateAll(metadata)` treats the entity as a build of one |
+| `generator.GeneratorRegistry` | An ordered list of generators. `generateAll(metadata, build)` runs each one whose `supports` holds, in ascending `priority()` order (registration order among equal priorities; the default is 100), and drops `null` results; `generateAll(metadata)` treats the entity as a build of one |
 | `generator.GeneratedFile` | One emitted file: its package (or directory), its file name without extension, its content, its `ArtifactType` and its extension, `java` by default |
 
 The build-time pipeline in `exeris-codegen-java` iterates `generateMultiple(metadata, build)` on every registered generator and does not consult `supports`; a generator decides inside `generate` whether to write a file. [ADR-097](../adr/ADR-097-generator-catalogue-and-launchable-generator.md) obligation 9 keeps the generator catalogue off this interface, because the interface is public.
 
 ### Output tree ownership
 
-`OutputWriter` writes generated files and records every relative path it writes. `pruneOrphansAndWriteManifest()` deletes each path the previous run's `.exeris-codegen-manifest` listed and this run did not write, prunes the directories that leaves empty, and writes the new manifest, sorted. A file that never appeared in a manifest is never deleted. `countOrphans()` lets a caller ask what a prune would delete before it runs one, which is how the pipeline refuses to wipe a committed tree on empty metadata (`EXT-PLUG-2001`).
+`OutputWriter` writes generated files and records every relative path it writes. `pruneOrphansAndWriteManifest()` deletes each path the previous run's `.exeris-codegen-manifest` listed and this run did not write, prunes the directories that leaves empty, and writes the new manifest, sorted. A file that never appeared in a manifest is never deleted. `countOrphans()` lets a caller ask what a prune would delete before it runs one, which is how the pipeline refuses to wipe a committed tree on empty metadata (`EXT-PLUG-2001`). `preserve(path)` keeps a file the previous manifest listed, when it is still present, in this run's manifest without rewriting it.
 
 ### Derivations shared with the emitted code
 
 | Type | Derives | Read by |
 |---|---|---|
-| `driver.RequiredSubsystems` | The subsystem names the emitted `Application.subsystems()` returns: `http`, `persistence` and `crypto` always; `graph`, `flow`, `events`, `security`, `storage` when some entity needs them. The order is fixed whatever order the domains arrive in | `KernelApplicationGenerator`; `KernelIntegrationScope`, which withholds the generated integration tests from a build that boots `graph` or `storage` |
+| `driver.RequiredSubsystems` | The subsystem names the emitted `Application.subsystems()` returns: `http`, `persistence` and `crypto` always; `graph`, `flow`, `events`, `security`, `storage` when some entity needs them. The order is fixed whatever order the domains arrive in | `KernelApplicationGenerator`; `KernelIntegrationScope`, which withholds the generated integration tests from a build that boots `graph` or `storage`, carries a `@CapabilityModule`, or has a tenant-partitioned entity whose routes demand no identity |
 | `driver.RequiredDrivers` | The kernel SPIs a provider must be registered for: `SubsystemProvider`, `PersistenceProvider` and `HttpProvider` always; `EventProvider`, `GraphProvider`, `FlowProvider`, `BlobStorageProvider` on the same predicates as the subsystems. `crypto` is deliberately absent: no emitted artifact uses it | `exeris:verify-runtime` |
 | `driver.RuntimeDriverCheck` | Which of those SPIs have no `META-INF/services` entry anywhere on a classpath. A file lookup: no consumer class is loaded | `exeris:verify-runtime` |
 | `access.RouteRequirements` | The requirement each generated route carries: `PERMIT_ALL`, `AUTHENTICATED`, `ANY_SCOPE` over the declared scopes, or none. The nearest declaration wins, and an action's list replaces its entity's | `KernelApplicationGenerator`, the OpenAPI security builders |
@@ -79,7 +79,9 @@ The `contract` package reads what another backend publishes under `META-INF/exer
 
 ### Also in the module
 
-`MetadataLoader` reads `exeris-metadata/*.json` into a type the caller names, in file-name order, ignoring unknown properties. The Java pipeline does not call it: `CodegenPipeline.loadMetadata` reads the same files by the same `inCreate` and `inUpdate` rule and additionally resolves enum types and skips the `enum_` and `capability_` files. `CodegenContext` is a record of generation options that no main code in the reactor constructs.
+`DomainMetadataDefaults` writes into a metadata tree, before it is bound, the defaults the `DomainMetadata` record cannot express: `restApi` `true` when the key is absent, and `false` for an absent `inCreate` or `inUpdate`. It also reads the `standaloneSaga` key, which marks a `@Saga` type with no `@ExerisDomain`. `LoadedDomains` holds a build split by that key into its entities and its standalone sagas.
+
+`MetadataLoader` reads `exeris-metadata/*.json` into a type the caller names, in file-name order, ignoring unknown properties and applying `DomainMetadataDefaults`. The Java pipeline does not call it: `CodegenPipeline.loadDomains` reads the same files with the same defaults and additionally resolves enum types, skips the `enum_` and `capability_` files and splits the build. `CodegenContext` is a record of generation options that no main code in the reactor constructs.
 
 ## Hot path
 
@@ -94,7 +96,7 @@ None: build-time. Everything here runs inside `exeris:generate`, the `verify-*` 
 | A capability module's classes cross the Wall | `CapTierWallException` with its `violations()`, printed as `EXT-PLUG-2203` |
 | A class file cannot be read during the Wall scan | `IOException`, printed as `EXT-PLUG-2204` |
 | An unparseable version range | `IllegalArgumentException` from `VersionRange.parse` |
-| A peer's contract is refused: the location does not exist, is a file that is not a `.jar`, holds no manifest or no contract directory, has a manifest below `schemaVersion` 2 or without one, has an unreadable JSON file, a file over 16 MiB or an entity with no `schemaVersion`, or the peer is declared twice, has an unusable name or lies inside the current reactor | `PeerContractException` naming the peer. The Maven plugin prints it as `EXT-PLUG-2006` |
+| A peer's contract is refused: the location does not exist, is a file that is not a `.jar`, holds no manifest or no contract directory, has a manifest below `schemaVersion` 2 or without one, has an unreadable JSON file, a file over 16 MiB or an entity with no `schemaVersion`; the peer lists events and the contract has no `events.json`, one whose `schemaVersion` is not 1, or one that does not carry a listed event; or the peer is declared twice, has an unusable name or lies inside the current reactor | `PeerContractException` naming the peer. The Maven plugin prints it as `EXT-PLUG-2006` |
 | A required SPI has no registration on the runtime classpath | A `RuntimeDriverCheck.Result` whose `missing()` is non-empty; `exeris:verify-runtime` fails with `EXT-PLUG-2302`. `scanned()` is carried so a pass over an empty classpath cannot read as a pass |
 | A metadata file named to `MetadataLoader.load` does not exist | `IOException` naming the path |
 

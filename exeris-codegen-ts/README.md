@@ -70,8 +70,11 @@ Options:
   --api-base <path>      Prefix in front of every generated service URL (default: "" —
                          the emitted client requests exactly what the emitted
                          kernel router serves)
+  --app-name <name>      Application name: the app title, route titles and the scaffold's
+                         package name (default: "Exeris Foundation")
   --framework <name>     Target framework: angular only; any other value is refused (default: "angular")
   --styling <name>       Accepted and printed; no generator reads it (default: "tailwind")
+  --backend <name>       Backend target: KERNEL only (default: "KERNEL")
   --no-zod               Skip Zod schema generation
   --no-services          Skip service generation
   --no-forms             Skip form component generation
@@ -113,7 +116,7 @@ Options:
                        default: "Exeris Foundation")
 ```
 
-Without `--views-only` the file holds every configuration key at its default. With it, the entity
+Without `--views-only` the file holds every configuration key that has a default, at its default. With it, the entity
 generators (services, forms, lists, details, stores, sagas, events, Zod schemas and tests) are off,
 so for metadata that declares no entity or enum a run emits the `@View` pages, their routes and
 `view.routes.ts`, and nothing else. An entity or enum still gets its types, the enum module and the
@@ -126,9 +129,9 @@ exeris-gen generate
 
 ## Configuration File
 
-Create `exeris-codegen.json` in your project root. Every field below is also a CLI flag;
-a flag **only** overrides the file when you actually type it, so the file is the place to
-put settings you want to keep.
+Create `exeris-codegen.json` in your project root. A key that has a CLI flag, such as
+`inputPath` for `--input`, takes the flag's value only when you actually type the flag, so the
+file is the place to put settings you want to keep. A key marked file-only below has no flag.
 
 
 ```json
@@ -155,7 +158,10 @@ put settings you want to keep.
     "StarRating": { "import": "../blocks/star-rating.component", "symbol": "StarRatingComponent" }
   },
   "viewHeading": "title",
-  "eventBusEndpoint": "/orders/events"
+  "eventBusEndpoint": "/orders/events",
+  "render": "ssg",
+  "siteUrl": "https://example.com",
+  "sitemap": true
 }
 ```
 
@@ -184,7 +190,7 @@ flag.
 
 ### `customBlocksDir`: CUSTOM blocks found by their selector
 
-Since 0.12 a CUSTOM block needs no `customBlocks` entry. The CLI reads `customBlocksDir` before it
+A CUSTOM block needs no `customBlocks` entry. The CLI reads `customBlocksDir` before it
 composes the run and resolves each `customType` without an entry from a component in it. `customBlocks`
 stays as an override: an entry wins, and its `customType` is not looked up.
 
@@ -298,8 +304,10 @@ next run, the previous manifest decides what it may replace and delete.
 a seed: an app that has one keeps it, and the run drops it from the manifest.
 
 **Owned scaffold files** are rewritten on every run from the metadata: `src/app/app.routes.generated.ts`
-(every route, with its guards), `src/app/shell/app-shell.component.ts` (the navigation) and, under
-`render: 'ssg'`, `src/app/app.routes.server.generated.ts`. The seeds `app.routes.ts` and
+(every route, with its guards), `src/app/shell/app-shell.component.ts` (the navigation),
+`src/app/layouts/<layout>.layout.ts` for each distinct `@View.layout`, kebab-cased, `src/app/shell/not-found.component.ts`
+when no view is routed at `404`, `src/favicon.ico` and, under `render: 'ssg'`, `src/app/app.routes.server.generated.ts`,
+`exeris-postbuild.mjs` and, with `sitemap`, `src/robots.txt` and `src/sitemap.xml`. The seeds `app.routes.ts` and
 `app.component.ts` only compose them.
 
 | On disk | Without `--overwrite` | With `--overwrite` |
@@ -409,7 +417,7 @@ With `"render": "ssg"` (or `--render ssg`) the scaffold is a static site: `ng bu
 file for each page it can render at build time, and a static file host serves them. The default,
 `"csr"`, is a browser-only app.
 
-`ssg` adds four files, three of them seeds and one owned:
+`ssg` adds four files, three of them seeds and one owned, besides the post-build step:
 
 - `src/main.server.ts`, the server entry the build bootstraps for each prerendered route;
 - `src/app/app.config.server.ts`, the browser configuration plus
@@ -419,6 +427,7 @@ file for each page it can render at build time, and a static file host serves th
 - `src/app/app.routes.server.generated.ts`, owned: rewritten on every run, it holds the render mode of
   every route derived from the metadata.
 
+It also writes the owned `exeris-postbuild.mjs` (see [the not-found page](#the-not-found-page-and-404html)),
 and changes four: `angular.json` (`"server": "src/main.server.ts"`, `"outputMode": "static"`),
 `package.json` (`@angular/ssr`, `@angular/platform-server`), `tsconfig.app.json` (the server entry)
 and `app.config.ts` (`provideClientHydration(withEventReplay())`, so the browser takes over the
@@ -451,6 +460,29 @@ builder options belong to the app that owns them. Under `render: 'ssg'`, the gen
 `view.routes.server.ts` next to `view.routes.ts`, exporting `viewServerRoutes: ServerRoute[]` for your
 `app.routes.server.ts` to spread.
 
+### The not-found page and `404.html`
+
+The `PAGE` view whose `route` is `404` is the not-found page, and `notFoundRoutes` in the owned
+`app.routes.generated.ts` routes `**` to it. With no such view the scaffold writes the owned
+`shell/not-found.component.ts` and routes it at `404` and as `**`. Two views routed at `404` fail
+generation. Under `render: 'ssg'`, `404` is prerendered, the owned `exeris-postbuild.mjs` copies it
+to `404.html`, and the scaffold's `package.json` builds with `ng build && node exeris-postbuild.mjs`;
+a kept `package.json` whose build script lacks the step makes the run print a warning. Under
+`csr` the post-build step is not generated, and a kept `package.json` that still runs it makes the
+run print a warning. A not-found view that reads entity data is not
+prerendered, so the post-build step fails until it reads none.
+
+### `sitemap` and `siteUrl`: `sitemap.xml` and `robots.txt`
+
+Under `render: 'ssg'` with the scaffold on, `"sitemap": true` writes the owned `src/sitemap.xml`
+and `src/robots.txt`, and the generated `angular.json` copies both to the build output. The sitemap
+lists the prerendered `@View` pages, sorted, with no `lastmod`; `robots.txt` allows every agent and
+names the sitemap. With no prerendered page there is no `sitemap.xml`, and `robots.txt` names none.
+`siteUrl` is an absolute `http(s)` URL, with an optional path prefix and no query or fragment, that
+the `<loc>` entries are built from. `sitemap` without `siteUrl` stops generation with
+`SitemapConfigError`. Both keys are file-only. `angular.json` is a seed, so an app that already
+has one adds the two asset entries itself.
+
 ## Peer contracts (mesh)
 
 An app that talks to a peer service can generate that peer's DTOs instead of retyping them
@@ -479,7 +511,7 @@ Maven repository (`mavenLocalRepository`, default `~/.m2/repository`), then down
 repository's `.sha1` before use, and is not cached; a SNAPSHOT resolves from the local repository only; no
 credential is read.
 
-A run with peers and no local entity, enum or view emits only the contracts, at the output root
+A run with peers and no local entity, enum, view or standalone saga emits only the contracts, at the output root
 (`<output>/peers/<name>/`), with no Angular app scaffold — for a consumer that is not an Angular app.
 
 Three things to know:
@@ -497,7 +529,7 @@ second mode. What is emitted is the peer's DTOs and, for each entity that serves
 (`restApi`, which defaults to true), a **client**: `new OrderClient(http, origin)`, with the app's
 `HttpClient` and the peer's scheme and authority, requesting the path your own `OrderService` would
 and exported from that peer's barrel only. An entity with `restApi = false` keeps its types and has
-no client. A run with no local entity, enum or view writes no client, since its consumer need not be
+no client. A run with no local entity, enum, view or standalone saga writes no client, since its consumer need not be
 an Angular app, and neither does a run with `--no-services`. The capability registry is the next slice.
 
 ## Generated Structure
@@ -574,11 +606,17 @@ holding the declared steps in order, their status, progress, an estimated time r
 screen-reader announcements — everything a progress UI needs, derived from the metadata you
 already wrote.
 
-**It tracks a run; it does not perform one.** No transport is emitted, because there is nothing
-to emit it against: the generated backend registers no saga route, the generated OpenAPI
-document describes none, and the kernel flow SPI exposes no per-execution handle to build one
-from. Saga *orchestration* is generated on the Java side (`<Entity>SagaOrchestrator`, driven by
-the flow engine); how a browser observes it is your application's decision.
+**It tracks a run; it does not perform one.** No transport for observing a run is emitted: the
+kernel flow SPI exposes no per-execution handle to build one from. Saga *orchestration* is
+generated on the Java side (the flow definition `saga/<Flow>.java`, run by the kernel flow engine); how a browser
+observes it is your application's decision. A saga and each of its steps carry their `description`
+into the machine as TSDoc.
+
+A saga whose trigger is `API` has one route, `POST {base}/{id}/saga` ([ADR-113](https://github.com/exeris-systems/exeris-tooling/blob/main/docs/adr/ADR-113-saga-trigger-reaches-the-generated-application.md)),
+and the entity's service gets `startSaga(id)`, answering `<Entity>SagaStart` with the instance and
+correlation ids. The detail view renders a start button (`data-testid="saga-start"`) beside the
+entity's action buttons. A `@Saga` declared without `@ExerisDomain` is a standalone saga: it gets
+`sagas/<name>.saga.ts` and an export from the barrel, and nothing else.
 
 So you drive it:
 
@@ -669,6 +707,19 @@ them. A live-view client whose stream routes demand identity sends the token its
 demands it: its `POST` carries `Authorization: Bearer <AuthService.token()>` while a token is held.
 A stream client on a public or undeclared route sends no token.
 
+## What the entity pages show
+
+- **An entity with `restApi = false`** has no route on the kernel application, so it gets its types,
+  Zod schema, event handler and saga machine, and no service, store, list, form or detail component,
+  stream client, route, navigation entry, proxy rule or route requirement.
+- **A list search box** (`data-testid="list-search"`) appears when the entity's `uiMetadata.searchable`
+  is `true` and a `@Field(searchable)` String field exists; it sends the list route's `search`
+  parameter, trimmed and cut to 100 characters, when the text is committed.
+- **Action buttons** read `@Action(label)`; the title-cased method name is the fallback for a blank label.
+  An action parameter that is not required may be left `undefined` in the service method.
+- **Event interfaces** declare the fields the publisher sends: the event's `payloadFields` without its
+  `sensitiveFields`, and no `occurredAt`, `userId` or `correlationId`.
+
 ## Grouped forms and detail views (@UIGroup)
 
 When an entity's metadata declares `@UIGroup` sections (`uiMetadata.groups` is non-empty), the generated
@@ -680,7 +731,7 @@ create/edit form and detail view components organise fields into their declared 
 - **Test attributes**: Each group `<section>` or `<details>` element carries `data-testid="group-<name>"`.
 - **Field layout**: Fields listed in a group render inside it in the group's declared field order. Fields listed in a group but not rendered by that view (for example, `inCreate = false` in a create form, or hidden fields in a detail view) are skipped.
 - **Ungrouped fields**: Fields not assigned to any group continue to render after all group sections, exactly as in ungrouped forms and detail views.
-- **Entities without groups**: An entity without `@UIGroup` sections emits byte-identical output to earlier releases.
+- **Entities without groups**: An entity without `@UIGroup` sections renders its fields with no group section.
 
 ## Type Mapping
 
@@ -692,7 +743,7 @@ create/edit form and detail view components organise fields into their declared 
 | `BigDecimal`, `BigInteger` | `string` (exact digits) | `<input type="text">` with `inputmode` `decimal` / `numeric` |
 | `LocalDate` | `string` | `<input type="date">` |
 | `LocalDateTime` | `string` | `<input type="datetime-local">` |
-| `Instant`, `ZonedDateTime` | `string` | `<input type="text">` holding the ISO-8601 value, zone included |
+| `Instant`, `OffsetDateTime`, `ZonedDateTime` | `string` | `<input type="text">` holding the ISO-8601 value, zone included |
 | `UUID` | `string` | `<input type="text">` |
 | `UUID` holding a `MANY_TO_ONE` foreign key, the target generated with its service | `string` | `<select>` of the target's records (`findAll()`), valued by the target's primary key (`id`, or the field `primaryKeyField` names) and labelled by `@Relationship.displayField` (the key when that is empty) |
 | an `enum` the processor emitted | the enum's string union | `<select>` |
