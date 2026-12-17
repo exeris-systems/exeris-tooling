@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Maven plugin
@@ -120,7 +120,9 @@ None: build-time. Each goal runs once per module per build.
 | `generate` | Writing the generated integration-test tree fails | Error `EXT-PLUG-2005` |
 | `generate` | `exeris.integrationTests` on a build the integration tests do not boot: a tenant-partitioned entity whose routes declare no access or are public, a graph entity, a `@Blob` field or a `@CapabilityModule` | Warning `EXT-GEN-3105` naming the reason; nothing written or pruned in that root |
 | `generate` | A generated import's artifact, or the database under `exeris.integrationTests` (H2; PostgreSQL's driver for a tenant build), is not on the classpath | Warning `EXT-PLUG-2004` naming `groupId:artifactId`; `javac` fails next on a missing import, the integration tests on a missing driver; add H2, or Testcontainers' PostgreSQL module and the PostgreSQL driver for a tenant build, at test scope (ADR-058 Amendments 1 and 2) |
-| `generate` | A refusal from the pipeline (`EXT-PROC-1033`, `EXT-GEN-3003`) | Failure carrying the pipeline's message |
+| `generate` | An entity's `sourceDigest` differs from the one recomputed from its source: the metadata is older than the source | Failure `EXT-PLUG-2008` naming the entity and the two passes; nothing written |
+| `generate` | A refusal from the pipeline: an entity outside a `.domain` package (`EXT-PROC-1033`), a field type the repository cannot store (`EXT-GEN-3003`), a `SCHEDULED` saga trigger (`EXT-PROC-1036`), an `EVENT` trigger that matches no `@DomainEvent` of the build or more than one (`EXT-PROC-1038`) | Failure carrying the pipeline's message |
+| `generate` | Two events, own or a peer's listed ones, that cannot be registered together | Failure `EXT-PLUG-2009`; nothing written |
 | `generate`, `verify-capabilities` | The capability graph does not resolve | Failure `EXT-PLUG-2201`, every problem listed |
 | `verify-capabilities` | Capability metadata cannot be read | Error `EXT-PLUG-2202` |
 | `verify-capabilities` | A capability module's classes cross the Wall | Failure `EXT-PLUG-2203` |

@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Annotation processor
@@ -85,10 +85,10 @@ Every diagnostic is printed through one method, `print`, which `ProcessorArchite
 
 | Situation | What the author sees |
 |---|---|
-| A declaration the generated application cannot serve: wrong element kind, contradictory data scope, a `UNIVERSE` entity without its tenant or shared-scope field, a primary key that is not a `UUID` field, a reserved stream frame name, an unbindable action parameter, an inconsistent saga step order, `@Schedule`, a misplaced `@Blob` | A `javac` error, `EXT-PROC-1001` and `1003` to `1032`. Compilation fails |
+| A declaration the generated application cannot serve: wrong element kind, contradictory data scope, a `UNIVERSE` entity without its tenant or shared-scope field, a primary key that is not a `UUID` field, a reserved stream frame name, an unbindable action parameter, an inconsistent saga step order, `@Schedule`, a misplaced `@Blob`, a declaration only the HTTP surface serves (an `@Action`, `realTimeApi`, a `@Blob` field, `internalClient`, an `API` saga trigger or a handler-published `@DomainEvent`) on an entity with `restApi = false`, a `SCHEDULED` saga trigger, an `API` trigger on a standalone saga, an `EVENT` trigger with no source or topic | A `javac` error, `EXT-PROC-1001`, `1003` to `1032` (`1013` is retired) and `1035` to `1038`. Compilation fails |
 | An entity whose package does not end in `.domain`, or that lacks a getter or setter the generated code calls | `EXT-PROC-1033`, `EXT-PROC-1034` (one per missing accessor; Lombok `@Getter`, `@Setter`, `@Data` and `@Value` count). Skipped under `-Aexeris.metadataOnly` |
 | Extraction of one element throws | A `javac` error, `EXT-PROC-1002`, with the exception's `toString()`; no file is written for that element. The stack trace needs `-Aexeris.verbose=true` |
-| A deprecated attribute or an attribute with no effect | A warning, `EXT-PROC-1101` to `1109`; the build continues |
+| A deprecated attribute or an attribute with no effect, such as `@RouteAccess`, `permissions` or `@NavMenu` on a `restApi = false` entity | A warning, `EXT-PROC-1101` to `1111` (`1104` and `1107` are retired); the build continues |
 | Strict audit findings | Warnings `EXT-PROC-1201` to `1203`, only under `-Aexeris.strict` |
 
 The full list of what `KernelAccessors` derives for `EXT-PROC-1034` is in that class's Javadoc.
@@ -105,6 +105,8 @@ Trade-off: the processor refuses at the declaration, which puts every refusal in
 | [ADR-104](../adr/ADR-104-declared-primary-key-uuid-only.md) | A declared primary key is a `UUID` |
 | [ADR-044](../adr/ADR-044-tooling-sse-stream-emitter-shape.md) | Reserved stream frame names and the real-time refusal on tenant-partitioned entities |
 | [ADR-108](../adr/ADR-108-blob-field-routes.md) | `@Blob` refused on a `GLOBAL` entity and on a field that is not a `BlobRef` |
+| [ADR-112](../adr/ADR-112-restapi-decides-the-http-surface-and-internalclient-the-java-client.md) | `restApi = false` leaves an entity without routes; the declarations only routes serve are refused or warned |
+| [ADR-113](../adr/ADR-113-saga-trigger-reaches-the-generated-application.md) | The saga trigger reaches the generated application; the triggers it cannot honour are refused |
 
 ## Where this does not apply
 

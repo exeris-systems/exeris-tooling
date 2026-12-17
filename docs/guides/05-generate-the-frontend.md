@@ -4,7 +4,7 @@ type: howto
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Generate the frontend
@@ -13,7 +13,7 @@ last-verified: 2026-11-08
 
 **Goal:** generate the frontend of the whole corpus, read what the `presentation` scenario's `EmployeeDirectory` page and `Employee` entity become, and build and test the result.
 
-> **Verified against** exeris-tooling `main` at commit `b70edc67` (`0.11.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`, 2026-11-08. The input is the metadata `SdkExamplesE2ETest` writes to `exeris-e2e-tests/target/sdk-examples/app/target/classes/exeris-metadata`, and generated snippets are quoted from the application `exeris-codegen-ts/scripts/gen-sdk-examples-app.mjs` writes from it. If a snippet and its source disagree, **the source wins and this guide is the defect**.
+> **Verified against** exeris-tooling `main` (`0.12.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`. The input is the metadata `SdkExamplesE2ETest` writes to `exeris-e2e-tests/target/sdk-examples/app/target/classes/exeris-metadata`, and generated snippets are quoted from the application `exeris-codegen-ts/scripts/gen-sdk-examples-app.mjs` writes from it. If a snippet and its source disagree, **the source wins and this guide is the defect**.
 
 ## Prerequisites
 
@@ -75,7 +75,7 @@ export class EmployeeDirectoryPageComponent implements OnInit {
 }
 ```
 
-Each `@Region` is a `<section>` named by its slot, each `@Block` an element of its type. The `ENTITY` binding injects `EmployeeStore` and loads it; the `ACTION` binding becomes a click handler for you to fill in. `@View(route = "/people")` becomes the page's route, which the owned `src/app/app.routes.generated.ts` holds, rewritten on every run, and also uses as the default redirect; the seed `app.routes.ts` only spreads it in, so a view added to the metadata is routed by the next generation.
+Each `@Region` is a `<section>` named by its slot, each `@Block` an element of its type. The `ENTITY` binding injects `EmployeeStore` and loads it; the `ACTION` binding becomes a click handler for you to fill in. `@View(route = "/people")` becomes the page's route, which the owned `src/app/app.routes.generated.ts` holds and rewrites on every run. The seed `app.routes.ts`, written once, redirects the empty path to `people`, the first `PAGE` view, and spreads the generated routes in, so a view added to the metadata is routed by the next generation.
 
 ### 3. Read the screens of an entity
 

@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Generator catalogue
@@ -52,13 +52,15 @@ does not consult `supports()`, so a generator's own guard decides whether a file
 named `*Generator` that write no file have no row: `OpenApiGenerator` renders the YAML that
 `KernelOpenApiGenerator` writes, and `KernelGeneratorStrategy` is the registry.
 
-Five main generators and three test generators read the whole build as well as their own entity,
+Six main generators and five test generators read the whole build as well as their own entity,
 the main ones through `generateMultiple(metadata, build)` and the test ones through
 `generate(metadata, basePackage, build)`, because what they write for an entity depends on how the other
-entities reference it (ADR-076 Amendment 1): `KernelRepositoryGenerator`, `KernelErrorGenerator`,
-`KernelHandlerGenerator`, `KernelActionStreamHandlerGenerator` and `KernelOpenApiGenerator`, in
-the `test` tree `KernelHandlerTestGenerator` and `KernelRepositoryTestGenerator`, and in the
-`integration-test` tree `KernelCrudIntegrationTestGenerator`. For them a row's
+entities reference it or, for a saga, on the events they declare (ADR-076 Amendment 1):
+`KernelRepositoryGenerator`, `KernelErrorGenerator`, `KernelHandlerGenerator`,
+`KernelActionStreamHandlerGenerator`, `KernelSagaGenerator` and `KernelOpenApiGenerator`, in
+the `test` tree `KernelHandlerTestGenerator`, `KernelRepositoryTestGenerator` and
+`KernelSagaTestGenerator`, and in the `integration-test` tree `KernelCrudIntegrationTestGenerator`
+and `KernelTenantIsolationIntegrationTestGenerator`. For them a row's
 `condition` can name another entity — "referenced by a `MANY_TO_ONE` relationship of an entity of
 the build" — and the same entity run on its own, as a build of one, writes fewer files than it does
 in the build it belongs to.
@@ -143,7 +145,7 @@ existing key is removed or changes meaning or type.
 | `cap-manifest` | `CodegenPipeline` | The resolved capability graph and its composition stamp. | `cap-manifest.json` | zero-or-one | at least one `@CapabilityModule` | ADR-024 |
 | `peer-client` | `KernelPeerClientGenerator` | The typed HTTP client of one entity a peer's contract publishes, which takes the peer's authority and names no resolver. | `{app}/peers/{peer}/{E}Client.java` | fixed-set | a peer declared in `peers`, once per entity of its contract with `restApi = true`, whatever the producer's `internalClient` is | ADR-048 |
 | `peer-event-subscriber` | `KernelPeerEventSubscriberGenerator` | The subscriber of the events of one peer entity that the consumer lists, which registers the producer's own name, ordinal and topic, decodes the payload and calls a method the application overrides. | `{app}/peers/{peer}/{E}EventSubscriber.java` | fixed-set | a peer declared in `peers` with `events`: one per peer entity with at least one listed event | ADR-115 |
-| `peer-type` | `KernelPeerTypeGenerator` | The record of one entity, and the enum, of a peer's contract. | `{app}/peers/{peer}/{E}.java` | fixed-set | a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract | ADR-048 |
+| `peer-type` | `KernelPeerTypeGenerator` | The record of one entity, and the enum, of a peer's contract. | `{app}/peers/{peer}/{E}.java` | fixed-set | a peer declared in `peers`: a record per entity with `restApi = true` and per entity such a record or the payload of a listed event refers to, an enum per enum of the contract | ADR-048 |
 
 ### Test root, project scope
 

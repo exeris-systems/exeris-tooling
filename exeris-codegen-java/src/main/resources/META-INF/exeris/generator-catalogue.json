@@ -474,7 +474,7 @@
       "pathTemplate": "{app}/peers/{peer}/{E}.java",
       "scope": "project",
       "cardinality": "fixed-set",
-      "condition": "a peer declared in `peers`: a record per entity with `restApi = true` and per entity one of those refers to, an enum per enum of the contract",
+      "condition": "a peer declared in `peers`: a record per entity with `restApi = true` and per entity such a record or the payload of a listed event refers to, an enum per enum of the contract",
       "ambiguousWith": [
         "peer-client",
         "peer-event-subscriber"

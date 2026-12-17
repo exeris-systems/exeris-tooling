@@ -4,7 +4,7 @@ type: howto
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Read a capability-graph refusal
@@ -13,7 +13,7 @@ last-verified: 2026-11-08
 
 **Goal:** run the `capability` scenario through the pipeline, read why it is refused, and know which change makes the graph resolve.
 
-> **Verified against** exeris-tooling `main` at commit `b70edc67` (`0.11.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`, 2026-11-08. The output below comes from compiling the scenario's one source file with `exeris-processor` and running `CodegenMain` of the same commit, the class the `exeris-codegen-cli` jar launches, over the metadata. If the output and this page disagree, **the output wins and this guide is the defect**.
+> **Verified against** exeris-tooling `main` at commit `e389df97` (`0.12.0-SNAPSHOT`) and `exeris-sdk-examples` at tag `v0.13.3`, 2026-12-17. The output below comes from compiling the scenario's one source file with `exeris-processor` and running `CodegenMain` of the same commit, the class the `exeris-codegen-cli` jar launches, over the metadata. If the output and this page disagree, **the output wins and this guide is the defect**.
 
 ## Prerequisites
 
@@ -41,7 +41,7 @@ The module provides `LedgerService` and requires two services. The file declares
 
 The processor accepts the file with no error or warning and writes one metadata file, `capability_LedgerCap.json`. The pipeline then resolves the capability graph before it writes anything, and refuses:
 
-Generated: the output of `java -jar exeris-codegen-cli-0.11.0-SNAPSHOT.jar --metadata-dir=<metadata> --output-dir=<out> --base-package=eu.exeris.sdk.examples.app` (quoted, the `INFO` lines before it removed).
+Generated: the output of `java -jar exeris-codegen-cli-<version>.jar --metadata-dir=<metadata> --output-dir=<out> --base-package=eu.exeris.sdk.examples.app` (quoted, the `INFO` lines before it removed).
 
 ```text
 [Exeris] EXT-PLUG-2201: Capability graph could not be resolved:
@@ -58,7 +58,7 @@ Under `exeris-app-parent`, `exeris:verify-capabilities` is bound at `process-cla
 
 ### 4. Make the graph resolve
 
-The [diagnostics reference](../diagnostics.md) lists three causes for `EXT-PLUG-2201`, and the fix for each. Here the cause is the missing provider, so one of these resolves it:
+The [diagnostics reference](../diagnostics.md) lists the causes of `EXT-PLUG-2201`, and the fix for each. Here the cause is the missing provider, so one of these resolves it:
 
 - Add, to the same build, a `@CapabilityModule` declaring `@Provides(service = AuditTrail.class, version = ...)` with a version inside `[1.0.0,2.0.0)`.
 - Declare the requirement `optional = true`, if the ledger runs without an audit trail. It then warns with `EXT-GEN-3102` instead.

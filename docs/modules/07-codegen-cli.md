@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Codegen CLI
@@ -53,6 +53,8 @@ Every argument is a `--switch` or `--switch=value`. A value switch without its v
 | `1` | Generation was refused or failed |
 | `2` | The arguments were invalid |
 
+The command line has no switch for the Maven plugin's `peers`, so it writes no peer types or clients, and it writes no contract artifact.
+
 The version is logged at start from the jar's `Implementation-Version`, or reported unknown off the jar. It never appears in a generated file.
 
 `CodegenCliJarIT` runs the shaded jar as a separate process and `CodegenPipeline` in-process over the same processor-written metadata and base package, and fails unless the two trees, main and test roots with their manifests, are byte-identical.
@@ -71,6 +73,7 @@ Every non-zero exit prints a line carrying an identifier to standard error.
 | Empty metadata over a previously generated tree, without `--allow-empty` | `1` | `EXT-PLUG-2001`, the event it shares with `exeris:generate` |
 | The capability graph does not resolve | `1` | `EXT-PLUG-2201` |
 | A field type the repository cannot store, or an entity outside a `.domain` package | `1` | The refusal's own identifier, `EXT-GEN-3003` or `EXT-PROC-1033` |
+| A `@Saga` trigger of type `SCHEDULED`, or an `EVENT` trigger that names no source and no topic, or whose source or topic matches no `@DomainEvent` of the build, or more than one | `1` | The refusal's own identifier, `EXT-PROC-1036` or `EXT-PROC-1038`, printed before anything is written |
 | An I/O failure, or any other failure of the pipeline | `1` | `EXT-GEN-3001`, with the cause; an unexpected exception also prints its stack trace |
 | `--print-catalogue` finds no catalogue on the classpath | `1` | `EXT-GEN-3004` |
 

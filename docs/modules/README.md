@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Module pages
@@ -20,7 +20,7 @@ One page per tooling module, numbered in dependency order. Each page states the 
 | [05-codegen-ts.md](05-codegen-ts.md) | `@exeris/codegen-ts` | The Angular 22 generator, `exeris-gen`; an npm package outside the Maven reactor. |
 | [06-codegen-maven-plugin.md](06-codegen-maven-plugin.md) | `exeris-codegen-maven-plugin` | `exeris:generate`, `verify-capabilities`, `verify-runtime`, `contract` and `detach`. |
 | [07-codegen-cli.md](07-codegen-cli.md) | `exeris-codegen-cli` | The Java generator as one shaded jar, for builds outside Maven. |
-| [08-initializr.md](08-initializr.md) | `exeris-initializr` | Writes a new project on the starter, as a directory or a ZIP. |
+| [08-initializr.md](08-initializr.md) | `exeris-initializr` | Writes a new project on the starter, or a workspace of services, as a directory or a ZIP, and adds a service to a workspace. |
 | [09-app-starter.md](09-app-starter.md) | `exeris-app-bom`, `exeris-app-parent`, `exeris-app-starter` | The tested version triple, the application build and the dependency set generated code needs. |
 | [10-e2e-tests.md](10-e2e-tests.md) | `exeris-e2e-tests`, `exeris-app-starter-it`, `exeris-coverage-aggregate` | The compile, boot, contract and conformance gates; not published. |
 

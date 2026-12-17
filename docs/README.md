@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Documentation index
@@ -34,6 +34,8 @@ last-verified: 2026-11-08
 | Why was a decision made? | The records in [`adr/`](adr), for example [ADR-015](adr/ADR-015-codegen-emission-strategy.md) |
 | Which options were weighed before a decision? | The records in [`rfc/`](rfc), for example [RFC-2026-10-08](rfc/RFC-2026-10-08-route-authorization-policy-emission.md) |
 | What is in the release being built now? | [0.12.0-release-plan.md](0.12.0-release-plan.md) |
+| Where does each SDK annotation reach output, or why does it not, by 1.0? | [1.0.0-annotation-coverage-plan.md](1.0.0-annotation-coverage-plan.md) |
+| What did the previous release deliver, in what order? | [0.11.0-release-plan.md](0.11.0-release-plan.md) |
 | What is planned, and in what order? | [ROADMAP.md](../ROADMAP.md) |
 | What does review check in this repository? | [repo-review-rules.md](repo-review-rules.md) |
 | How is the repository built, tested and contributed to? | [CONTRIBUTING.md](../CONTRIBUTING.md) |

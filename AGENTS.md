@@ -4,14 +4,13 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-10-07
+last-verified: 2026-12-17
 ---
 
 # exeris-tooling
 
-Guardrails for AI assistants working inside this repository — the contract a session must respect,
-and an index to where each rule lives. Human onboarding is [`README.md`](README.md) and
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
+Guardrails for AI assistants working here: the contract a session must respect, and where each rule
+lives. Human onboarding is [`README.md`](README.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Mission and scope
 
@@ -22,7 +21,7 @@ not a framework, and not a host application — it runs at `javac` time and `npm
 output is committed into downstream user apps.
 
 Two builds live here: the Java Maven reactor, and **`exeris-codegen-ts` (npm, standalone, not in reactor)**.
-Cross-build coordination is intentional and must stay explicit.
+Cross-build coordination must stay explicit.
 
 Coordinates: groupId `eu.exeris`, packages `eu.exeris.tooling.*`.
 
@@ -34,7 +33,7 @@ Coordinates: groupId `eu.exeris`, packages `eu.exeris.tooling.*`.
   removed in 0.1.0. Do NOT reintroduce them. Spring hosting belongs downstream in `exeris-spring-runtime`
   ([policy](.agents/policies/kernel-target-only.md)).
 - **Annotation processor is build-time only:** `exeris-processor` depends only on `javax.lang.model`, `com.sun.source`,
-  `exeris-sdk-source-model`, `exeris-diagnostics`, the JDK; Jackson only for the
+  `exeris-sdk-annotations`, `exeris-sdk-source-model`, `exeris-diagnostics`, the JDK; Jackson only for the
   `DomainMetadata` write-out, `@AutoService` for registration. Zero runtime libraries (no Spring, no kernel runtime, no
   Jackson runtime types). Diagnostics use `e.toString()`, not `e.getMessage()`
   ([policy](.agents/policies/processor-build-time-only.md)).
@@ -82,19 +81,19 @@ Detailed rules are authored once under [`.agents/`](.agents) and nowhere else.
 | [`.agents/policies/`](.agents/policies) | Non-negotiable boundaries: kernel target, build-time processor, determinism, DomainMetadata, emitter parity, committed code, consumer contracts, scoped bans. |
 | [`.agents/references/`](.agents/references) | Authoritative summaries: build & testing, cross-repo dependencies, pipeline architecture & emission strategy. |
 | [`.agents/skills/`](.agents/skills) | Bounded review capabilities: ADR shape gate, Angular emission, determinism review, consumer build contracts, detach output discipline, emitter parity, kernel target discipline, processor discipline, strict audit, triage. |
-| [`.agents/agents/`](.agents/agents) | Role profiles: router, architect, implementer, codegen verification, docs ADR. |
+| [`.agents/agents/`](.agents/agents) | Role profiles: router, architect, implementer, codegen verification, docs ADR, evaluator. |
 | [`.agents/workflows/`](.agents/workflows) | Repeatable sequences: determinism audit, consumer build contract audit, emitter parity audit, processor discipline audit. |
-| [`.agents/manifest.yaml`](.agents/manifest.yaml) | Composition metadata. Imports none. |
+| [`.agents/manifest.yaml`](.agents/manifest.yaml) | Composition metadata and the pinned `exeris-agents` import. |
 
 Instruction sources resolve broad to narrow: organisation bundle → repository → subtree → workflow.
-A narrower file may restrict behaviour; it may never relax a higher-order rule.
+A narrower file may restrict; it may never relax a higher-order rule.
 
 ## Verification and reporting
 
 - `mvn clean install` runs the full reactor build.
 - Compile gate: `mvn -pl exeris-e2e-tests -am test -Dtest=KernelCodegenCompileTest` verifies generated code compiles against kernel SPI via in-memory `JavaCompiler`.
-- E2E snapshot: `mvn -pl exeris-e2e-tests -am test -Dtest=KernelCodegenE2ETest` verifies exact emitted shapes.
-- Processor flags: `-Aexeris.verbose` (opt-in chatter), `-Aexeris.strict` (completeness audit: extracted-but-unconsumed vs never-read),
+- E2E: `mvn -pl exeris-e2e-tests -am test -Dtest=KernelCodegenE2ETest` asserts emitted shapes.
+- Processor flags: `-Aexeris.verbose` (opt-in output), `-Aexeris.strict` (completeness audit: extracted-but-unconsumed vs never-read),
   `-Aexeris.metadataOnly` (a consumer that generates no kernel application, such as the SDK TCK producer: skips EXT-PROC-1033/1034).
 - Determinism check: regenerate twice, `diff -r`, expect byte-identical output.
 - TypeScript suite: `cd exeris-codegen-ts && npm test`.

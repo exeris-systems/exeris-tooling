@@ -330,8 +330,8 @@ public final class CodegenPipeline {
      * peer's contract, in {@code <basePackage>.peers.<segment>} (ADR-048 Amendment 3, section 14).
      * With no peers the run is the same run, byte for byte.
      *
-     * <p>The peers are written only when the build has {@code @ExerisDomain} entities, since the
-     * base package of the build is what places them. The segments of the peers are checked, and
+     * <p>The peers are written only when the build has an {@code @ExerisDomain} entity or a standalone
+     * saga, since the base package of the build is what places them. The segments of the peers are checked, and
      * the contracts bound, before the first file is written.
      *
      * @param metadataDir            directory holding processor-emitted JSON
