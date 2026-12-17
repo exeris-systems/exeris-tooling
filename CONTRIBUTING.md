@@ -32,6 +32,26 @@ Checkstyle runs at `validate` and PMD at `verify`, over main sources, and fail t
 six Java modules (`exeris-diagnostics`, `exeris-codegen-core`, `exeris-codegen-maven-plugin`,
 `exeris-codegen-java`, `exeris-processor`, `exeris-initializr`).
 
+### Java API gate
+
+The published jars are compared with the last release on Maven Central (`japicmp.baseline.version`
+in the root `pom.xml`) by japicmp, in the `java-api` CI job. A binary- or source-incompatible change
+fails the build and names the member. The default build does not run it, so `mvn -o verify` needs no
+baseline jar. Run it locally with the modules the job lists:
+
+```bash
+mvn -Psemver verify -DskipTests \
+    -pl exeris-diagnostics,exeris-processor,exeris-codegen-core,exeris-codegen-java,exeris-codegen-cli,exeris-initializr,exeris-codegen-maven-plugin -am
+```
+
+A break the change means to make is accepted in two places: an `<exclude>` for that one class,
+method, constructor or field in the module's own `semver` profile, with its reason beside it, and the
+`accepted-api-changes.json` entry or `docs/migration` fragment that tells a consumer what to do. An
+exclusion that matches nothing is not reported, so remove one when its change is reverted. The cut
+that opens the next cycle moves `japicmp.baseline.version` to the release just published and deletes
+the exclusions; `tools/release-readiness/release-readiness.sh` fails a baseline that is the version
+being released or a SNAPSHOT.
+
 **JDK 25 LTS is the baseline** across the reactor (`maven.compiler.release=25`, per kernel ADR-066 / SDK ADR-069).
 Run Maven on a GA JDK 25 or 26; an early-access JDK such as sdkman's 26-ea cannot compile at `--release 25`.
 Maven 3.9+ for Java modules; Node 18+ for `exeris-codegen-ts`.

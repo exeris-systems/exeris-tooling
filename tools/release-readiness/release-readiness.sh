@@ -43,6 +43,9 @@
 # (docs/migration/README.md). This gate fails while docs/migration/<version>/ still holds a fragment
 # or MIGRATION still carries the train's marker block, as `assemble-migration.py --pending` reports.
 #
+# The Java API gate's baseline (`japicmp.baseline.version`) must be the release before this one,
+# final and on Maven Central: the next-cycle pull request of the previous release moves it.
+#
 # The bundle central-publishing-maven-plugin builds (target/central-publishing/central-bundle.zip)
 # must hold every published coordinate's pom and nothing outside the coordinates' version
 # directories: Central refuses the whole deployment for one directory without a pom. The full gate
@@ -367,6 +370,15 @@ pending = subprocess.run([sys.executable, 'tools/migration/assemble-migration.py
 if pending.returncode != 0:
     failures.append((pending.stdout or pending.stderr).strip()
                     or f'assemble-migration.py --pending {migration_version} failed')
+
+# The Java API gate compares each jar with the release before this one. A baseline equal to the
+# version being cut compares a release with itself, and a SNAPSHOT is not on Maven Central.
+japicmp_baseline = properties('pom.xml').get('japicmp.baseline.version', '')
+if not japicmp_baseline:
+    failures.append('pom.xml: no <japicmp.baseline.version>; the Java API gate has nothing to compare with')
+elif japicmp_baseline.endswith('-SNAPSHOT') or japicmp_baseline == migration_version:
+    failures.append(f'pom.xml: <japicmp.baseline.version> is {japicmp_baseline}; it names the release before '
+                    f'{migration_version}, which is on Maven Central')
 
 for owner, listed in excluded_by.items():
     governed_skips = {a for a in deploy_skipped if governing(a) == owner}

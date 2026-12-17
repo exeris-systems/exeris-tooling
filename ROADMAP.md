@@ -4387,6 +4387,11 @@ are in the plan.
   tag that commit → deploy (Maven Central, from 0.9.0) → a follow-up PR opens the next cycle at `X+1-SNAPSHOT`. Separately and still
   binding: no cross-repo dependency may be a SNAPSHOT at a cut — release upstream first, pin the
   final, then tag.
+- **The Java API baseline moves at the cut.** `japicmp.baseline.version` in the root POM names the
+  release the `java-api` job compares the published jars with. The next-cycle PR sets it to the
+  version just published and deletes the `<exclude>` entries of the module `semver` profiles, which
+  accept breaks against the old baseline only; `release-readiness.sh` fails a baseline that is a
+  SNAPSHOT or the version being released.
 - **MIGRATION's open train is assembled at the cut.** Each change writes its consumer step as one
   file under `docs/migration/<version>/` instead of editing `docs/MIGRATION-0.x-to-1.0.md`, so open
   pull requests do not conflict on it ([format](docs/migration/README.md)); `build.yml` checks every

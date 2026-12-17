@@ -158,6 +158,23 @@
         <!-- Per module: the glob resolves against each module's base directory, so a report path
              that is not module-relative would be imported by every module at once. -->
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+
+        <!-- Binary and source compatibility of the published jars, opt-in through the `semver`
+             profile at the foot of this file and run by one CI job (build.yml, `java-api`).
+
+             `japicmp.baseline.version` is the last release on Maven Central. Whoever cuts a
+             release moves it to the version just published, in the same pull request that opens the
+             next cycle, and deletes the module exclusions that name the old baseline; they accept
+             breaks against it and mean nothing against another.
+
+             The default build does not resolve the baseline, so an offline build cannot fail on a
+             missing jar. Inside the profile an absent baseline fails loudly
+             (ignoreMissingOldVersion=false): a gate that was asked for must not read "no baseline"
+             as "no breaks". A module with no baseline sets `japicmp.skip` to true in its own pom,
+             with the reason beside it. -->
+        <japicmp.version>0.23.1</japicmp.version>
+        <japicmp.baseline.version>0.11.0</japicmp.baseline.version>
+        <japicmp.skip>false</japicmp.skip>
     </properties>
 
     <build>
@@ -195,6 +212,12 @@
                     <groupId>org.sonarsource.scanner.maven</groupId>
                     <artifactId>sonar-maven-plugin</artifactId>
                     <version>5.8.0.7211</version>
+                </plugin>
+                <!-- Configured and bound in the `semver` profile; nothing in the default build runs it. -->
+                <plugin>
+                    <groupId>com.github.siom79.japicmp</groupId>
+                    <artifactId>japicmp-maven-plugin</artifactId>
+                    <version>${japicmp.version}</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -375,6 +398,66 @@
                                 <artifact>exeris-app-starter-it</artifact>
                             </excludeArtifacts>
                         </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!--
+            The Java API gate: `mvn -Psemver verify -DskipTests -pl <published modules> -am`.
+
+            Each published jar is compared with the same artifact at `japicmp.baseline.version`.
+            A binary-incompatible or source-incompatible change fails the build and names the class
+            and member, unless the module's own `semver` profile excludes that member. An exclusion
+            is the acceptance of one break: it names a class, method, constructor or field, never a
+            package, and carries its reason beside it. A reason names the accepted-api-changes.json
+            entry or the docs/migration fragment that tells a consumer what to do, and a break no
+            such file covers is not accepted yet.
+
+            Public and protected members are compared; package-private members are not API and the
+            plugin does not see them. Nothing else is excluded from the comparison.
+
+            The plugin cannot report an exclusion that matches nothing, so a stale one stays
+            silent. Moving the baseline deletes them all.
+
+            Bound at `verify`, after maven-shade-plugin has rewritten the jar of a module that
+            shades, so the bytes compared are the bytes published. `-DskipTests` leaves the lint and
+            invoker phases running and the unit tests out.
+        -->
+        <profile>
+            <id>semver</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <configuration>
+                            <skip>${japicmp.skip}</skip>
+                            <oldVersion>
+                                <dependency>
+                                    <groupId>${project.groupId}</groupId>
+                                    <artifactId>${project.artifactId}</artifactId>
+                                    <version>${japicmp.baseline.version}</version>
+                                    <type>jar</type>
+                                </dependency>
+                            </oldVersion>
+                            <parameter>
+                                <ignoreMissingOldVersion>false</ignoreMissingOldVersion>
+                                <onlyModified>true</onlyModified>
+                                <accessModifier>protected</accessModifier>
+                                <breakBuildOnBinaryIncompatibleModifications>true
+                                </breakBuildOnBinaryIncompatibleModifications>
+                                <breakBuildOnSourceIncompatibleModifications>true
+                                </breakBuildOnSourceIncompatibleModifications>
+                            </parameter>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>semver-gate</id>
+                                <phase>verify</phase>
+                                <goals><goal>cmp</goal></goals>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>

@@ -23,6 +23,12 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- The jar holds no class of its own: it is eu.exeris.tooling.codegen.java and every
+             dependency shaded together, so a comparison would report the classes
+             exeris-codegen-java already answers for, and the bytes of third-party libraries
+             that are not this repository's API. The launch contract is the command line, which
+             CodegenCliJarIT holds. -->
+        <japicmp.skip>true</japicmp.skip>
         <!-- The slf4j-api swagger-core brings, and the binding this jar adds for it. One property
              for both: a binding of another minor version prints its own warning. -->
         <slf4j.version>2.0.17</slf4j.version>

@@ -59,6 +59,10 @@ on the entries that did resolve is satisfied whatever else is missing. A manifes
 unverified requirement that is not optional is stamped `validated: false`, and the composition runtime
 refuses to start on it: run `exeris:generate` with the dependency resolved to write a validated one. See [`EXT-PLUG-2207`](../../diagnostics.md).
 
+`CapabilityGraph` in `exeris-codegen-core` has a seventh component, `unverifiedKernelRequirements`,
+after `warnings`. Code that calls its constructor or matches it with a record pattern adds the
+component; code that gets a graph from `CapabilityGraph.build` needs no change.
+
 This changes only what the validation accepts and what the manifest reports. Nothing is emitted that
 wires a kernel SPI type. A requirement outside `eu.exeris.kernel.spi` resolves against `@Provides`
 as before.

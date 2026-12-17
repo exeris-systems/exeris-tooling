@@ -143,4 +143,27 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- The Java API gate (root pom, `semver` profile). The artifact of this module has the
+             type maven-plugin, which the plugin resolves from a repository and finds absent for
+             the version being built; the jar the build just wrote is the one to compare. -->
+        <profile>
+            <id>semver</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <configuration>
+                            <newVersion>
+                                <file>
+                                    <path>${project.build.directory}/${project.build.finalName}.jar</path>
+                                </file>
+                            </newVersion>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
