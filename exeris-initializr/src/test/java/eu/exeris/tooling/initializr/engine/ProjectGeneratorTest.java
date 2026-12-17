@@ -106,7 +106,7 @@ class ProjectGeneratorTest {
                 java -Dexeris.http.port=8080 \\
                     -Dexeris.persistence.jdbcUrl=jdbc:postgresql://localhost:5432/order_service \\
                     -Dexeris.persistence.username=order_service -Dexeris.persistence.password=order_service \\
-                    -Dexeris.persistence.runMigrations=true \\
+                    -Dexeris.persistence.runMigrations=true -Dexeris.flow.persistenceEnabled=true \\
                     -jar target/order-service.jar""")
                 .doesNotContain("H2 builds", "psql -q", "build-classpath", "-cp ", "\n\n\n", "{{");
     }
@@ -313,6 +313,7 @@ class ProjectGeneratorTest {
                       EXERIS_PERSISTENCE_USERNAME: "order_service"
                       EXERIS_PERSISTENCE_PASSWORD: "order_service"
                       EXERIS_PERSISTENCE_RUNMIGRATIONS: "true"
+                      EXERIS_FLOW_PERSISTENCEENABLED: "true"
                     ports:
                       - "8080:8080"
                 volumes:

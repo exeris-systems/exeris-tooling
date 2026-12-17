@@ -19,7 +19,7 @@
         <exeris.integrationTests>true</exeris.integrationTests>
 {{/integrationTests}}        <!-- The class the application's jar starts. exeris:verify-runtime fails when the build did
              not compile it. -->
-        <exeris.mainClass>{{packageName}}.Application</exeris.mainClass>
+        <exeris.mainClass>{{packageName}}.{{applicationClass}}</exeris.mainClass>
     </properties>
 
     <dependencies>
@@ -73,5 +73,39 @@
     <build>
         <!-- target/{{artifactId}}.jar, the jar the Dockerfile and java -jar start. -->
         <finalName>{{artifactId}}</finalName>
-{{peerPlugin}}    </build>
+{{peerPlugin}}    </build>{{#durableSaga}}
+
+    <profiles>
+        <!-- The compile that only writes the metadata (first-build.sh, pass 1) runs before
+             exeris:generate has written the types {{entityName}}Fulfilment and {{applicationClass}} extend,
+             so it leaves the two out. A class you add that uses a generated type does not stop it
+             either: the annotation processor has written the metadata by the time javac reports the
+             error, and the build that generates compiles every class. -->
+        <profile>
+            <id>seed-metadata</id>
+            <activation>
+                <property>
+                    <name>exeris.codegen.skip</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <maven.compiler.failOnError>false</maven.compiler.failOnError>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/{{entityName}}Fulfilment.java</exclude>
+                                <exclude>**/{{applicationClass}}.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>{{/durableSaga}}
 </project>

@@ -109,6 +109,10 @@ public final class ProjectGenerator {
                     ComposeFiles.compose(request.artifactId(), services, e2e ? service : null, images, kafka)));
             files.add(ScaffoldFile.text("compose/databases.sql", ComposeFiles.databases(services)));
         }
+        if (request.durableSaga()) {
+            files.add(DurableSaga.demoScript(DurableSaga.SCRIPT, request.artifactId(), request.entityName(),
+                    service.port()));
+        }
         return new ProjectTree(files);
     }
 
@@ -135,7 +139,7 @@ public final class ProjectGenerator {
         shared.forEach((path, text) -> files.add(ScaffoldFile.text(path, text)));
         for (WorkspaceService service : workspace.services()) {
             files.addAll(WorkspaceFiles.service(workspace, service, service.artifactId(), request.entityName(),
-                    request.integrationTests()));
+                    request.integrationTests(), request.durableSaga()));
         }
         if (workspace.frontendService() != null) {
             files.addAll(WorkspaceFiles.frontend(workspace, workspace.frontendService()));
@@ -149,8 +153,13 @@ public final class ProjectGenerator {
         String domain = "src/main/java/" + request.packageName().replace('.', '/') + "/domain/";
         files.add(ScaffoldFile.text(root + "pom.xml", template("backend/pom.xml", context)));
         files.add(ScaffoldFile.script(root + "first-build.sh", template("backend/first-build.sh", context)));
-        files.add(ScaffoldFile.text(root + domain + request.entityName() + ".java",
-                template("backend/Entity.java", context)));
+        if (request.durableSaga()) {
+            files.addAll(DurableSaga.sources(root + "src/main/java/" + request.packageName().replace('.', '/') + "/",
+                    request.packageName(), request.artifactId(), request.entityName()));
+        } else {
+            files.add(ScaffoldFile.text(root + domain + request.entityName() + ".java",
+                    template("backend/Entity.java", context)));
+        }
     }
 
     private static void frontend(ServiceSpec service, boolean postgresql, Images images, Map<String, Object> context,
@@ -196,11 +205,18 @@ public final class ProjectGenerator {
         context.put("e2e", e2e);
         context.put("backendDir", backendDir);
         context.put("kafka", kafka != null);
+        context.put("durableSaga", request.durableSaga());
+        boolean durable = request.durableSaga();
+        String applicationClass = DurableSaga.applicationClass(durable, request.artifactId());
+        context.put("applicationClass", applicationClass);
+        context.put("durableSection", durable ? DurableSaga.section(request.packageName(), request.artifactId(),
+                request.entityName(), DurableSaga.SCRIPT, e2e) : "");
         context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
                 "scope", "project", "artifactId", request.artifactId(), "topicPrefix", kafka.topicPrefix(),
                 "pomFile", backendDir + "pom.xml",
                 "treeFile", backendDir + KafkaSpec.CONSUMER_PROPERTIES,
-                "hostFile", KafkaSpec.CONSUMER_PROPERTIES)));
+                "hostFile", KafkaSpec.CONSUMER_PROPERTIES,
+                "durable", durable, "applicationClass", applicationClass)));
 
         context.put("buildSection", template("readme/build.md", context));
         context.put("runSection", template("readme/run.md", context));

@@ -63,12 +63,18 @@ import java.util.regex.Pattern;
  *                    PostgreSQL, and it is refused with {@code integrationTests}: the generated
  *                    integration tests boot the application on the in-memory event provider, which the
  *                    Kafka binding outranks wherever it is on the classpath
+ * @param durableSaga whether every service is written with the example saga that survives the death of
+ *                    its process, in place of the plain example entity. Without an {@code entityName} the
+ *                    entity is {@value #DEFAULT_DURABLE_ENTITY}. It needs PostgreSQL: the saga's progress
+ *                    is kept there, and an H2 project cannot run the application. An entity that is
+ *                    one of {@link #RESERVED_DURABLE_ENTITY_NAMES}, or that is named like a service's
+ *                    application class, is refused
  * @since 0.10
  */
 public record ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
                                      ProjectTopology topology, DatabaseType database, String entityName,
                                      List<String> services, List<String> consumes, String frontendService,
-                                     boolean integrationTests, Broker broker) {
+                                     boolean integrationTests, Broker broker, boolean durableSaga) {
 
     /**
      * The entity name used when none is given.
@@ -76,6 +82,28 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
      * @since 0.10
      */
     public static final String DEFAULT_ENTITY = "Item";
+
+    /**
+     * The entity name used when none is given and the example saga is written.
+     *
+     * @since 0.12
+     */
+    public static final String DEFAULT_DURABLE_ENTITY = "Order";
+
+    /**
+     * The simple names the example saga's sources refer to, which an entity of the same name would
+     * shadow or redeclare in a source that imports it, in addition to
+     * {@link #RESERVED_ENTITY_NAMES}. An entity may also not be named like the application class of
+     * a service it is written for, which is {@linkplain #applicationClassName(String) derived from
+     * the artifactId}.
+     *
+     * @since 0.12
+     */
+    public static final Set<String> RESERVED_DURABLE_ENTITY_NAMES = Collections.unmodifiableSet(
+            new LinkedHashSet<>(List.of("Action", "Saga", "SagaStep", "Long", "Status", "Override", "System",
+                    "List", "ArrayList", "Set", "FlowEngine", "FlowContext", "FlowOutcome", "HttpRouter",
+                    "KernelProviders", "TransactionalExecutor", "Application", "RuntimeComponents",
+                    "Components")));
 
     /**
      * The simple names the entity template refers to, which an entity of the same name would
@@ -213,6 +241,34 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
     }
 
     /**
+     * Creates a request that does not ask for the example saga.
+     *
+     * @param groupId          the Maven groupId
+     * @param artifactId       the Maven artifactId
+     * @param packageName      the base package, or {@code null} to derive it
+     * @param name             the display name, or {@code null} to use the artifactId
+     * @param topology         which application shape to write
+     * @param database         which database the backend is written for
+     * @param entityName       the starting entity's name, or {@code null} for {@value #DEFAULT_ENTITY}
+     * @param services         the services of a workspace
+     * @param consumes         the peers of a service being added
+     * @param frontendService  the service that carries the frontend, or {@code null}
+     * @param integrationTests whether to emit the generated integration tests
+     * @param broker           the broker, or {@code null} for none
+     * @throws NullPointerException     if {@code groupId}, {@code artifactId}, {@code topology} or
+     *                                  {@code database} is {@code null}
+     * @throws IllegalArgumentException if a value is not valid for its use
+     * @since 0.12
+     */
+    public ProjectScaffoldRequest(String groupId, String artifactId, String packageName, String name,
+                                  ProjectTopology topology, DatabaseType database, String entityName,
+                                  List<String> services, List<String> consumes, String frontendService,
+                                  boolean integrationTests, Broker broker) {
+        this(groupId, artifactId, packageName, name, topology, database, entityName, services, consumes,
+                frontendService, integrationTests, broker, false);
+    }
+
+    /**
      * Validates every value and derives the ones passed as {@code null}.
      *
      * @throws NullPointerException     if {@code groupId}, {@code artifactId}, {@code topology} or
@@ -239,8 +295,9 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
             requirePackage(packageName);
         }
         name = requireName(name, artifactId);
-        entityName = requireEntity(entityName);
+        entityName = requireEntity(entityName, durableSaga);
         broker = requireBroker(broker, database, integrationTests);
+        requireDurableSaga(durableSaga, database);
 
         services = copyOf("services", services);
         consumes = copyOf("consumes", consumes);
@@ -252,13 +309,24 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
                         "services, consumes and a frontend service belong to a workspace, not to the "
                                 + topology.cliValue() + " topology");
             }
-            if (database == DatabaseType.POSTGRESQL) {
-                requireDatabaseName(artifactId);
+            requireComposeNames(artifactId, database, broker);
+        }
+        if (durableSaga) {
+            List<String> applications = workspace ? services : List.of(artifactId);
+            for (String application : applications) {
+                requireNotApplicationClass(entityName, application);
             }
-            if (broker == Broker.KAFKA && RESERVED_BROKER_SERVICE.equals(artifactId)) {
-                throw new IllegalArgumentException("artifactId is the name of the broker's service in the compose "
-                        + "file the project is written with: " + artifactId);
-            }
+        }
+    }
+
+    /** Checks that a project of one service does not take a name its database or compose file reserves. */
+    private static void requireComposeNames(String artifactId, DatabaseType database, Broker broker) {
+        if (database == DatabaseType.POSTGRESQL) {
+            requireDatabaseName(artifactId);
+        }
+        if (broker == Broker.KAFKA && RESERVED_BROKER_SERVICE.equals(artifactId)) {
+            throw new IllegalArgumentException("artifactId is the name of the broker's service in the compose "
+                    + "file the project is written with: " + artifactId);
         }
     }
 
@@ -292,6 +360,26 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
                     + "is on the classpath: --broker=" + broker.cliValue() + " with --integration-tests");
         }
         return broker;
+    }
+
+    /** Checks that the example saga has a PostgreSQL database to keep its progress in. */
+    static void requireDurableSaga(boolean durableSaga, DatabaseType database) {
+        if (durableSaga && database != DatabaseType.POSTGRESQL) {
+            throw new IllegalArgumentException("the example saga keeps its progress in PostgreSQL, and a project "
+                    + "on another database cannot run the application: --durable-saga with --database="
+                    + database.cliValue());
+        }
+    }
+
+    /**
+     * Checks that an entity does not take the name of the application class the example saga writes
+     * for a service, which its source declares and imports the entity beside.
+     */
+    static void requireNotApplicationClass(String entityName, String artifactId) {
+        if (entityName.equals(applicationClassName(artifactId))) {
+            throw new IllegalArgumentException("entity must not be the name of the application class the example "
+                    + "saga writes for the service " + artifactId + ": " + entityName);
+        }
     }
 
     private static List<String> copyOf(String what, List<String> values) {
@@ -338,7 +426,16 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
 
     /** Checks an entity name, or returns {@link #DEFAULT_ENTITY} for {@code null}. */
     static String requireEntity(String entityName) {
-        String checked = entityName == null ? DEFAULT_ENTITY : entityName;
+        return requireEntity(entityName, false);
+    }
+
+    /**
+     * Checks an entity name for a service written with or without the example saga, or returns the
+     * default of that kind for {@code null}.
+     */
+    static String requireEntity(String entityName, boolean durableSaga) {
+        String defaultEntity = durableSaga ? DEFAULT_DURABLE_ENTITY : DEFAULT_ENTITY;
+        String checked = entityName == null ? defaultEntity : entityName;
         if (!ENTITY.matcher(checked).matches()
                 || SourceVersion.isKeyword(checked, SourceVersion.latestSupported())) {
             throw new IllegalArgumentException(
@@ -348,10 +445,33 @@ public record ProjectScaffoldRequest(String groupId, String artifactId, String p
             throw new IllegalArgumentException(
                     "entity must not be a name the entity template uses " + RESERVED_ENTITY_NAMES + ": " + checked);
         }
+        if (durableSaga && RESERVED_DURABLE_ENTITY_NAMES.contains(checked)) {
+            throw new IllegalArgumentException("entity must not be a name the example saga uses "
+                    + RESERVED_DURABLE_ENTITY_NAMES + ": " + checked);
+        }
         if (WINDOWS_DEVICE.matcher(checked).matches()) {
             throw new IllegalArgumentException("entity must not be a Windows device name: " + checked);
         }
         return checked;
+    }
+
+    /**
+     * The simple name of the class that starts a service written with the example saga: the
+     * artifactId's hyphen-separated runs, each with its first letter upper-cased, followed by
+     * {@code Application}. {@code order-svc} gives {@code OrderSvcApplication}.
+     *
+     * @param artifactId a service's artifactId, which matches {@code [a-z][a-z0-9]*(-[a-z0-9]+)*}
+     * @return the class's simple name
+     * @since 0.12
+     */
+    public static String applicationClassName(String artifactId) {
+        StringBuilder name = new StringBuilder();
+        for (String run : artifactId.split("-")) {
+            if (!run.isEmpty()) {
+                name.append(Character.toUpperCase(run.charAt(0))).append(run, 1, run.length());
+            }
+        }
+        return name.append("Application").toString();
     }
 
     private static void requireWorkspace(String groupId, String artifactId, List<String> services,

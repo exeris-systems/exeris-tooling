@@ -1,0 +1,146 @@
+package {{packageName}};
+
+import {{packageName}}.domain.{{entityName}};
+import {{packageName}}.domain.{{entityName}}.Status;
+import {{packageName}}.repository.{{entityName}}ListQuery;
+import {{packageName}}.repository.{{entityName}}Page;
+import {{packageName}}.repository.{{entityName}}Repository;
+import {{packageName}}.repository.{{entityName}}VersionConflictException;
+import {{packageName}}.saga.{{entityName}}FulfilmentFlow;
+import eu.exeris.kernel.spi.flow.FlowEngine;
+import eu.exeris.kernel.spi.flow.model.FlowContext;
+import eu.exeris.kernel.spi.flow.model.FlowOutcome;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * What the steps of the saga do. Put your own work where a step writes its log line.
+ *
+ * <p>A step runs at least once: the kernel keeps the saga's position when it parks, so a step that
+ * was running when the process died runs again in the next one. Writing the same status twice changes
+ * nothing. A call to another system needs an idempotency key, for which the saga's instance id
+ * serves: {@code instanceId(id)} is the same in every run.
+ */
+public class {{entityName}}Fulfilment extends {{entityName}}FulfilmentFlow {
+
+    private static final System.Logger LOG = System.getLogger({{entityName}}Fulfilment.class.getName());
+
+    private static final Set<Status> UNFINISHED =
+            Set.of(Status.STARTED, Status.AWAITING_DECISION, Status.APPROVED, Status.REJECTED);
+
+    private final FlowEngine engine;
+    private final {{entityName}}Repository repository;
+
+    public {{entityName}}Fulfilment(FlowEngine engine, {{entityName}}Repository repository) {
+        super(engine);
+        this.engine = engine;
+        this.repository = repository;
+    }
+
+    /** Records the start in the row before the saga runs, so a start that was answered is not lost. */
+    @Override
+    public UUID start(UUID id) {
+        advance(id, Set.of(Status.NEW), Status.STARTED);
+        return super.start(id);
+    }
+
+    @Override
+    protected FlowOutcome reserve(FlowContext context) {
+        log(correlationId(context), "reserved");
+        return FlowOutcome.CONTINUE;
+    }
+
+    /** Parks the saga. It takes no thread and no memory of this process while it waits. */
+    @Override
+    protected FlowOutcome awaitDecision(FlowContext context) {
+        UUID id = correlationId(context);
+        if (isDecided(advance(id, Set.of(Status.STARTED), Status.AWAITING_DECISION))) {
+            return FlowOutcome.CONTINUE;
+        }
+        log(id, "waiting for a decision");
+        return FlowOutcome.PARK;
+    }
+
+    /** Ships an approved row. A rejected one fails the step, and the kernel runs {@code release}. */
+    @Override
+    protected FlowOutcome ship(FlowContext context) {
+        UUID id = correlationId(context);
+        if (repository.findById(id).orElseThrow().getStatus() == Status.REJECTED) {
+            log(id, "rejected");
+            return FlowOutcome.FAIL;
+        }
+        advance(id, Set.of(Status.APPROVED), Status.SHIPPED);
+        log(id, "shipped");
+        return FlowOutcome.CONTINUE;
+    }
+
+    /** Undoes {@code reserve}. The kernel calls it when a later step fails, in whichever process. */
+    @Override
+    protected FlowOutcome release(FlowContext context) {
+        UUID id = correlationId(context);
+        advance(id, UNFINISHED, Status.RELEASED);
+        log(id, "reservation released");
+        return FlowOutcome.CONTINUE;
+    }
+
+    /** Continues the saga whose row holds a decision. */
+    void decided(UUID id) {
+        UUID instance = instanceId(id);
+        engine.scheduler().wake(instance.getMostSignificantBits(), instance.getLeastSignificantBits());
+    }
+
+    /**
+     * Continues every saga the last process left unfinished. The row says how far each one came, also
+     * when the process died before the saga first parked. Starting a parked saga again does nothing;
+     * one that never parked runs from its first step.
+     */
+    void resumeUnfinished() {
+        List<{{entityName}}> unfinished = new ArrayList<>();
+        for (Status status : UNFINISHED) {
+            {{entityName}}Page page;
+            int number = 0;
+            do {
+                page = repository.findPage({{entityName}}ListQuery.parse(
+                        "status=" + status + "&size=" + {{entityName}}ListQuery.MAX_SIZE + "&page=" + number++));
+                unfinished.addAll(page.content());
+            } while (!page.last());
+        }
+        for ({{entityName}} row : unfinished) {
+            log(row.getId(), "resuming, " + row.getStatus());
+            super.start(row.getId());
+            if (isDecided(row)) {
+                decided(row.getId());
+            }
+        }
+    }
+
+    static boolean isDecided({{entityName}} row) {
+        return row.getStatus() == Status.APPROVED || row.getStatus() == Status.REJECTED;
+    }
+
+    /**
+     * Moves the row to a status if it has one of the given ones, and returns the row. A request that
+     * changes the row at the same time raises a version conflict, and the move is tried on the new row.
+     */
+    private {{entityName}} advance(UUID id, Set<Status> from, Status to) {
+        while (true) {
+            {{entityName}} row = repository.findById(id).orElseThrow();
+            if (!from.contains(row.getStatus())) {
+                return row;
+            }
+            row.setStatus(to);
+            try {
+                return repository.update(id, row);
+            } catch ({{entityName}}VersionConflictException changed) {
+                LOG.log(System.Logger.Level.DEBUG, "{{entityName}} {0} changed, trying again", id);
+            }
+        }
+    }
+
+    private static void log(UUID id, String what) {
+        LOG.log(System.Logger.Level.INFO, "{{entityName}} " + id + ": " + what);
+    }
+}

@@ -4361,14 +4361,17 @@ an SDK release: the coverage rows that need a carrier or a reader half SDK 0.13.
       SPI type (#409); an initializr workspace of several services; one command to run a generated
       backend, with Dockerfiles and compose services (#423); a broker in the scaffold; an npm
       consumer of a peer's contract (#391).
+- [x] **M8 an example saga that outlives its process** (#621, ADR-091 Amendment 10):
+      `--durable-saga` writes an entity whose saga waits for a decision, the application code that
+      resumes it at boot and a script that kills the container while sagas wait.
 - [x] **R1–R3 events across services**: the event specification in the contract; a generated
       subscriber for a peer's events, on `EventEngine` SPI types only; an e2e test of two generated
       services and a broker.
 - [x] **T1, T2, H1**: the initializr option for the generated integration tests (#516);
       integration tests on PostgreSQL and tenant scopes (#518); fragment paths in accepted ADRs
       (#528).
-- [ ] **H2**: the code and documentation drifts (#526, #493). Open: a compatibility gate on the
-      public Java API (#493 item 7).
+- [x] **H2**: the code and documentation drifts (#526, #493), with a compatibility gate on the
+      public Java API.
 
 Not in 0.12.0: the coverage rows that wait on an SDK half, `@Channel` among them (#438); a
 replicated table of a peer's entity, `@Projection` and `@EventHandler` (#425); entity pages and

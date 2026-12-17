@@ -1,0 +1,70 @@
+package {{packageName}};
+
+import {{packageName}}.domain.{{entityName}};
+import {{packageName}}.saga.{{entityName}}FulfilmentFlow;
+import {{packageName}}.service.{{entityName}}Service;
+import eu.exeris.kernel.core.http.routing.HttpRouter;
+import eu.exeris.kernel.spi.context.KernelProviders;
+import eu.exeris.kernel.spi.persistence.TransactionalExecutor;
+
+import java.util.UUID;
+
+/**
+ * The application: the generated one, with {@link {{entityName}}Fulfilment} in place of the generated flow.
+ */
+public class {{applicationClass}} extends Application {
+
+    public static void main(String[] args) {
+        new {{applicationClass}}().run();
+    }
+
+    @Override
+    protected RuntimeComponents components(TransactionalExecutor transactionalExecutor) {
+        return new Components(transactionalExecutor);
+    }
+
+    private static final class Components extends RuntimeComponents {
+
+        Components(TransactionalExecutor transactionalExecutor) {
+            super(transactionalExecutor);
+        }
+
+        @Override
+        protected {{entityName}}FulfilmentFlow create{{entityName}}FulfilmentFlow() {
+            return new {{entityName}}Fulfilment(KernelProviders.flowEngine(), {{entityVariable}}Repository());
+        }
+
+        @Override
+        protected {{entityName}}Service create{{entityName}}Service() {
+            return new {{entityName}}Service({{entityVariable}}Repository()) {
+
+                /** A new row starts at NEW, whatever status the request names. */
+                @Override
+                public {{entityName}} save({{entityName}} row) {
+                    row.setStatus({{entityName}}.Status.NEW);
+                    return super.save(row);
+                }
+
+                /** The approve and reject actions store the row here; the decision continues the saga. */
+                @Override
+                public {{entityName}} update(UUID id, {{entityName}} row) {
+                    {{entityName}} updated = super.update(id, row);
+                    if ({{entityName}}Fulfilment.isDecided(updated)) {
+                        fulfilment().decided(id);
+                    }
+                    return updated;
+                }
+            };
+        }
+
+        /** Runs once at boot, after the saga is registered and before the first request is answered. */
+        @Override
+        public void configureRoutes(HttpRouter.Builder routes) {
+            fulfilment().resumeUnfinished();
+        }
+
+        private {{entityName}}Fulfilment fulfilment() {
+            return ({{entityName}}Fulfilment) {{entityVariable}}FulfilmentFlow();
+        }
+    }
+}

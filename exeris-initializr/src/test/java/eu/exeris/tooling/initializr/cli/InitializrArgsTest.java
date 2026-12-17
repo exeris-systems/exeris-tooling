@@ -204,4 +204,44 @@ class InitializrArgsTest {
         assertThatThrownBy(() -> InitializrArgs.parse(args))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(message);
     }
+
+    @Test
+    @DisplayName("--durable-saga is a flag, off by default, and the entity then defaults to Order")
+    void durableSaga() {
+        assertThat(InitializrArgs.parse(new String[0]).request().durableSaga()).isFalse();
+        assertThat(InitializrArgs.parse(new String[0]).request().entityName()).isEqualTo("Item");
+        assertThat(InitializrArgs.parse(new String[] {"--durable-saga"}).request().durableSaga()).isTrue();
+        assertThat(InitializrArgs.parse(new String[] {"--durable-saga"}).request().entityName()).isEqualTo("Order");
+        assertThat(InitializrArgs.parse(new String[] {"--durable-saga", "--entity=Parcel"}).request().entityName())
+                .isEqualTo("Parcel");
+        assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--durable-saga=yes"}))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("--durable-saga takes no value");
+        assertThatThrownBy(() -> InitializrArgs.parse(new String[] {"--durable-saga", "--durable-saga"}))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("given more than once");
+    }
+
+    @Test
+    @DisplayName("--durable-saga is accepted with --add-to, and names the added service's entity")
+    void durableSagaAdd() {
+        InitializrArgs args = InitializrArgs.parse(new String[] {"--add-to=ws", "--artifact-id=b", "--durable-saga"});
+        assertThat(args.addition().durableSaga()).isTrue();
+        assertThat(args.addition().entityName()).isEqualTo("Order");
+        assertThat(InitializrArgs.parse(new String[] {"--add-to=ws", "--artifact-id=b"}).addition().durableSaga())
+                .isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "--durable-saga --database=h2                       | --durable-saga with --database=h2",
+        "--durable-saga --topology=e2e --database=h2        | --durable-saga with --database=h2",
+        "--durable-saga --entity=Status                     | a name the example saga uses",
+        "--durable-saga --entity=Saga                       | a name the example saga uses",
+        "--durable-saga --entity=DemoApplication            | the application class",
+        "--durable-saga --artifact-id=order-svc --entity=OrderSvcApplication | the application class",
+        "--durable-saga --topology=workspace --services=a,order --entity=OrderApplication | the service order"
+    })
+    @DisplayName("refuses the example saga on H2 and an entity named like a type the example uses")
+    void refusesDurableSaga(String arguments, String message) {
+        assertRefused(arguments, message);
+    }
 }

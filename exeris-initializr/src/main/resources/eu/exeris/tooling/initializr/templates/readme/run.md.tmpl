@@ -2,7 +2,7 @@
 
 `mvn verify` writes `{{backendDir}}target/lib/`, the runtime jars of the backend, and
 `{{backendDir}}target/{{artifactId}}.jar`. That jar starts from any directory with `java -jar`: its
-manifest names `{{packageName}}.Application`, lists the jars in `lib/` as its class path and grants
+manifest names `{{packageName}}.{{applicationClass}}`, lists the jars in `lib/` as its class path and grants
 native access, so the command takes no JVM flag. The community kernel driver reads its configuration from system properties named
 `exeris.<key>` and environment variables named `EXERIS_<KEY>`, and from no file. `exeris.http.port`
 starts the HTTP server on that port, and `exeris.persistence.runMigrations` creates the kernel's own
@@ -49,6 +49,9 @@ deployment sets the `EXERIS_PERSISTENCE_*` variables itself. Another project tha
 | `exeris.persistence.username` | `{{databaseName}}` |
 | `exeris.persistence.password` | `{{databaseName}}` |
 | `exeris.persistence.runMigrations` | `true` |
+| `exeris.flow.persistenceEnabled` | `true` |
+
+`exeris.flow.persistenceEnabled` keeps waiting sagas in PostgreSQL.
 
 After a build:
 
@@ -58,14 +61,14 @@ docker compose run --rm migrate-{{artifactId}}
 {{/e2e}}java -Dexeris.http.port={{httpPort}} \
     -Dexeris.persistence.jdbcUrl={{jdbcUrl}} \
     -Dexeris.persistence.username={{databaseName}} -Dexeris.persistence.password={{databaseName}} \
-    -Dexeris.persistence.runMigrations=true \
+    -Dexeris.persistence.runMigrations=true -Dexeris.flow.persistenceEnabled=true \
     -jar target/{{artifactId}}.jar
 ```
 
 `docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
 `{{artifactId}}` service before starting the backend on the host, which uses the same port.
 
-{{eventsSection}}### After you change an entity
+{{durableSection}}{{eventsSection}}### After you change an entity
 
 Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
 entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change

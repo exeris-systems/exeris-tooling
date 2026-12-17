@@ -20,7 +20,13 @@
 # starts again on its volume. An event delivered between two generated services needs hand-written
 # application code (the Kafka binding binds no payload codec registry), so exeris-e2e-tests holds it.
 #
-# Usage: compose-smoke.sh <initializr jar> <exeris-codegen-ts directory> <work directory> [e2e|workspace|broker]
+# The `durable` topology is a backend-only project written with --durable-saga (ADR-091 Amendment 10).
+# It runs the project's own durable-demo.sh, which kills the service's container while two sagas wait
+# for a decision and starts it again, and fails when the script does. It then stores an approval in
+# PostgreSQL while the service is stopped, which is the state a process leaves that died between the
+# decision and the wake, starts the service, and expects the row to reach SHIPPED with no request.
+#
+# Usage: compose-smoke.sh <initializr jar> <exeris-codegen-ts directory> <work directory> [e2e|workspace|broker|durable]
 # The project's build resolves exeris-app-parent and the plugin from the local Maven repository, so
 # the reactor's artefacts must be installed there first. Docker, JDK 25, Maven and Node are required.
 set -euo pipefail
@@ -29,7 +35,7 @@ jar=$(realpath "$1")
 codegen_ts=$(realpath "$2")
 work=$(realpath -m "$3")
 topology=${4:-e2e}
-case "$topology" in e2e | workspace | broker) ;; *) echo "the topology is e2e, workspace or broker: $topology" >&2; exit 2 ;; esac
+case "$topology" in e2e | workspace | broker | durable) ;; *) echo "the topology is e2e, workspace, broker or durable: $topology" >&2; exit 2 ;; esac
 
 log() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -374,9 +380,62 @@ smoke_broker() {
   wait_for_status "http://localhost:8080/items" 200
 }
 
+# The status of a row of the durable example's entity; empty while the request fails.
+row_status() {
+  local body
+  body=$(curl -s "http://localhost:8080/orders/$1" || true)
+  sed -n 's/.*"status":"\([A-Z_]*\)".*/\1/p' <<< "$body"
+}
+
+# Waits until a row has a status.
+wait_for_row_status() {
+  local id=$1 expected=$2 got=none
+  for _ in $(seq 1 90); do
+    got=$(row_status "$id")
+    [ "$got" = "$expected" ] && return 0
+    sleep 1
+  done
+  fail "the row $id is $got, expected $expected"
+}
+
+# A backend written with the example saga: the project's script, then a decision stored while the
+# service is down.
+smoke_durable() {
+  local project="$work/durable" service=durable id
+  log "write the project with --durable-saga"
+  rm -rf "$project"
+  java -jar "$jar" --durable-saga --group-id=eu.exeris.smoke --artifact-id="$service" --output-dir="$project"
+  cd "$project"
+  trap finish EXIT
+
+  log "build the backend, as the README does"
+  sh first-build.sh -B -ntp
+
+  log "start: the migrations apply and the service answers"
+  compose up --build -d || true
+  migrated "$service" "the first start"
+  wait_for_status "http://localhost:8080/orders" 200
+
+  log "durable-demo.sh: two sagas outlive a killed process"
+  sh durable-demo.sh || fail "durable-demo.sh exited non-zero"
+
+  log "a decision stored while the service is stopped is acted on by the next start alone"
+  id=$(curl -fs -X POST -H 'Content-Type: application/json' -d '{"title":"decided while down"}' \
+    http://localhost:8080/orders | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+  [ -n "$id" ] || fail "POST /orders made no row"
+  curl -fs -o /dev/null -X POST "http://localhost:8080/orders/$id/saga" || fail "POST /orders/$id/saga"
+  wait_for_row_status "$id" AWAITING_DECISION
+  compose stop "$service"
+  compose exec -T postgres psql -U postgres -d "$service" -v ON_ERROR_STOP=1 \
+    -c "UPDATE orders SET status='APPROVED', version=version+1 WHERE id='$id'"
+  compose start "$service"
+  wait_for_row_status "$id" SHIPPED
+}
+
 case "$topology" in
   workspace) smoke_workspace ;;
   broker) smoke_broker ;;
+  durable) smoke_durable ;;
   *) smoke_e2e ;;
 esac
 

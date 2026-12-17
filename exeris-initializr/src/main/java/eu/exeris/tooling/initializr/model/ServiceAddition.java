@@ -22,15 +22,39 @@ import java.util.Set;
  *                         groupId and the artifactId
  * @param name             the display name, or {@code null} to use the artifactId
  * @param entityName       the starting entity's name, or {@code null} for
- *                         {@value ProjectScaffoldRequest#DEFAULT_ENTITY}
+ *                         {@value ProjectScaffoldRequest#DEFAULT_ENTITY}, or
+ *                         {@value ProjectScaffoldRequest#DEFAULT_DURABLE_ENTITY} with {@code durableSaga}
  * @param consumes         the services of the workspace this one consumes, each once; the list is
  *                         kept in the order given
  * @param frontend         whether this service carries the workspace's frontend
  * @param integrationTests whether the service emits the generated integration tests
+ * @param durableSaga      whether the service is written with the example saga that survives the death of
+ *                         its process; the workspace must be on PostgreSQL, which is decided when the
+ *                         service is added
  * @since 0.12
  */
 public record ServiceAddition(String artifactId, String packageName, String name, String entityName,
-                              List<String> consumes, boolean frontend, boolean integrationTests) {
+                              List<String> consumes, boolean frontend, boolean integrationTests,
+                              boolean durableSaga) {
+
+    /**
+     * Creates a service that is not written with the example saga.
+     *
+     * @param artifactId       the service's artifactId
+     * @param packageName      the base package, or {@code null} to derive it
+     * @param name             the display name, or {@code null} to use the artifactId
+     * @param entityName       the starting entity's name, or {@code null} for the default
+     * @param consumes         the services of the workspace this one consumes
+     * @param frontend         whether this service carries the workspace's frontend
+     * @param integrationTests whether the service emits the generated integration tests
+     * @throws NullPointerException     if {@code artifactId} is {@code null}
+     * @throws IllegalArgumentException if a value is not valid for its use
+     * @since 0.12
+     */
+    public ServiceAddition(String artifactId, String packageName, String name, String entityName,
+                           List<String> consumes, boolean frontend, boolean integrationTests) {
+        this(artifactId, packageName, name, entityName, consumes, frontend, integrationTests, false);
+    }
 
     /**
      * Validates every value and derives the ones passed as {@code null}, except the package, which
@@ -47,7 +71,10 @@ public record ServiceAddition(String artifactId, String packageName, String name
             ProjectScaffoldRequest.requirePackage(packageName);
         }
         name = ProjectScaffoldRequest.requireName(name, artifactId);
-        entityName = ProjectScaffoldRequest.requireEntity(entityName);
+        entityName = ProjectScaffoldRequest.requireEntity(entityName, durableSaga);
+        if (durableSaga) {
+            ProjectScaffoldRequest.requireNotApplicationClass(entityName, artifactId);
+        }
         List<String> peers = new ArrayList<>(consumes == null ? List.of() : consumes);
         Set<String> seen = new HashSet<>();
         for (String peer : peers) {
