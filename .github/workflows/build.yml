@@ -81,9 +81,10 @@ jobs:
       # coordinate published or installed before the release is purged. Maven never re-fetches a
       # release it already holds, so an ~/.m2 restored by the cache above would otherwise keep
       # serving a pre-release kernel jar, or an SDK built from source, under the final version.
-      # The kernel and SDK jars are re-fetched from Central on every run; that is a few megabytes.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      # A copy that came from Central is kept: every job fetching it again at once is what Central
+      # answers with 429.
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: exeris-tooling/tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify (exeris-tooling)
         working-directory: exeris-tooling
@@ -276,8 +277,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Pe2e-postgres (exeris-e2e-tests)
         run: >-
@@ -322,8 +323,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Pe2e-containers (exeris-e2e-tests, exeris-app-starter-it)
         run: mvn -B -ntp -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
@@ -591,8 +592,8 @@ jobs:
             maven-${{ github.job }}-
             maven-
 
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: View metadata from the processor (ViewSiteFixtureE2ETest)
         run: >-
@@ -744,8 +745,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       # The test phase only: the metadata is what this job needs, and `verify` with the rest of the
       # suite already runs in the `build` job.
@@ -824,8 +825,8 @@ jobs:
 
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       # The written project's parent, plugin and processor are this reactor's SNAPSHOTs, which no
       # remote repository holds.
