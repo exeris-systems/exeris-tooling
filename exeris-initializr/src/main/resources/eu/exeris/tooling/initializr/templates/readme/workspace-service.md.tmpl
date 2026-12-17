@@ -12,7 +12,7 @@ JUnit 5 and AssertJ for the generated tests. The versions are the root's.
 From the workspace root, `sh first-build.sh` is the first build, and later `mvn -pl {{artifactId}} -am verify`
 builds this service and the services it consumes. `mvn verify` writes `target/lib/` and
 `target/{{artifactId}}.jar`. That jar starts from any directory with `java -jar`: its manifest names
-`{{packageName}}.Application`, lists the jars in `lib/` as its class path and grants native access.
+`{{packageName}}.{{applicationClass}}`, lists the jars in `lib/` as its class path and grants native access.
 {{#hasPeers}}
 ## Peers
 
@@ -112,6 +112,9 @@ workspace or project that publishes the same port cannot run beside this one: ch
 | `exeris.persistence.username` | `{{databaseName}}` |
 | `exeris.persistence.password` | `{{databaseName}}` |
 | `exeris.persistence.runMigrations` | `true` |
+| `exeris.flow.persistenceEnabled` | `true` |
+
+`exeris.flow.persistenceEnabled` keeps waiting sagas in PostgreSQL.
 
 After a build, from the workspace root:
 
@@ -120,14 +123,14 @@ docker compose run --rm migrate-{{artifactId}}
 java -Dexeris.http.port={{httpPort}} \
     -Dexeris.persistence.jdbcUrl={{jdbcUrl}} \
     -Dexeris.persistence.username={{databaseName}} -Dexeris.persistence.password={{databaseName}} \
-    -Dexeris.persistence.runMigrations=true \
+    -Dexeris.persistence.runMigrations=true -Dexeris.flow.persistenceEnabled=true \
     -jar {{artifactId}}/target/{{artifactId}}.jar
 ```
 
 `docker compose run --rm migrate-{{artifactId}}` starts `postgres` and `db-init` first. Stop the
 `{{artifactId}}` service before starting it on the host, which uses the same port.
 
-{{eventsSection}}### After you change an entity
+{{durableSection}}{{eventsSection}}### After you change an entity
 
 Flyway refuses a migration that changed after it was applied, and the build changes one whenever an
 entity does: a field change rewrites that entity's `CREATE TABLE` file, and a relation change rewrites

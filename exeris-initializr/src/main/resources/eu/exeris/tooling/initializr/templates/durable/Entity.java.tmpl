@@ -1,0 +1,100 @@
+package {{packageName}}.domain;
+
+import eu.exeris.sdk.annotation.Action;
+import eu.exeris.sdk.annotation.ExerisDomain;
+import eu.exeris.sdk.annotation.Field;
+import eu.exeris.sdk.annotation.Saga;
+import eu.exeris.sdk.annotation.SagaStep;
+
+import java.util.UUID;
+
+/**
+ * The application's first entity, and the saga that fulfils it: reserve, wait for a decision, ship.
+ * The build generates the HTTP routes, service, repository, migration, OpenAPI document, tests and
+ * the saga's flow from this class. What the steps do is in {@code {{entityName}}Fulfilment}.
+ */
+@ExerisDomain(module = "{{entityModule}}", path = "/{{entityModule}}", versioned = true)
+@Saga(name = "{{entityName}}Fulfilment", timeout = "P30D",
+        trigger = @Saga.SagaTrigger(type = Saga.SagaTrigger.TriggerType.API))
+public class {{entityName}} {
+
+    /** How far the saga has come. The row keeps it, so a new process knows what to resume. */
+    public enum Status { NEW, STARTED, AWAITING_DECISION, APPROVED, REJECTED, SHIPPED, RELEASED }
+
+    private UUID id;
+    private Long version;
+
+    @Field(label = "Title", required = true)
+    private String title;
+
+    @Field(label = "Status", readOnly = true, filterable = true)
+    private Status status = Status.NEW;
+
+    /** Approves the row. It changes nothing unless the row awaits a decision. */
+    @Action(name = "approve", label = "Approve")
+    public void approve() {
+        decide(Status.APPROVED);
+    }
+
+    /** Rejects the row. It changes nothing unless the row awaits a decision. */
+    @Action(name = "reject", label = "Reject")
+    public void reject() {
+        decide(Status.REJECTED);
+    }
+
+    private void decide(Status decision) {
+        if (status == Status.AWAITING_DECISION) {
+            status = decision;
+        }
+    }
+
+    // The steps of the saga, in order. These methods declare them and stay empty: the generated flow
+    // calls the methods of the same name that {{entityName}}Fulfilment overrides.
+
+    @SagaStep(order = 1, name = "reserve", service = "{{artifactId}}", command = "Reserve", compensation = "release")
+    public void reserve() {
+    }
+
+    public void release() {
+    }
+
+    @SagaStep(order = 2, name = "awaitDecision", service = "{{artifactId}}", command = "AwaitDecision")
+    public void awaitDecision() {
+    }
+
+    @SagaStep(order = 3, name = "ship", service = "{{artifactId}}", command = "Ship")
+    public void ship() {
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public Status getStatus() {
+        return status;
+    }
+
+    public void setStatus(Status status) {
+        this.status = status;
+    }
+}

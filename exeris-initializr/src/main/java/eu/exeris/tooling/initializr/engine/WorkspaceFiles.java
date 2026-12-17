@@ -58,9 +58,13 @@ final class WorkspaceFiles {
                 ScaffoldFile.script("first-build.sh", Templates.render("backend/first-build.sh", Map.of())));
     }
 
-    /** The files of one service: its POM, README and entity, and for PostgreSQL its Dockerfile. */
+    /**
+     * The files of one service: its POM, README and entity, and for PostgreSQL its Dockerfile. With the
+     * example saga the entity is the one that declares it, and the service also has the two classes
+     * that carry its steps and the script that demonstrates it.
+     */
     static List<ScaffoldFile> service(Workspace workspace, WorkspaceService service, String name,
-                                      String entityName, boolean integrationTests) {
+                                      String entityName, boolean integrationTests, boolean durableSaga) {
         String directory = service.artifactId() + "/";
         DatabaseType database = workspace.database();
         Map<String, Object> context = new HashMap<>();
@@ -85,9 +89,15 @@ final class WorkspaceFiles {
         KafkaSpec kafka = workspace.kafka();
         String consumerFile = directory + KafkaSpec.CONSUMER_PROPERTIES;
         context.put("kafka", kafka != null);
+        String applicationClass = DurableSaga.applicationClass(durableSaga, service.artifactId());
+        context.put("applicationClass", applicationClass);
+        context.put("durableSaga", durableSaga);
+        context.put("durableSection", durableSaga ? DurableSaga.section(service.packageName(), service.artifactId(),
+                entityName, directory + DurableSaga.SCRIPT, service.frontend()) : "");
         context.put("eventsSection", kafka == null ? "" : Templates.render("readme/kafka.md", Map.of(
                 "scope", "workspace", ARTIFACT_ID, service.artifactId(), "topicPrefix", kafka.topicPrefix(),
-                "pomFile", directory + "pom.xml", "treeFile", consumerFile, "hostFile", consumerFile)));
+                "pomFile", directory + "pom.xml", "treeFile", consumerFile, "hostFile", consumerFile,
+                "durable", durableSaga, "applicationClass", applicationClass)));
         context.put("hasPeers", !service.consumes().isEmpty());
         context.put("peerPlugin", peerPlugin(service.consumes()));
         context.put(PEERS, peerRows(workspace, service));
@@ -96,8 +106,15 @@ final class WorkspaceFiles {
         List<ScaffoldFile> files = new ArrayList<>();
         files.add(ScaffoldFile.text(directory + "pom.xml", Templates.render("workspace/service-pom.xml", context)));
         files.add(ScaffoldFile.text(directory + "README.md", Templates.render("readme/workspace-service.md", context)));
-        files.add(ScaffoldFile.text(directory + domain + entityName + ".java",
-                Templates.render("backend/Entity.java", context)));
+        if (durableSaga) {
+            files.addAll(DurableSaga.sources(directory + "src/main/java/" + service.packageName().replace('.', '/')
+                    + "/", service.packageName(), service.artifactId(), entityName));
+            files.add(DurableSaga.demoScript(directory + DurableSaga.SCRIPT, service.artifactId(), entityName,
+                    service.port()));
+        } else {
+            files.add(ScaffoldFile.text(directory + domain + entityName + ".java",
+                    Templates.render("backend/Entity.java", context)));
+        }
         if (workspace.postgresql()) {
             ServiceSpec spec = Workspace.spec(service);
             files.add(ScaffoldFile.text(directory + DOCKERFILE,

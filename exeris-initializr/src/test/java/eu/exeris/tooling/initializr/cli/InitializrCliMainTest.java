@@ -205,4 +205,35 @@ class InitializrCliMainTest {
         assertThat(err()).contains("EXT-INIT-5001").contains("PostgreSQL");
         assertThat(tmp.resolve("o")).doesNotExist();
     }
+
+    @Test
+    @DisplayName("--durable-saga writes the example saga and its script, and with H2 is EXT-INIT-5001 and exit 2")
+    void durableSaga() {
+        Path target = tmp.resolve("shop");
+        assertThat(run("--durable-saga", "--artifact-id=shop", "--output-dir=" + target)).isZero();
+        assertThat(target.resolve("src/main/java/com/example/shop/domain/Order.java")).content()
+                .contains("@Saga(name = \"OrderFulfilment\"");
+        assertThat(target.resolve("src/main/java/com/example/shop/ShopApplication.java")).isRegularFile();
+        assertThat(target.resolve("durable-demo.sh")).isExecutable();
+        assertThat(run("--durable-saga", "--database=h2", "--artifact-id=other", "--output-dir=" + tmp.resolve("o")))
+                .isEqualTo(2);
+        assertThat(err()).contains("EXT-INIT-5001").contains("PostgreSQL");
+        assertThat(tmp.resolve("o")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("--durable-saga adds a service to a PostgreSQL workspace, and to an H2 one is EXT-INIT-5001 and exit 2")
+    void durableSagaAddTo() {
+        Path postgres = tmp.resolve("pg");
+        Path h2 = tmp.resolve("h2");
+        assertThat(run("--topology=workspace", "--artifact-id=shop", "--services=a", "--output-dir=" + postgres))
+                .isZero();
+        assertThat(run("--topology=workspace", "--artifact-id=shop", "--services=a", "--database=h2",
+                "--output-dir=" + h2)).isZero();
+        assertThat(run("--add-to=" + postgres, "--artifact-id=b", "--durable-saga")).isZero();
+        assertThat(postgres.resolve("b/durable-demo.sh")).isExecutable();
+        assertThat(run("--add-to=" + h2, "--artifact-id=b", "--durable-saga")).isEqualTo(2);
+        assertThat(err()).contains("EXT-INIT-5001").contains("PostgreSQL");
+        assertThat(h2.resolve("b")).doesNotExist();
+    }
 }

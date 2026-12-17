@@ -788,13 +788,15 @@ jobs:
   # processor, writes an e2e project and a workspace of two services with the installed initializr,
   # builds each against them, and checks the starts compose-smoke.sh documents: the first start, a
   # second start with a service or an entity added, and a start after a field of an applied entity
-  # changed; and a workspace written with a Kafka broker, whose broker starts healthy and takes a
-  # consumer that subscribes before the first record. Not a required check; making it one is a
+  # changed; a workspace written with a Kafka broker, whose broker starts healthy and takes a
+  # consumer that subscribes before the first record; and a backend written with --durable-saga,
+  # whose sagas outlive a killed process and whose decision stored while the service is down is acted
+  # on by the next start (ADR-091 Amendment 10). Not a required check; making it one is a
   # branch-protection edit. It must pass on the commit that is tagged.
   compose:
-    name: docker compose up (initializr e2e project, workspace, Kafka broker)
+    name: docker compose up (initializr e2e project, workspace, Kafka broker, durable saga)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Checkout exeris-tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -864,6 +866,14 @@ jobs:
           exeris-codegen-ts
           "$RUNNER_TEMP/compose-smoke"
           broker
+
+      - name: docker compose up --build (durable saga, a killed process, a decision stored while down)
+        run: >-
+          tools/compose-smoke/compose-smoke.sh
+          "$(ls exeris-initializr/target/exeris-initializr-[0-9]*.jar | grep -v -e -sources -e -javadoc | head -n 1)"
+          exeris-codegen-ts
+          "$RUNNER_TEMP/compose-smoke"
+          durable
 
   # MIGRATION's open release train is written one file per change under docs/migration/<version>/
   # and assembled at the cut (docs/migration/README.md). The check holds every fragment to the

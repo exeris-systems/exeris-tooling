@@ -103,7 +103,9 @@ entity edit changes a migration Flyway has applied, and the service refuses it: 
 run the application: the generated migrations are PostgreSQL SQL. `--integration-tests` writes the
 backend with the generated integration tests on. `--broker=kafka`, for PostgreSQL only, adds the
 Community Kafka binding, its configuration and a broker in the compose file; the generated code is
-the same with and without it.
+the same with and without it. `--durable-saga`, for PostgreSQL only, writes an example saga in place of
+the example entity, with `durable-demo.sh`, which kills the container while sagas wait and shows a new
+process finish them.
 
 `--topology` picks one of three shapes, two of them from ADR-091 Amendment 1:
 

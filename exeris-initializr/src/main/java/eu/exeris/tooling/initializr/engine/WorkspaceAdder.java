@@ -96,7 +96,7 @@ public final class WorkspaceAdder {
 
         Workspace added = workspace.withService(service);
         List<ScaffoldFile> created = new ArrayList<>(WorkspaceFiles.service(added, service, addition.name(),
-                addition.entityName(), addition.integrationTests()));
+                addition.entityName(), addition.integrationTests(), addition.durableSaga()));
         if (addition.frontend()) {
             created.addAll(WorkspaceFiles.frontend(added, service));
         }
@@ -162,11 +162,7 @@ public final class WorkspaceAdder {
                         + "' is the one of the service " + existing.artifactId());
             }
         }
-        if (addition.integrationTests() && workspace.broker() == Broker.KAFKA) {
-            throw new IllegalArgumentException("the generated integration tests boot the application on the "
-                    + "in-memory event provider, which the Kafka binding of this workspace outranks wherever it is "
-                    + "on the classpath: --integration-tests with the workspace's broker, kafka");
-        }
+        requireRunnableOptions(workspace, addition);
         if (addition.frontend() && workspace.frontendService() != null) {
             throw conflict("the workspace has one frontend, carried by the service "
                     + workspace.frontendService().artifactId() + ", and the emitted dev proxy has one target");
@@ -182,6 +178,20 @@ public final class WorkspaceAdder {
         return new WorkspaceService(artifactId, packageName,
                 Workspace.nextPort(workspace.services(), addition.frontend()), addition.consumes(),
                 addition.frontend());
+    }
+
+    /** Checks that the workspace's broker and database can run what the service is written with. */
+    private static void requireRunnableOptions(Workspace workspace, ServiceAddition addition) {
+        if (addition.integrationTests() && workspace.broker() == Broker.KAFKA) {
+            throw new IllegalArgumentException("the generated integration tests boot the application on the "
+                    + "in-memory event provider, which the Kafka binding of this workspace outranks wherever it is "
+                    + "on the classpath: --integration-tests with the workspace's broker, kafka");
+        }
+        if (addition.durableSaga() && workspace.database() != DatabaseType.POSTGRESQL) {
+            throw new IllegalArgumentException("the example saga keeps its progress in PostgreSQL, and the "
+                    + "workspace is on " + workspace.database().cliValue() + ", where the application cannot run: "
+                    + "--durable-saga with the workspace's database, " + workspace.database().cliValue());
+        }
     }
 
     private static WorkspaceException conflict(String message) {

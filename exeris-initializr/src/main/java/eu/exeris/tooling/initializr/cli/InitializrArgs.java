@@ -29,7 +29,7 @@ import java.util.Set;
  * --name=&lt;text&gt;                               default the artifactId
  * --database=postgresql|h2                    default postgresql
  * --broker=kafka|none                         default none; kafka needs postgresql
- * --entity=&lt;TypeName&gt;                         default Item
+ * --entity=&lt;TypeName&gt;                         default Item, or Order with --durable-saga
  * --services=&lt;a&gt;[,&lt;b&gt;...]                    the services of a workspace
  * --frontend=&lt;service&gt;                        the service that carries the workspace's frontend
  * --consumes=&lt;p&gt;[,&lt;q&gt;...]                    the services the service being added consumes
@@ -37,6 +37,7 @@ import java.util.Set;
  * --output-dir=&lt;dir&gt;                          default ./&lt;artifactId&gt;
  * --zip=&lt;file&gt;                                write a ZIP archive instead of a directory
  * --integration-tests                         emit the generated integration tests in the backend
+ * --durable-saga                              write an example saga that survives its process
  * --force                                     write into a non-empty directory or over an archive
  * --version                                   print the version and exit
  * --help                                      print the usage and exit
@@ -44,7 +45,8 @@ import java.util.Set;
  *
  * <p>{@code --add-to} adds one service to a workspace that exists. It requires {@code --artifact-id}
  * and takes {@code --package}, {@code --name}, {@code --entity}, {@code --consumes},
- * {@code --frontend} (which names that service) and {@code --integration-tests}; the group, the
+ * {@code --frontend} (which names that service), {@code --integration-tests} and
+ * {@code --durable-saga}; the group, the
  * database and the broker are the workspace's, so every other switch is refused with it.
  *
  * @param action    what the run does
@@ -77,6 +79,7 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
     private static final String CONSUMES = "--consumes";
     private static final String ADD_TO = "--add-to";
     private static final String INTEGRATION_TESTS_FLAG = "--integration-tests";
+    private static final String DURABLE_SAGA_FLAG = "--durable-saga";
     private static final String FORCE_FLAG = "--force";
     private static final String VERSION = "--version";
     private static final String HELP = "--help";
@@ -86,7 +89,8 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
                     CONSUMES, ADD_TO, OUTPUT_DIR, ZIP_FLAG);
     private static final List<String> REFUSED_WITH_ADD_TO = List.of(TOPOLOGY, GROUP_ID, DATABASE, BROKER, SERVICES,
             OUTPUT_DIR, ZIP_FLAG, FORCE_FLAG);
-    private static final Set<String> FLAGS = Set.of(INTEGRATION_TESTS_FLAG, FORCE_FLAG, VERSION, HELP);
+    private static final Set<String> FLAGS =
+            Set.of(INTEGRATION_TESTS_FLAG, DURABLE_SAGA_FLAG, FORCE_FLAG, VERSION, HELP);
 
     /**
      * What a run of the command line does.
@@ -144,7 +148,8 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
                 list(values, CONSUMES),
                 values.get(FRONTEND),
                 values.containsKey(INTEGRATION_TESTS_FLAG),
-                broker(values));
+                broker(values),
+                values.containsKey(DURABLE_SAGA_FLAG));
         Path zip = values.containsKey(ZIP_FLAG) ? Path.of(values.get(ZIP_FLAG)) : null;
         Path outputDir = zip != null ? null : Path.of(values.getOrDefault(OUTPUT_DIR, request.artifactId()));
         return new InitializrArgs(Action.GENERATE, request, null, null, outputDir, zip,
@@ -170,7 +175,7 @@ public record InitializrArgs(Action action, ProjectScaffoldRequest request, Serv
         }
         ServiceAddition addition = new ServiceAddition(artifactId, values.get(PACKAGE), values.get(NAME),
                 values.get(ENTITY), list(values, CONSUMES), frontend != null,
-                values.containsKey(INTEGRATION_TESTS_FLAG));
+                values.containsKey(INTEGRATION_TESTS_FLAG), values.containsKey(DURABLE_SAGA_FLAG));
         return new InitializrArgs(Action.GENERATE, null, addition, Path.of(values.get(ADD_TO)), null, null, false);
     }
 

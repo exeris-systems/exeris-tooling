@@ -155,12 +155,14 @@ public final class InitializrCliMain {
         stream.println("                        or h2, which builds and tests but cannot run the application");
         stream.println("  --broker=<broker>     kafka adds the Community Kafka binding, a consumer group per");
         stream.println("                        service and a broker to the compose file; needs postgresql");
-        stream.println("  --entity=<Name>       The first @ExerisDomain entity (default: Item)");
+        stream.println("  --entity=<Name>       The first entity (default: Item, or Order with --durable-saga)");
         stream.println("  --services=<a>,<b>    The services of a workspace, each its own directory and database");
         stream.println("  --frontend=<service>  The service of a workspace that carries frontend/");
         stream.println("  --add-to=<dir>        Add the service --artifact-id names to the workspace in <dir>");
         stream.println("  --consumes=<a>,<b>    With --add-to: the services of the workspace the new one consumes");
         stream.println("  --integration-tests   Emit the generated integration tests; Failsafe runs them");
+        stream.println("  --durable-saga        Write an example saga that a new process finishes when the one");
+        stream.println("                        running it was killed, and durable-demo.sh; needs postgresql");
         stream.println("  --output-dir=<dir>    Directory to write (default: ./<artifactId>)");
         stream.println("  --zip=<file>          Write a ZIP archive instead of a directory");
         stream.println("  --force               Write into a non-empty directory, or over an existing archive");

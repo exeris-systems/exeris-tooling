@@ -1,0 +1,45 @@
+### The saga that outlives its process
+
+`{{entityName}}` is fulfilled by a saga: `reserve`, `awaitDecision`, `ship`. The saga waits for a
+decision without holding a thread, for as long as it takes, and a process that dies in between is
+replaced by one that goes on. From the directory of `docker-compose.yml`, with the system running
+(`docker compose up --build -d`), see it happen:
+
+```bash
+sh {{demoScript}}
+```
+
+The script starts two sagas, kills the container with `SIGKILL`, starts it again, approves one and
+rejects the other. The new process ships the first and releases the reservation of the second, which
+the killed process made.
+
+| Request | What it does |
+|---|---|
+| `POST {{entityPath}}` | makes a row, status `NEW` |
+| `POST {{entityPath}}/{id}/saga` | starts the saga; a second request for the row changes nothing |
+| `POST {{entityPath}}/{id}/actions/approve` | approves, and the saga ships: `SHIPPED` |
+| `POST {{entityPath}}/{id}/actions/reject` | rejects, and the kernel compensates: `RELEASED` |
+{{#frontend}}
+The frontend's detail page has a button for each of the last three.
+{{/frontend}}
+The steps are in `{{entityName}}Fulfilment`, and `{{applicationClass}}` puts them in the generated
+application. The build rewrites neither. The kernel keeps a waiting saga in PostgreSQL, in
+`exeris_saga_state`, because `exeris.flow.persistenceEnabled` is `true`; without it a waiting saga is
+gone with its process. The row's status says how far the saga has come, and `{{applicationClass}}`
+reads the unfinished rows when it starts.
+
+Both classes extend generated types, so pass 1 of `first-build.sh`, which runs before anything is
+generated, leaves them out, and pass 2 compiles them. The profile `seed-metadata` in `pom.xml` does it.
+
+What this does not do:
+
+- **A step can run twice.** The kernel stores the saga's position when it waits, fails or ends, and
+  not after each step. A step that was running when the process died runs again. Give a call to
+  another system an idempotency key; the saga's instance id is the same in every run.
+- **Nothing acts on a deadline by itself.** The saga declares 30 days. The kernel compares the
+  deadline when the next step is about to run, so a saga nobody decides on waits past it.
+- **One instance of `{{artifactId}}` runs its sagas.** Two instances on one database do not exclude
+  each other.
+- **A renamed or reordered step stops the sagas that wait there.** The kernel refuses to resume at a
+  step with another name. Let them finish first.
+

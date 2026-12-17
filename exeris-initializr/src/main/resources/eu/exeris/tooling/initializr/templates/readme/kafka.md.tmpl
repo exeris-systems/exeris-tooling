@@ -99,3 +99,9 @@ The imports are `java.util.List`, `eu.exeris.kernel.spi.events.codec.EventPayloa
 `eu.exeris.kernel.spi.persistence.TransactionalExecutor` and
 `tools.jackson.databind.json.JsonMapper`. The mapper ignores members it does not know, so a consumer generated from an
 older contract keeps decoding.
+{{#durable}}
+This {{scope}} is also written with `--durable-saga`, so `{{applicationClass}}` is the subclass of
+`Application` and its `Components` class the subclass of `RuntimeComponents`: add the override to
+`Components` instead of writing the two classes above. `exeris.mainClass` already names
+`{{applicationClass}}`.
+{{/durable}}
