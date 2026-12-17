@@ -343,7 +343,7 @@ public class KernelApplicationGenerator implements KernelArtifactGenerator {
         // The Jackson 3 sentence is emitted only when a repository in this tree imports it.
         boolean importsJackson = domains.stream().anyMatch(KernelRepositoryGenerator::importsJackson);
         files.add(buildApplication(basePackage, composed, importsJackson,
-                RequiredSubsystems.selector(domains, standaloneSagas)));
+                RequiredSubsystems.selector(domains, standaloneSagas, !peerSubscribers.isEmpty())));
         files.add(buildRuntimeComponents(domains, standaloneSagas, peerSubscribers, basePackage));
         files.add(buildRuntimeLifecycle(domains, standaloneSagas, peerSubscribers, basePackage));
         files.add(buildRoutePolicy(domains, basePackage));

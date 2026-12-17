@@ -29,7 +29,7 @@ class VerifyRuntimeMojoTest {
         mojo.metadataDir = tmp.resolve("target/classes/exeris-metadata").toFile();
         mojo.runtimeClasspathElements = List.of(tmp.resolve("target/classes").toString());
         mojo.outputDirectory = tmp.resolve("target/classes").toFile();
-        mojo.verifier = (m, cp) -> verdict;
+        mojo.verifier = (m, cp, p) -> verdict;
         return mojo;
     }
 
@@ -110,6 +110,38 @@ class VerifyRuntimeMojoTest {
     }
 
     @Test
+    @DisplayName("the declared peers are read and handed to the check; a build that declares none hands none")
+    void declaredPeersReachTheCheck(@TempDir Path tmp) throws Exception {
+        Path contract = tmp.resolve("contract");
+        Files.createDirectories(contract);
+        Files.writeString(contract.resolve("cap-manifest.json"), "{\"schemaVersion\":2,\"stamp\":{}}");
+        List<String> seen = new ArrayList<>();
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.verifier = (m, cp, p) -> {
+            p.forEach(peer -> seen.add(peer.name()));
+            seen.add("end");
+            return SATISFIED;
+        };
+
+        mojo.execute();
+        mojo.peers = List.of(new PeerDeclaration("shipping", contract.toFile(), null));
+        mojo.execute();
+
+        assertThat(seen).containsExactly("end", "shipping", "end");
+    }
+
+    @Test
+    @DisplayName("a peer that cannot be read fails the build with the diagnostic the generate goal uses")
+    void unreadablePeerFailsTheBuild(@TempDir Path tmp) {
+        VerifyRuntimeMojo mojo = mojo(tmp, SATISFIED);
+        mojo.peers = List.of(new PeerDeclaration("shipping", tmp.resolve("absent").toFile(), null));
+
+        assertThatThrownBy(mojo::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageStartingWith("[Exeris] EXT-PLUG-2006: ");
+    }
+
+    @Test
     @DisplayName("the pipeline-wide skip runs nothing at all")
     void pipelineSkipDoesNotEvenCheck(@TempDir Path tmp) throws Exception {
         List<Path> calls = new ArrayList<>();
@@ -117,7 +149,7 @@ class VerifyRuntimeMojoTest {
         mojo.metadataDir = tmp.toFile();
         mojo.runtimeClasspathElements = List.of();
         mojo.skip = true;
-        mojo.verifier = (m, cp) -> {
+        mojo.verifier = (m, cp, p) -> {
             calls.add(m);
             return missing(SUBSYSTEM);
         };
@@ -132,7 +164,7 @@ class VerifyRuntimeMojoTest {
             + "is whose fault it is")
     void unreadableMetadataIsAnExecutionError(@TempDir Path tmp) {
         VerifyRuntimeMojo mojo = mojo(tmp, missing(SUBSYSTEM));
-        mojo.verifier = (m, cp) -> {
+        mojo.verifier = (m, cp, p) -> {
             throw new IOException("disk gone");
         };
 
@@ -149,7 +181,7 @@ class VerifyRuntimeMojoTest {
         List<List<Path>> seen = new ArrayList<>();
         VerifyRuntimeMojo mojo = mojo(tmp, new RuntimeDriverCheck.Result(List.of(SUBSYSTEM), List.of(), 1));
         mojo.runtimeClasspathElements = List.of("/a/classes", "/b/driver.jar");
-        mojo.verifier = (m, cp) -> {
+        mojo.verifier = (m, cp, p) -> {
             seen.add(cp);
             return new RuntimeDriverCheck.Result(List.of(SUBSYSTEM), List.of(), 1);
         };
