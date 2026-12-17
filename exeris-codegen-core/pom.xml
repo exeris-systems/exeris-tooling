@@ -80,5 +80,31 @@
         </dependency>
     </dependencies>
 
+    <profiles>
+        <!-- The Java API gate (root pom, `semver` profile): each <exclude> accepts one break against
+             the baseline and names its reason.
+
+             CapabilityGraph: the record grows from six components to seven, so the six-component
+             constructor is removed and a record pattern over it does not compile. Covered by the
+             accepted-api-changes.json entry for EXT-PLUG-2207, which names the record. -->
+        <profile>
+            <id>semver</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <configuration>
+                            <parameter>
+                                <excludes>
+                                    <exclude>eu.exeris.tooling.codegen.core.capability.CapabilityGraph#CapabilityGraph(int,eu.exeris.tooling.codegen.core.capability.CompositionStamp,java.util.List,java.util.List,java.util.List,java.util.List)</exclude>
+                                </excludes>
+                            </parameter>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
 

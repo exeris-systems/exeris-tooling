@@ -54,10 +54,10 @@ A row with no ADR in its ruling column is governed by those two rules alone.
 | Surface | Commitment | Ruling | Gate |
 |---|---|---|---|
 | `exeris-app-bom`, `exeris-app-parent`, `exeris-app-starter` | The BOM names the tested tooling, kernel and SDK triple as literal versions, and manages H2 for the generated integration tests; the parent binds the processor and the codegen goals, and Failsafe where the integration-test root exists; the starter carries the dependencies emitted code imports and no JDBC driver, logging backend or test library | ADR-091 obligations 1 to 4 and Amendments 2, 4 and 7 | `exeris-app-starter-it`; `tools/release-readiness/release-readiness.sh` |
-| Public types of `exeris-codegen-core` and `exeris-codegen-java`, for example `KernelArtifactGenerator` and `CodegenPipeline` | ADR-097 records that `KernelArtifactGenerator` is public and carries a 1.0 stability commitment. No ADR enumerates the rest | Versioning policy; ADR-097 obligation 9 | None: the reactor runs no binary-compatibility check |
+| Public types of `exeris-codegen-core` and `exeris-codegen-java`, for example `KernelArtifactGenerator` and `CodegenPipeline` | ADR-097 records that `KernelArtifactGenerator` is public and carries a 1.0 stability commitment. No ADR enumerates the rest | Versioning policy; ADR-097 obligation 9 | japicmp against the last release on Maven Central (`mvn -Psemver verify`, the `java-api` CI job): a break no `semver` profile of the module accepts fails the build |
 | Maven coordinates | Every module is published as `eu.exeris:<artifactId>` from 0.10.0; releases up to 0.9.0 used `eu.exeris.tooling`, with no relocation POM | ADR-091 Amendment 4; ADR-095 Amendment 1 | None |
 
-Trade-off: most rows are held by review and by tests of behavior, not by a compatibility tool. The Java public API has no japicmp gate, and ADR-092 leaves a narrowed view to the reviewer, so a breaking change classified `additive` reaches consumers unannounced unless a reviewer catches it.
+Trade-off: most rows are held by review and by tests of behavior, not by a compatibility tool. The japicmp gate sees a removed or changed Java member and not a narrowed emitted view, which ADR-092 leaves to the reviewer, so a breaking change to emitted output classified `additive` reaches consumers unannounced unless a reviewer catches it.
 
 ## Owning ADRs
 

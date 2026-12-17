@@ -164,4 +164,35 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- The Java API gate (root pom, `semver` profile): each <exclude> accepts one break against
+             the baseline and names its reason.
+
+             The jar bundles exeris-diagnostics, so its classes are compared here as well as in that
+             module, and an accepted break in them is excluded in both poms.
+
+             InitializrArgs: the record grows from five components to seven (addition, addTo), so
+             the five-component constructor is removed and a record pattern over it does not
+             match. Covered by the accepted-api-changes.json entry for ProjectScaffoldRequest
+             (its text names "InitializrArgs: + components addition and addTo ... no 5-argument
+             constructor kept"). -->
+        <profile>
+            <id>semver</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <configuration>
+                            <parameter>
+                                <excludes>
+                                    <exclude>eu.exeris.tooling.initializr.cli.InitializrArgs#InitializrArgs(eu.exeris.tooling.initializr.cli.InitializrArgs$Action,eu.exeris.tooling.initializr.model.ProjectScaffoldRequest,java.nio.file.Path,java.nio.file.Path,boolean)</exclude>
+                                </excludes>
+                            </parameter>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
