@@ -48,27 +48,29 @@ exeris-metadata/Order.json         ← canonical DomainMetadata (records defined
    └── exeris-codegen-ts           ← Angular components, services, stores (npm package, separate build)
         ↓
 src/main/generated/java/...        ← committed to repo, regenerated on demand
-src/main/generated/typescript/...  ← Studio-friendly clean output
+src/app/generated/...              ← the Angular application (exeris-gen's default --output)
 ```
 
 ## Modules
 
 | Module | Stack | Purpose |
 |---|---|---|
-| [`exeris-diagnostics`](exeris-diagnostics) | Java 25 | The stable diagnostic identifiers (`EXT-PROC`, `EXT-PLUG`, `EXT-GEN`) every tooling module prints; no dependencies ([reference](docs/diagnostics.md), ADR-095). |
+| [`exeris-diagnostics`](exeris-diagnostics) | Java 25 | The stable diagnostic identifiers (`EXT-PROC`, `EXT-PLUG`, `EXT-GEN`, `EXT-INIT`) every tooling module prints; no dependencies ([reference](docs/diagnostics.md), ADR-095). |
 | [`exeris-processor`](exeris-processor) | Java 25 | Annotation processor — extracts `DomainMetadata` from annotated sources at compile time. Self-registered via `@AutoService`. |
 | [`exeris-codegen-core`](exeris-codegen-core) | Java 25 | Shared infrastructure: `MetadataLoader`, `GeneratorRegistry`, `KernelArtifactGenerator` interface. |
 | [`exeris-codegen-java`](exeris-codegen-java) | Java 25 | Java code generators — kernel-target only (handlers, services, repositories, sagas, events, OpenAPI). |
+| [`exeris-codegen-maven-plugin`](exeris-codegen-maven-plugin) | Java 25 | The Maven plugin: `exeris:generate`, `verify-capabilities`, `verify-runtime`, `contract` and `detach`; `exeris-app-parent` binds every goal but `detach`. |
 | [`exeris-codegen-cli`](exeris-codegen-cli) | Java 25 | The Java generator as one runnable jar (`java -jar`), for tools that generate outside a Maven build ([below](#running-the-java-generator-without-maven), ADR-097). Not an application dependency. |
 | [`exeris-initializr`](exeris-initializr) | Java 25 | Writes a new project on the starter, as one runnable jar ([below](#start-a-new-project), ADR-091 Amendment 5). Not an application dependency. |
 | [`exeris-codegen-ts`](exeris-codegen-ts) | Node 18+ / TypeScript | Angular generators — component, service, store, guard, form, list, detail, app structure, sagas. |
-| [`exeris-e2e-tests`](exeris-e2e-tests) | JUnit 5 | Codegen output verification. Heavyweight runtime integration tests (Postgres, RestAssured) live in downstream platform repos. |
+| [`exeris-e2e-tests`](exeris-e2e-tests) | JUnit 5 | Codegen output verification: generated sources compiled and booted on a real kernel, and the `@Tag("postgres")` classes run on PostgreSQL in the `e2e-postgres` profile. Not published. |
 | `exeris-tooling-bom` | — | Bill of materials for this reactor's own build. Not for applications. |
 | `exeris-tooling-parent` | — | Common Maven build configuration for this reactor. |
 | [`exeris-app-bom`](exeris-app-bom) | — | The tested tooling + kernel + SDK versions, for an application ([Quick start](#quick-start-an-application-on-the-starter)). |
 | [`exeris-app-parent`](exeris-app-parent) | — | Parent POM for an application: processor, bound codegen goals, generated resources. |
 | [`exeris-app-starter`](exeris-app-starter) | — | The dependency set generated code compiles and runs against (type `pom`). |
 | [`exeris-app-starter-it`](exeris-app-starter-it) | Maven Invoker | Builds an application on the parent and the starter with the real plugin. Not published. |
+| [`exeris-coverage-aggregate`](exeris-coverage-aggregate) | JaCoCo | Folds the coverage of every module into one report. Not published. |
 
 ## Targets
 
@@ -94,7 +96,7 @@ The project is a POM on `exeris-app-parent` of the initializr's own version, dep
 `exeris-app-starter`, a JDBC driver and the generated tests' JUnit 5 and AssertJ; one
 `@ExerisDomain` entity (`--entity`, default `Item`); `first-build.sh`; and a README that says how to
 run it. The database is PostgreSQL unless you pass `--database=h2`. A PostgreSQL project also has a
-`docker-compose.yml`, a `Dockerfile` and `compose/databases.sql`; an H2 project has none of them. `docker compose up --build` starts
+`docker-compose.yml`, a `Dockerfile`, a `.dockerignore` and `compose/databases.sql`; an H2 project has none of them. `docker compose up --build` starts
 the server, makes a database and a role for the backend, applies the generated migrations with a
 Flyway one-shot service, and starts the backend from the jar `mvn verify` wrote
 (`java -jar target/<artifactId>.jar` starts it on the host). The images are pinned by digest. An
@@ -115,8 +117,7 @@ process finish them.
 | `e2e` | The Maven project under `backend/`, and under `frontend/` an npm project whose `npm run generate` runs `@exeris/codegen-ts` on the backend build's metadata and writes the Angular application into `frontend/app/`. With PostgreSQL, a `frontend` service builds that application and serves it with nginx, which proxies an API request to the backend. |
 | `workspace` | A root POM that aggregates and parents the services named by `--services=<a>,<b>`, one directory per service, `exeris-workspace.json`, and with PostgreSQL one server with a database and a role per service. `--frontend=<service>` adds `frontend/`. `--add-to=<dir> --artifact-id=<service> [--consumes=<peer>]` adds a service later and declares the peers it consumes (ADR-091 Amendment 8). |
 
-A frontend with no backend of its own is not written yet
-([#391](https://github.com/exeris-systems/exeris-tooling/issues/391)).
+A frontend with no backend of its own is not written: ADR-091 Amendment 8 leaves it out of scope.
 
 The initializr refuses to write into a directory that is not empty unless you pass `--force`, and
 writes a ZIP archive instead with `--zip=<file>`. `--help` lists every switch. The exit status is `0`

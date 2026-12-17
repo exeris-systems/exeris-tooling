@@ -21,7 +21,9 @@ What a project written with the switch holds, per service:
   the build never rewrites. `exeris.mainClass` names the application class, which also reads the
   unfinished rows at start and wakes the sagas that hold a decision.
 - A profile `seed-metadata` in `pom.xml` leaves the two classes out of pass 1 of `first-build.sh`,
-  because they extend types that are not generated yet; pass 2 compiles everything.
+  because they extend types that are not generated yet; pass 2 compiles everything. The
+  profile is active whenever `exeris.codegen.skip` is `true`, so do not package such a project with
+  that switch: the jar would lack the class its manifest names as `Main-Class`.
 - `durable-demo.sh` beside `docker-compose.yml` (in the service's directory in a workspace) kills the
   service's container while sagas wait, starts it again and decides them.
 
