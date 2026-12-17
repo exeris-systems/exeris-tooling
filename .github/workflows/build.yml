@@ -892,3 +892,15 @@ jobs:
 
       - name: assemble-migration --check
         run: python3 -B tools/migration/assemble-migration.py --check
+
+  # What the two scripts keep in the Maven cache decides whether a job builds against a release of the
+  # kernel and the SDK or against a copy installed under the same version.
+  ci-scripts:
+    name: CI script tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exeris-tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Maven cache scripts
+        run: python3 -B -m unittest discover -s tools/ci -v
