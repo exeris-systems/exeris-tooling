@@ -38,6 +38,16 @@ compose() { docker compose "$@"; }
 
 container_of() { compose ps -a -q "$1" | head -n 1; }
 
+# Whether a command's output matches a pattern; $1 is the pattern, the rest is the command. The output
+# is read to its end first: `grep -q` at the end of a pipe exits on the first match, the command then
+# fails on its next write, and pipefail would report a match as a failure.
+output_matches() {
+  local pattern=$1 output
+  shift
+  output=$("$@") || return 1
+  grep -qi -- "$pattern" <<< "$output"
+}
+
 # Waits until a one-shot service has exited, and prints its exit code.
 exit_code_of() {
   local name=$1 id status
@@ -101,7 +111,7 @@ migrated() {
 
 # Fails unless the migrate-<service> of this start applied nothing.
 nothing_applied() {
-  compose logs --no-color "migrate-$1" | grep -q 'No migration necessary' || fail "migrate-$1 applied a migration on a second start"
+  output_matches 'No migration necessary' compose logs --no-color "migrate-$1" || fail "migrate-$1 applied a migration on a second start"
 }
 
 # Fails unless migrate-<service> exited non-zero on a checksum mismatch and <service> did not start.
@@ -109,7 +119,7 @@ refused() {
   local code id
   code=$(exit_code_of "migrate-$1")
   [ "$code" != 0 ] || fail "migrate-$1 accepted a changed migration"
-  compose logs --no-color "migrate-$1" | grep -qi 'checksum mismatch' || fail "migrate-$1 did not report a checksum mismatch"
+  output_matches 'checksum mismatch' compose logs --no-color "migrate-$1" || fail "migrate-$1 did not report a checksum mismatch"
   id=$(container_of "$1")
   if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ]; then
     fail "$1 started after a refused migration"
@@ -131,7 +141,7 @@ finish() {
 check_frontend() {
   wait_for_status "http://localhost:8000$1" 200 "application/json"
   wait_for_status "http://localhost:8000$1" 200 "text/html"
-  curl -s -H 'Accept: text/html' "http://localhost:8000$1" | grep -q '<app-root' \
+  output_matches '<app-root' curl -s -H 'Accept: text/html' "http://localhost:8000$1" \
     || fail "the frontend did not answer a page request with the application"
 }
 
