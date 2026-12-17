@@ -1232,8 +1232,8 @@ An application that declares neither dependency sees no change. Migration owner:
 
 - **Status:** ACCEPTED (2026-12-17)
 - **Deciders:** Arkadiusz Przychocki
-- **Amends:** Amendment 5, points 4, 5 and 7 (what a written backend declares, the README, the
-  command line) and Amendment 8, obligations 13 and 19 (the environment of a service in the compose
+- **Amends:** Amendment 5, points 4, 5 and 7 (what a written backend declares and its README, the
+  first build, the command line) and Amendment 8, obligations 13 and 19 (the environment of a service in the compose
   file, and what a written backend declares and its README says). Every other point is unchanged.
 - **Relates to:** ADR-113 (the API trigger starts the saga and fixes its instance id); kernel
   ADR-013 and its Amendment A1 (when a snapshot is written), ADR-062 and ADR-064 (what a resume
@@ -1311,9 +1311,16 @@ option. No generator changes.**
    or reordered step is a breaking change for a parked saga (kernel ADR-062).
 9. **Byte identity.** Without the option a project is byte-identical to the one written before this
    amendment, except for the lines obligation 6 adds. No generator and no generated file changes.
+10. **The first build.** The two classes of obligation 3 extend generated types, and pass 1 of
+   `first-build.sh` compiles the project before anything is generated. The POM of a project written
+   with the option therefore has a profile, active when `exeris.codegen.skip` is `true`, that leaves
+   the two classes out of that compile. It also sets `maven.compiler.failOnError` to `false`, for a
+   class the application adds that uses a generated type: the annotation processor has written the
+   metadata by the time the compiler reports the error. Pass 2 compiles every class and fails on
+   any error.
 
 *Class:* additive; the request record gains a component, as Amendment 8 and ADR-115 recorded for
-theirs. *Held by:* `ProjectScaffoldRequest` and golden-tree tests for obligations 1, 2, 6 and 9; an
+theirs. *Held by:* `ProjectScaffoldRequest` and golden-tree tests for obligations 1, 2, 6, 9 and 10; an
 `initializr-durable-saga` invoker fixture that builds the project, its generated tests and its
 generated integration tests; and a `durable` run of the compose CI job on PostgreSQL. The run
 executes `durable-demo.sh`, and then stores an approval while the service is down, which is the state
@@ -1338,5 +1345,17 @@ bring the row to `SHIPPED`.
   It returns as its own decision if `@SagaStep.kind` gives a step that meaning.
 - A journal of completed steps, retries and deadlines of a step, and several instances of one
   service. They are the kernel's, in its 1.0 flow contract.
+
+#### Risks and Assumptions
+
+- **Assumes:** the kernel writes a snapshot at a park and not after a step (G3), and wakes no parked
+  saga by itself (G5). The boot resume exists because of both.
+- **Assumes:** one instance of a service owns its sagas (G9). A second instance on the same database
+  resumes the same rows.
+- **Risk:** a kernel that reads `flow.persistenceEnabled` under another name leaves the sagas of a
+  written project unstored. The compose CI job fails when a saga does not outlive its process.
+- **Reversed by:** a kernel that journals completed steps or wakes parked sagas at boot, which makes
+  the resume from the row redundant, or a `@SagaStep.kind` that names the decision a step waits for,
+  which lets a generator write it.
 
 Lands in 0.12.0. Migration owner: `exeris-tooling`.
