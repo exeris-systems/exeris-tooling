@@ -1017,8 +1017,8 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
     }
 
     /** Maps a processor-recorded param type (a FQN from {@code TypeMirror.toString()},
-     *  or a primitive keyword) to a JavaPoet {@link TypeName}. Parameterized types fall
-     *  back to their raw type (the body decoder binds structurally). */
+     *  or a primitive keyword) to a JavaPoet {@link TypeName}. A parameterised type keeps its
+     *  type arguments. */
     private static TypeName typeNameOf(String type) {
         return switch (type) {
             case "boolean" -> TypeName.BOOLEAN;
@@ -1029,10 +1029,7 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
             case "char" -> TypeName.CHAR;
             case "float" -> TypeName.FLOAT;
             case "double" -> TypeName.DOUBLE;
-            default -> {
-                int lt = type.indexOf('<');
-                yield ClassName.bestGuess(lt >= 0 ? type.substring(0, lt) : type);
-            }
+            default -> KernelTypeMapping.parameterised(type);
         };
     }
 

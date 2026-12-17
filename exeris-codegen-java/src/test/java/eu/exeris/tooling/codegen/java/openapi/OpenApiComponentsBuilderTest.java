@@ -37,6 +37,41 @@ class OpenApiComponentsBuilderTest {
     }
 
     @Test
+    @DisplayName("a list field and a list action parameter are arrays whose items carry the element's type and format")
+    void listsAreArraysWithItems() {
+        DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
+                .fields(List.of(
+                        FieldMetadata.builder("tags", "java.util.List<java.lang.String>").build(),
+                        FieldMetadata.builder("refs", "java.util.List<java.util.UUID>").build(),
+                        FieldMetadata.builder("counts", "java.util.Set<java.lang.Long>").build(),
+                        FieldMetadata.builder("grid", "java.util.List<java.util.List<java.lang.Integer>>").build(),
+                        FieldMetadata.builder("raw", "java.util.List").build()))
+                .actions(List.of(ActionMetadata.builder("tag")
+                        .addParam(ActionParamMetadata.builder("labels", "java.util.List<java.time.Instant>").build())
+                        .build()))
+                .build();
+
+        Components components = OpenApiComponentsBuilder.buildComponents(meta);
+
+        Map<String, Schema> order = components.getSchemas().get("Order").getProperties();
+        assertThat(order.get("tags").getType()).isEqualTo("array");
+        assertThat(order.get("tags").getFormat()).isNull();
+        assertThat(order.get("tags").getItems().getType()).isEqualTo("string");
+        assertThat(order.get("refs").getItems().getType()).isEqualTo("string");
+        assertThat(order.get("refs").getItems().getFormat()).isEqualTo("uuid");
+        assertThat(order.get("counts").getItems().getType()).isEqualTo("integer");
+        assertThat(order.get("counts").getItems().getFormat()).isEqualTo("int64");
+        assertThat(order.get("grid").getItems().getType()).isEqualTo("array");
+        assertThat(order.get("grid").getItems().getItems().getFormat()).isEqualTo("int32");
+        assertThat(order.get("raw").getType()).isEqualTo("array");
+        assertThat(order.get("raw").getItems()).isNull();
+        Schema<?> labels = (Schema<?>) components.getSchemas().get("OrderTagRequest").getProperties().get("labels");
+        assertThat(labels.getType()).isEqualTo("array");
+        assertThat(labels.getItems().getType()).isEqualTo("string");
+        assertThat(labels.getItems().getFormat()).isEqualTo("date-time");
+    }
+
+    @Test
     @DisplayName("the owner is readOnly on the entity and absent from both DTOs")
     void ownerIsReadOnlyAndNotInTheDtos() {
         DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
