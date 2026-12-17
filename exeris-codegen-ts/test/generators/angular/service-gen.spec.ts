@@ -335,6 +335,22 @@ describe('ServiceGenerator custom actions emission', () => {
     expect(content).toContain('this.http.post<Order>(`${this.baseUrl}/${id}/actions/approve`, { reason })');
   });
 
+  it('a required boxed parameter has no null in its type, body or query; an optional one keeps it', () => {
+    const content = gen.generate(domain({
+      entityName: 'Order',
+      actions: [{
+        name: 'settle',
+        params: [
+          { name: 'times', type: 'java.lang.Integer', required: true },
+          { name: 'limit', type: 'java.lang.Long', required: true, bindingSource: 'QUERY' },
+          { name: 'extra', type: 'java.lang.Integer', required: false },
+        ],
+      }],
+    }), CTX)!.content;
+
+    expect(content).toContain('settle(id: string, times: number, limit: number, extra?: number | null): Observable<Order>');
+  });
+
   it('camelCase action name → kebab-cased URL segment, camelCase method name', () => {
     const content = gen.generate(domain({
       entityName: 'Order',

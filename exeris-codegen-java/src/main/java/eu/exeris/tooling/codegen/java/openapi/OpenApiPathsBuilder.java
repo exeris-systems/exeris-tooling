@@ -204,6 +204,7 @@ public final class OpenApiPathsBuilder {
             if (format != null) {
                 schema.setFormat(format);
             }
+            OpenApiSchemas.withItems(schema, filter.javaType());
             op.addParametersItem(queryParam(filter.name(), "Only rows whose " + filter.name()
                     + " equals this value", schema));
         }
@@ -307,6 +308,7 @@ public final class OpenApiPathsBuilder {
         if (format != null) {
             schema.setFormat(format);
         }
+        OpenApiSchemas.withItems(schema, param.type());
         p.setSchema(schema);
         return p;
     }

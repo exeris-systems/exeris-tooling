@@ -34,4 +34,28 @@ final class OpenApiSchemas {
         schema.setTypes(new LinkedHashSet<>(List.of(type)));
         return schema;
     }
+
+    /**
+     * Gives an array schema the {@code items} of its element type, with the element's format,
+     * recursively for a list of lists. A schema whose Java type is not an array, or names no
+     * element type, is left as it is.
+     *
+     * @param schema   the schema already typed for {@code javaType}
+     * @param javaType the Java type the schema describes
+     * @param <S>      the schema's own type, so a call can be chained
+     * @return {@code schema}
+     * @since 0.12
+     */
+    static <S extends Schema<?>> S withItems(S schema, String javaType) {
+        String element = TypeMapper.elementType(javaType);
+        if (element != null) {
+            Schema<Object> items = typed(new Schema<>(), TypeMapper.toOpenApiType(element));
+            String format = TypeMapper.toOpenApiFormat(element);
+            if (format != null) {
+                items.setFormat(format);
+            }
+            schema.setItems(withItems(items, element));
+        }
+        return schema;
+    }
 }
