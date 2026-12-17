@@ -1,5 +1,7 @@
 package eu.exeris.tooling.processor;
 
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -70,7 +72,7 @@ import javax.tools.FileObject;
 import javax.tools.StandardLocation;
 
 import java.io.IOException;
-import java.io.Writer;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1375,7 +1377,9 @@ public class ExerisDomainProcessor extends AbstractProcessor {
 
         note(DiagnosticId.VERBOSE_PROGRESS, "Processing " + discoveredEnums.size() + " discovered enum(s)");
 
-        for (TypeElement enumElement : discoveredEnums) {
+        List<TypeElement> ordered = new ArrayList<>(discoveredEnums);
+        ordered.sort(Comparator.comparing(e -> e.getQualifiedName().toString()));
+        for (TypeElement enumElement : ordered) {
             try {
                 EnumMetadata metadata = buildEnumMetadata(enumElement);
                 writeMetadata("enum_" + enumElement.getSimpleName(), metadata);
@@ -5640,8 +5644,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                 jsonFileName
         );
 
-        try (Writer writer = resource.openWriter()) {
-            objectMapper.writeValue(writer, metadata);
+        try (OutputStream out = resource.openOutputStream()) {
+            objectMapper.writeValue(out, metadata);
         }
     }
 
@@ -5658,6 +5662,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         mapper.setSerializerFactory(
                 mapper.getSerializerFactory().withSerializerModifier(new RecordPropertyOrder()));
         mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        mapper.setDefaultPrettyPrinter(new DefaultPrettyPrinter()
+                .withObjectIndenter(new DefaultIndenter("  ", "\n")));
         return mapper;
     }
 
