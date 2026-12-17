@@ -4355,7 +4355,7 @@ an SDK release: the coverage rows that need a carrier or a reader half SDK 0.13.
       `sitemap.xml` and `robots.txt`; custom blocks without a hand-kept map (#417); unread `@View`
       attributes in the strict audit; a processor-compiled view through to `ng build`.
 - [x] **M1–M7 services**: every backend publishes its contract (#391); Java peer types and the
-      peer client, the client and registry slice of ADR-048 (T12, T17); a `@Requires` on a kernel
+      peer client, the client slice of ADR-048 (T12); a `@Requires` on a kernel
       SPI type (#409); an initializr workspace of several services; one command to run a generated
       backend, with Dockerfiles and compose services (#423); a broker in the scaffold; an npm
       consumer of a peer's contract (#391).
@@ -4374,8 +4374,9 @@ an SDK release: the coverage rows that need a carrier or a reader half SDK 0.13.
 Not in 0.12.0: the coverage rows that wait on an SDK half, `@Channel` among them (#438); a
 replicated table of a peer's entity, `@Projection` and `@EventHandler` (#425); entity pages and
 build-time data in a prerendered site (#441); SEO per view (V9, #412), which is in 0.13.0 and
-waits on the SDK fields of exeris-sdk#282; #443 and #445, which go with the SDK 1.0 pin. The
-reasons are in the plan.
+waits on the SDK fields of exeris-sdk#282; a `@Requires` satisfied by a declared peer (T17,
+ADR-048 Amendment 3 item 11); #443 and #445, which go with the SDK 1.0 pin. The reasons are in
+the plan.
 
 ## Versioning policy
 
