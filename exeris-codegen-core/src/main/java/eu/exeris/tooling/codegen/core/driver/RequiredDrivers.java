@@ -29,7 +29,8 @@ import java.util.Set;
  *   <li>{@code HttpProvider} — always. Handlers are emitted per entity and routed by
  *       {@code Application}.</li>
  *   <li>{@code EventProvider} — when some entity declares a {@code @DomainEvent}, which is
- *       what makes an {@code <Entity>EventPublisher} exist.</li>
+ *       what makes an {@code <Entity>EventPublisher} exist, or the build has a peer event
+ *       subscriber, which is built over the same engine.</li>
  *   <li>{@code GraphProvider} — when some entity carries graph metadata.</li>
  *   <li>{@code FlowProvider} — when some entity or standalone saga declares a saga.</li>
  *   <li>{@code BlobStorageProvider} — when some entity declares a {@code @Blob} field, which is
@@ -54,7 +55,10 @@ public final class RequiredDrivers {
     /** Kernel HTTP SPI; required by every build that emits an application. */
     public static final String HTTP_PROVIDER =
             "eu.exeris.kernel.spi.http.HttpProvider";
-    /** Kernel events SPI; required when some entity declares a {@code @DomainEvent}. */
+    /**
+     * Kernel events SPI; required when some entity declares a {@code @DomainEvent} or the build has a
+     * peer event subscriber.
+     */
     public static final String EVENT_PROVIDER =
             "eu.exeris.kernel.spi.events.EventProvider";
     /** Kernel graph SPI; required when some entity carries graph metadata. */
@@ -94,6 +98,23 @@ public final class RequiredDrivers {
      *         entity nor a standalone saga
      */
     public static Set<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
+        return forDomains(domains, standaloneSagas, false);
+    }
+
+    /**
+     * Returns the SPIs the emitted code needs a provider for when the build may also receive a
+     * peer's events, each subscriber of which is built over the event engine and so needs
+     * {@link #EVENT_PROVIDER}.
+     *
+     * @param domains            every entity this build emitted code for
+     * @param standaloneSagas    every standalone saga of this build
+     * @param receivesPeerEvents whether the build has at least one peer event subscriber
+     * @return the SPIs a provider must be registered for; empty when the build has neither an
+     *         entity nor a standalone saga
+     * @since 0.12
+     */
+    public static Set<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                         boolean receivesPeerEvents) {
         Set<String> required = new LinkedHashSet<>();
         boolean noEntities = domains == null || domains.isEmpty();
         if (noEntities && standaloneSagas.isEmpty()) {
@@ -103,7 +124,7 @@ public final class RequiredDrivers {
         required.add(SUBSYSTEM_PROVIDER);
         required.add(PERSISTENCE_PROVIDER);
         required.add(HTTP_PROVIDER);
-        if (RequiredSubsystems.usesEvents(entities)) {
+        if (receivesPeerEvents || RequiredSubsystems.usesEvents(entities)) {
             required.add(EVENT_PROVIDER);
         }
         if (RequiredSubsystems.usesGraph(entities)) {

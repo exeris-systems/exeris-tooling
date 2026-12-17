@@ -925,10 +925,36 @@ public final class CodegenPipeline {
     public RuntimeDriverCheck.Result verifyRuntimeDrivers(Path metadataDir,
                                                           List<Path> runtimeClasspath)
             throws IOException {
+        return verifyRuntimeDrivers(metadataDir, runtimeClasspath, List.of());
+    }
+
+    /**
+     * Reports which kernel SPIs the emitted application needs a provider for when the build also
+     * receives the events of declared peers, and has none registered on {@code runtimeClasspath}.
+     * A peer event subscriber is built over the event engine, so a build with one requires the
+     * event provider whether or not it declares an event of its own.
+     *
+     * @param metadataDir      directory holding processor-emitted JSON
+     * @param runtimeClasspath the resolved runtime classpath elements
+     * @param peers            the contracts of the declared peers, as {@code generate} reads them;
+     *                         empty for a build that declares none
+     * @return the verdict; never {@code null}
+     * @throws IOException if the metadata cannot be read
+     * @throws eu.exeris.tooling.codegen.core.contract.PeerContractException
+     *         (unchecked, {@code EXT-PLUG-2006}) if a peer's contract cannot be bound
+     * @since 0.12
+     */
+    public RuntimeDriverCheck.Result verifyRuntimeDrivers(Path metadataDir, List<Path> runtimeClasspath,
+                                                          List<PeerContract> peers)
+            throws IOException {
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(runtimeClasspath, "runtimeClasspath");
+        Objects.requireNonNull(peers, "peers");
         LoadedDomains loaded = loadDomains(metadataDir);
-        Set<String> required = RequiredDrivers.forDomains(loaded.entities(), loaded.standaloneSagas());
+        boolean receivesPeerEvents = peers.stream().map(PeerModel::of)
+                .anyMatch(peer -> !peer.subscribers().isEmpty());
+        Set<String> required = RequiredDrivers.forDomains(loaded.entities(), loaded.standaloneSagas(),
+                receivesPeerEvents);
         if (required.isEmpty()) {
             LOG.log(Level.INFO, "No domain metadata in " + metadataDir
                     + " — no emitted application, so no runtime driver to require");

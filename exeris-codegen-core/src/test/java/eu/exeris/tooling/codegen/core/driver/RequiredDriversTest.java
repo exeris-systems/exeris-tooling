@@ -21,6 +21,22 @@ class RequiredDriversTest {
     }
 
     @Test
+    @DisplayName("a peer event subscriber requires the event provider without an event of the build's own")
+    void aPeerSubscriberRequiresTheEventProvider() {
+        List<DomainMetadata> plain = List.of(order().build());
+
+        assertThat(RequiredDrivers.forDomains(plain, List.of(), true)).contains(RequiredDrivers.EVENT_PROVIDER);
+        assertThat(RequiredDrivers.forDomains(plain, List.of(), false))
+                .doesNotContain(RequiredDrivers.EVENT_PROVIDER);
+    }
+
+    @Test
+    @DisplayName("a peer subscriber does not make an empty build require a driver")
+    void aPeerSubscriberDoesNotMakeAnEmptyBuildRequireADriver() {
+        assertThat(RequiredDrivers.forDomains(List.of(), List.of(), true)).isEmpty();
+    }
+
+    @Test
     @DisplayName("a plain entity requires the three SPIs every emitted app uses, and no more")
     void plainEntityRequiresTheAlwaysOnThree() {
         assertThat(RequiredDrivers.forDomains(List.of(order().build())))

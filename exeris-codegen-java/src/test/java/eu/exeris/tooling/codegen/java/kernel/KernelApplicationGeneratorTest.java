@@ -968,6 +968,27 @@ class KernelApplicationGeneratorTest {
     }
 
     @Test
+    @DisplayName("subsystems() lists events for a peer subscriber, scoped or not, when the build declares no "
+            + "event of its own")
+    void subsystemsListEventsForAPeerSubscriber() {
+        KernelApplicationGenerator gen = new KernelApplicationGenerator();
+        DomainMetadata tag = DomainMetadata.builder("Tag", "com.example.foundation.domain")
+                .path("/tags").build();
+
+        for (boolean scoped : new boolean[] {false, true}) {
+            List<PeerSubscriberComponent> peers = List.of(new PeerSubscriberComponent(
+                    "billingPeerInvoiceEventSubscriber", "com.example.foundation.peers.billing",
+                    "InvoiceEventSubscriber", scoped, true));
+            String application = application(gen.generateAll(List.of(tag), List.of(), peers,
+                    "com.example.foundation", false));
+
+            assertThat(method(application, "\n    protected String subsystems()"))
+                    .as("scoped=" + scoped)
+                    .contains("return \"http,persistence,events,crypto\";");
+        }
+    }
+
+    @Test
     @DisplayName("each conditional subsystem is listed exactly when emitted code reads its engine — "
             + "events with eventEngine(), flow with flowEngine(), graph with a GraphSync")
     void subsystemsFollowTheEmittedEngineReads() {
