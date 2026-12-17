@@ -226,8 +226,8 @@ jobs:
       # Same reason as in the `build` job: a cached pre-release copy of a released coordinate
       # would otherwise be served under the final version. The baselines are tooling coordinates,
       # which this job never installs, so the purge leaves them cached.
-      - name: Purge cached exeris-kernel and exeris-sdk artefacts
-        run: rm -rf ~/.m2/repository/eu/exeris/exeris-kernel* ~/.m2/repository/eu/exeris/exeris-sdk*
+      - name: Purge exeris-kernel and exeris-sdk artefacts that did not come from Central
+        run: tools/ci/purge-unreleased-exeris.sh
 
       - name: mvn -B verify -Psemver (the published jars)
         run: >-
