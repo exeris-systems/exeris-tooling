@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ github.job }}-jdk${{ matrix.java }}-${{ hashFiles('**/pom.xml') }}
+          key: maven-${{ github.job }}-jdk${{ matrix.java }}-${{ hashFiles('**/pom.xml', '**/tools/ci/*.sh') }}
           restore-keys: |
             maven-${{ github.job }}-jdk${{ matrix.java }}-
             maven-
@@ -97,6 +97,12 @@ jobs:
         # No settings file: every remote dependency comes from Central, the only
         # repository a consumer of the published POMs has.
         run: mvn -B -ntp verify
+
+      # The fixtures build in target/it-repo, which the cache above does not hold. A file they fetched
+      # from Central is copied to the repository it does hold, so the next run does not fetch it again.
+      - name: Keep what the fixtures fetched from Central
+        working-directory: exeris-tooling
+        run: tools/ci/keep-fixture-artefacts.sh exeris-app-starter-it/target/it-repo
 
       # SONAR_TOKEN is in the environment of this step and of the analysis step only, never of a
       # step that runs the pull request's build or npm scripts. A step-level `if` can read neither
@@ -316,7 +322,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml') }}
+          key: maven-${{ github.job }}-${{ hashFiles('**/pom.xml', '**/tools/ci/*.sh') }}
           restore-keys: |
             maven-${{ github.job }}-
             maven-
@@ -360,6 +366,10 @@ jobs:
         env:
           DOCKER_HOST: tcp://127.0.0.1:1
         run: mvn -B -ntp -pl exeris-app-starter-it -am verify -Dinvoker.test=app-integration-tests-no-docker
+
+      # Same reason as in the `build` job: target/it-repo is not in the cache.
+      - name: Keep what the fixtures fetched from Central
+        run: tools/ci/keep-fixture-artefacts.sh exeris-app-starter-it/target/it-repo
 
   # exeris-codegen-ts is the TypeScript / Angular emitter sibling of
   # exeris-codegen-java. It is NOT a Maven module — vitest drives its
