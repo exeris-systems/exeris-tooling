@@ -6,8 +6,7 @@ import eu.exeris.tooling.initializr.model.ScaffoldFile;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.attribute.FileTime;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -17,15 +16,18 @@ import java.util.zip.ZipOutputStream;
  * Writes a {@link ProjectTree} as a ZIP archive whose entries sit under one root directory.
  *
  * <p>The archive is a function of the tree and the root name: entries are written in the tree's
- * order, and every entry carries the same fixed modification time, so the same request gives the
- * same bytes on every run.
+ * order, and every entry carries the same fixed local modification time, so the same request gives the
+ * same bytes on every run and in every default time zone.
  *
  * @since 0.10
  */
 public final class ZipArchiveGenerator {
 
-    /** The modification time of every entry: 2000-01-01T00:00:00Z, inside the DOS date range. */
-    private static final FileTime ENTRY_TIME = FileTime.from(Instant.parse("2000-01-01T00:00:00Z"));
+    /**
+     * The modification time of every entry, 2000-01-01T00:00 inside the DOS date range. It is a local
+     * date-time that the archive stores as written, so no time zone takes part in the bytes.
+     */
+    private static final LocalDateTime ENTRY_TIME = LocalDateTime.of(2000, 1, 1, 0, 0);
 
     private static final Pattern WINDOWS_DEVICE = Pattern.compile("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])");
 
@@ -62,7 +64,7 @@ public final class ZipArchiveGenerator {
         try (ZipOutputStream zip = new ZipOutputStream(new KeepOpen(output))) {
             for (ScaffoldFile file : tree.files()) {
                 ZipEntry entry = new ZipEntry(root + "/" + file.path());
-                entry.setLastModifiedTime(ENTRY_TIME);
+                entry.setTimeLocal(ENTRY_TIME);
                 zip.putNextEntry(entry);
                 zip.write(file.content());
                 zip.closeEntry();
