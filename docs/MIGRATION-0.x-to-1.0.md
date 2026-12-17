@@ -2031,8 +2031,9 @@ registered as read by no generator:
 `@SagaStep.parallel` and `@SagaStep.timeout` are also read by no generator, but they are left
 unreported on purpose: the kernel's flow model has no way to express concurrent steps or a per-step
 deadline, so the linear chain the generator emits is the only correct output. The flow-level
-`@Saga.timeout`, `maxRetries` and `version` are honoured and do not warn, and neither does
-`@SagaStep.compensation`, which adds the step's compensation method.
+`@Saga.timeout` and `version` are honoured and do not warn. `@Saga.maxRetries` reaches the compiled
+plan and does not warn either, but the kernel does not retry a failed step.
+`@SagaStep.compensation` does not warn, because it adds the step's compensation method.
 
 ### `-Aexeris.strict` now reports `@UI`, `@Tab`, `@UIGroup` and the `@Field` attributes nothing honours
 

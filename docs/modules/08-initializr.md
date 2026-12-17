@@ -4,7 +4,7 @@ type: module
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Initializr
@@ -47,7 +47,7 @@ java -jar exeris-initializr-<version>.jar [--switch=value ...]
 | `--add-to=<dir>` | add the service `--artifact-id` names to the workspace in `<dir>` |
 | `--consumes=<a>,<b>` | with `--add-to`: the services of the workspace the new one consumes |
 | `--integration-tests` | off; sets `exeris.integrationTests`, adds `com.h2database:h2` at test scope on PostgreSQL, and pins `src/test/generated-it/**` to LF |
-| `--durable-saga` | off; writes an example saga that survives its process in place of the example entity, `<Entity>Fulfilment`, the application class and `durable-demo.sh`; needs PostgreSQL (see [The example saga](#the-example-saga)) |
+| `--durable-saga` | off; writes an example saga that survives its process in place of the example entity: the entity, `<Entity>Fulfilment`, the application class and `durable-demo.sh`; needs PostgreSQL (see [The example saga](#the-example-saga)) |
 | `--output-dir=<dir>` | `./<artifactId>` |
 | `--zip=<file>` | write a ZIP archive instead of a directory |
 | `--force` | write into a non-empty directory or over an existing archive |
@@ -66,15 +66,17 @@ A request is validated on construction, and each of these is refused, the comman
 
 `ZipArchiveGenerator.write` refuses an archive root that is made only of dots, ends in a dot or a space, holds `:`, or starts, before its first dot, with a Windows device name. Every name written to `docker-compose.yml` is a quoted string, and the README title is escaped.
 
-For a workspace, `--package` is refused; each service derives its own. A service artifact id (in a workspace, in every database) matches `[a-z][a-z0-9]*(-[a-z0-9]+)*`, has at most `ProjectScaffoldRequest.MAX_SERVICE_NAME_LENGTH` (63) characters, is none of `RESERVED_SERVICE_NAMES` (`postgres`, `db-init`, `frontend`, `kafka`) and does not start with `RESERVED_SERVICE_PREFIX` (`migrate-`). Two services of one request that share an artifact id, a package or a Java peer segment (the artifact id with its hyphens removed) are refused with `EXT-INIT-5001`.
+For a workspace, `--package` is refused; each service derives its own. A service artifact id (in a workspace, in every database) matches `[a-z][a-z0-9]*(-[a-z0-9]+)*`, has at most `ProjectScaffoldRequest.MAX_SERVICE_NAME_LENGTH` (63) characters, is none of `RESERVED_SERVICE_NAMES` (`postgres`, `db-init`, `frontend`, `kafka`), does not start with `RESERVED_SERVICE_PREFIX` (`migrate-`) and gives a Java peer segment (the artifact id with its hyphens removed) that is not a keyword or a literal. A workspace needs at least one service, none of which has the artifact id of the workspace root; `--consumes` is refused for a new workspace, and so is a `--frontend` that is not one of its services. Two services of one request that share an artifact id, a package or a Java peer segment are refused with `EXT-INIT-5001`.
+
+`--add-to` takes `--artifact-id`, `--package`, `--name`, `--entity`, `--consumes`, `--frontend` (which must name the service being added), `--integration-tests` and `--durable-saga`. It refuses `--topology`, `--group-id`, `--database`, `--broker`, `--services`, `--output-dir`, `--zip` and `--force` with `EXT-INIT-5001`, because the group, the database and the broker are the workspace's.
 
 An unknown switch, a positional argument, a switch given twice, a value switch without its value, a flag with one, and a value the request does not accept are argument errors. `--output-dir` and `--zip` exclude each other.
 
 | Topology | Writes |
 |---|---|
-| `backend-only` | `pom.xml`, `first-build.sh`, the entity, `README.md`, `.gitignore`, `.gitattributes`; with PostgreSQL, `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `kafka-consumer.properties` and the broker in `docker-compose.yml` |
-| `e2e` | The backend under `backend/`; under `frontend/`, a `package.json` that depends on `@exeris/codegen-ts` at the initializr's version and runs `exeris-gen` on the backend's metadata; with PostgreSQL, `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `backend/kafka-consumer.properties` and the broker in `docker-compose.yml` |
-| `workspace` | The root `pom.xml` (the aggregator and the parent of every service), `exeris-workspace.json`, `first-build.sh`, `README.md`, `.gitignore`, `.gitattributes`; per service `<service>/pom.xml`, `README.md` and the entity; with PostgreSQL `docker-compose.yml`, `compose/databases.sql` and per service `Dockerfile` and `.dockerignore`, and with `--broker=kafka` its `kafka-consumer.properties` and the broker in `docker-compose.yml`; with `--frontend`, `frontend/` as `e2e` writes it, its `generate` script reading the carrying service's metadata |
+| `backend-only` | `pom.xml`, `first-build.sh`, the entity, `README.md`, `.gitignore`, `.gitattributes`; with PostgreSQL, `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `kafka-consumer.properties` and the broker in `docker-compose.yml`; with `--durable-saga`, `<package>/<Entity>Fulfilment.java`, `<package>/<ArtifactId in Pascal case>Application.java` and `durable-demo.sh` beside the compose file |
+| `e2e` | The root `README.md`, `.gitignore` and `.gitattributes`; under `backend/`, `pom.xml`, `first-build.sh`, the sources (the entity, and with `--durable-saga` `<Entity>Fulfilment.java` and the application class); with `--durable-saga`, `durable-demo.sh` at the root; under `frontend/`, a `package.json` that depends on `@exeris/codegen-ts` at the initializr's version and runs `exeris-gen` on the backend's metadata; with PostgreSQL, `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `docker-compose.yml` and `compose/databases.sql`; with `--broker=kafka`, `backend/kafka-consumer.properties` and the broker in `docker-compose.yml` |
+| `workspace` | The root `pom.xml` (the aggregator and the parent of every service), `exeris-workspace.json`, `first-build.sh`, `README.md`, `.gitignore`, `.gitattributes`; per service `<service>/pom.xml`, `README.md` and the entity, and with `--durable-saga` also `<Entity>Fulfilment.java`, the application class and `<service>/durable-demo.sh`; with PostgreSQL `docker-compose.yml`, `compose/databases.sql` and per service `Dockerfile` and `.dockerignore`, and with `--broker=kafka` its `kafka-consumer.properties` and the broker in `docker-compose.yml`; with `--frontend`, `frontend/` as `e2e` writes it, its `generate` script reading the carrying service's metadata |
 
 The POM declares only what the starter leaves to the application: the JDBC driver at runtime scope, and JUnit 5 and AssertJ at test scope, with `exeris.tests=true`. It sets `exeris.mainClass` to `<package>.Application`, or with `--durable-saga` to the example's application class, and `<finalName>` to the artifactId, so `exeris-app-parent` writes `target/<artifactId>.jar`, which `java -jar` and the Dockerfile start. `first-build.sh` runs the two-pass first build, `mvn -Dexeris.codegen.skip=true compile` then `mvn verify`. The tree is a function of the request, the versions and the images: the same input gives the same paths, order and bytes.
 
@@ -101,11 +103,11 @@ For PostgreSQL, `docker-compose.yml` starts, in this order:
 5. `<service>`, the backend built from its Dockerfile, which starts after `migrate-<service>` completes, configured by `EXERIS_HTTP_PORT`, `EXERIS_PERSISTENCE_*` and `EXERIS_FLOW_PERSISTENCEENABLED`, which keeps a saga that waits in PostgreSQL, so a saga added later survives a restart;
 6. `frontend` (`e2e`, or a workspace with `--frontend`), built from `frontend/Dockerfile`: nginx serves the Angular application the generator wrote into `frontend/app/`, gives `index.html` to a request that accepts `text/html`, and proxies every other request to the backend. It is published on host port 8000.
 
-Flyway refuses a migration that changed after it was applied, so after an entity edit `migrate-<service>` fails and the service does not start. In development the loop is `docker compose down -v`, then `docker compose up --build`; a deployed schema is migrated by a migration its owner writes. The files are written for a list of services: one for `backend-only` and `e2e`, and in a workspace one per service in artifact id order, with one `postgres` and one `db-init`. The top-level compose project name is the root artifact id, so two workspaces on one machine do not share containers; they do share host ports.
+Flyway refuses a migration that changed after it was applied, so after an entity edit `migrate-<service>` fails and the service does not start. In development the loop is `docker compose down -v`, then `docker compose up --build`; a deployed schema is migrated by a migration its owner writes. The files are written for a list of services: one for `backend-only` and `e2e`, and in a workspace one per service in artifact id order, with one `postgres` and one `db-init`. The top-level compose project name is the root artifact id, lower-cased and with each run of characters outside `a-z`, `0-9`, `_` and `-` turned into a hyphen, so two workspaces on one machine do not share containers; they do share host ports.
 
 ### The Kafka broker
 
-`--broker=kafka` needs PostgreSQL, because the broker is a service of the compose file, and is refused with `--integration-tests`. It writes, and changes nothing the build generates: the generated main and test trees, and the metadata they come from, are byte for byte the same with and without it, which the `initializr-broker` invoker fixture compares on a workspace. A project written without it is byte-identical to one written before the option existed, which `TopologyGoldenTest` holds.
+`--broker=kafka` needs PostgreSQL, because the broker is a service of the compose file, and is refused with `--integration-tests`. It writes, and changes nothing the build generates: the generated main and test trees, and the metadata they come from, are byte for byte the same with and without it, which the `initializr-broker` invoker fixture compares on a workspace. `TopologyGoldenTest` holds projects written without it to a digest recorded per file.
 
 Per service:
 
@@ -125,7 +127,7 @@ The binding binds no payload codec registry at the pin, so a generated publisher
 
 ### The example saga
 
-`--durable-saga` writes, in place of the plain entity, an example that a process killed at any point of it does not end (ADR-091 Amendment 10). It needs PostgreSQL, applies to every service the run writes and to a service added with `--add-to`, and combines with `--broker`, `--frontend` and `--integration-tests`. Without `--entity` the entity is `Order`. A project written without it is byte-identical to one written before the option existed, but for the `EXERIS_FLOW_PERSISTENCEENABLED` line and the matching README text that every PostgreSQL project gets; `TopologyGoldenTest` holds both. The option is not recorded in `exeris-workspace.json`: nothing reads it again.
+`--durable-saga` writes, in place of the plain entity, an example that a process killed at any point of it does not end (ADR-091 Amendment 10). It needs PostgreSQL, applies to every service the run writes and to a service added with `--add-to`, and combines with `--broker`, `--frontend` and `--integration-tests`. Without `--entity` the entity is `Order`. Every PostgreSQL project, with or without the option, sets `EXERIS_FLOW_PERSISTENCEENABLED` in its compose file and passes `exeris.flow.persistenceEnabled` in its README's command for the host; `TopologyGoldenTest` holds projects written without the option to a digest recorded per file. The option is not recorded in `exeris-workspace.json`: nothing reads it again.
 
 Per service:
 
@@ -152,7 +154,7 @@ The command line exits `0` on success, `1` when the write was refused or failed,
 | The output directory is not empty, or the archive exists, without `--force` | `1` | `EXT-INIT-5002`; nothing is written |
 | Writing the project fails | `1` | `EXT-INIT-5003`, with the cause |
 | `--add-to` names a directory with no readable `exeris-workspace.json` of format 1 | `1` | `EXT-INIT-5004`; nothing is written |
-| The service to add has the artifact id, package or Java peer segment of a service of the workspace, or is a second frontend | `1` | `EXT-INIT-5005`; nothing is written |
+| The service to add has the artifact id, package or Java peer segment of a service of the workspace, or the artifact id of the root, or is a second frontend | `1` | `EXT-INIT-5005`; nothing is written |
 | `--consumes` names a service the workspace does not have, or the service being added | `1` | `EXT-INIT-5006`; nothing is written |
 | A shared file `--add-to` would rewrite was edited by hand | `0` | `EXT-INIT-5101`, followed by the lines to add; the service is written |
 
@@ -168,13 +170,13 @@ Trade-off: the images are pinned by digest, so a new project starts on the image
 
 | ADR | Decision |
 |---|---|
-| [ADR-091](../adr/ADR-091-opt-in-application-starter.md) | Amendment 5: the initializr, its topologies, versions and command line; Amendment 6: a new project pins its generated trees to LF; Amendment 8: the workspace topology, adding a service and peers, the compose file, the Dockerfiles, the images and the `--integration-tests` option |
+| [ADR-091](../adr/ADR-091-opt-in-application-starter.md) | Amendment 5: the initializr, its topologies, versions and command line; Amendment 6: a new project pins its generated trees to LF; Amendment 8: the workspace topology, adding a service and peers, the compose file, the Dockerfiles, the images and the `--integration-tests` option; Amendment 10: the `--durable-saga` example and `EXERIS_FLOW_PERSISTENCEENABLED` |
 | [ADR-095](../adr/ADR-095-stable-diagnostic-identifiers.md) | Amendment 2: the `INIT` area |
 | [ADR-115](../adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md) | Obligation 18: the broker option, its consumer settings, one topic prefix per workspace and the broker in the compose file |
 
 ## Where this does not apply
 
-- **A frontend with no backend of its own.** ADR-091 Amendment 1's shape 2 is not written; it waits on a way for a backend without `@CapabilityModule` to publish its contract artifact.
+- **A frontend with no backend of its own.** ADR-091 Amendment 1's shape 2 is not written, and Amendment 8 leaves a frontend-only service out of scope. The source it would read, a backend's contract artifact, is published by every backend in its jar through `exeris:contract` ([ADR-048](../adr/ADR-048-cross-app-contract-mesh.md) Amendment 3).
 - **Capabilities.** Neither the initializr nor a project it writes declares a `@CapabilityModule`; an application adds one itself.
 - **An existing `backend-only` or `e2e` project.** It is not turned into a workspace, and a service of a workspace is not removed or renamed by command. An existing service takes a peer by a hand edit its README shows.
 - **An existing project.** Moving a project to a new tooling release is a version bump and a regeneration, not an initializr run.
