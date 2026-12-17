@@ -9,7 +9,7 @@ slug: adr/ADR-091
 
 # ADR-091 — Publish an opt-in application starter, so a consumer does not hand-write its build
 
-- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start) · amended 2026-12-15 (Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers)
+- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start) · amended 2026-12-15 (Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers) · amended 2026-12-17 (Amendment 10 — an example saga that survives the death of its process)
 - **Deciders:** the founder (scope); `exeris-tooling` (module layout)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / build (consumer-build contract)
@@ -1227,3 +1227,136 @@ artefact on its test classpath.
    running service, so the application writes its version.
 
 An application that declares neither dependency sees no change. Migration owner: `exeris-tooling`.
+
+## Amendment 10 — an example saga that survives the death of its process (2026-12-17)
+
+- **Status:** ACCEPTED (2026-12-17)
+- **Deciders:** Arkadiusz Przychocki
+- **Amends:** Amendment 5, points 4, 5 and 7 (what a written backend declares and its README, the
+  first build, the command line) and Amendment 8, obligations 13 and 19 (the environment of a service in the compose
+  file, and what a written backend declares and its README says). Every other point is unchanged.
+- **Relates to:** ADR-113 (the API trigger starts the saga and fixes its instance id); kernel
+  ADR-013 and its Amendment A1 (when a snapshot is written), ADR-062 and ADR-064 (what a resume
+  checks).
+
+### What this amendment rests on
+
+Kernel sources are read at tag `v0.13.2`. The rows marked *run* were observed on a project written by
+`exeris-initializr` at `24fd888d`, with an H2 file database, killed with `kill -9` and started again.
+
+| # | Fact | Source |
+|---|---|---|
+| G1 | The Community flow subsystem binds `JdbcFlowSnapshotStore` when `flow.persistenceEnabled` is true and a persistence engine runs. The key defaults to false, and then no store is bound. The store's table comes from the kernel's own migrations. | `CommunityFlowSubsystem.java` `initialize()`, `resolveSnapshotStore`, `buildFlowConfig`; `V0.7.0__create_saga_state.sql` |
+| G2 | With the default, a parked saga is gone after a restart, and waking it fails. | *run* |
+| G3 | A snapshot is written when a saga parks, starts to compensate, fails or completes, and not when a step completes. | `CoreFlowRuntime.persistSnapshot` and its callers; kernel ADR-013 A1 |
+| G4 | A woken saga continues at the step after the one that parked. The snapshot keeps reading `PARKED` while the next step runs, so a process killed in that step leaves a saga that can be woken again, and the step runs again. | `RuntimeFlowInstance.beginScheduleAfterWake`; *run* |
+| G5 | The kernel wakes no parked saga by itself, at boot or when its deadline passes: the deadline is checked when a step is about to run. | `CoreFlowRuntime.prepareStep`; no caller of `listParked` in kernel main sources |
+| G6 | `schedule` for an id whose snapshot is `PARKED` registers it and runs nothing. For an id with no snapshot it runs from the first step. For a snapshot that was compensating it runs the failed step again, which fails again and compensates. | `CoreFlowRuntime.schedule`; *run* |
+| G7 | The generated action route loads the row, calls the entity's method and stores the row through `<Entity>Service.update`. The generated detail view has a button for each action and one that starts the saga. | `KernelHandlerGenerator`; `detail-gen.ts`; `ng build` of the example's entity |
+| G8 | `RuntimeComponents.configureRoutes` runs after every saga plan is registered and before the application answers a request. | `RuntimeLifecycle.run()` as generated |
+| G9 | Two engines that own one saga instance are not fenced against each other. | kernel `docs/subsystems/flow.md`, "Idempotency" and "Events Integration" (exeris-kernel#671) |
+
+### Decision
+
+**`--durable-saga` writes an example saga in place of the example entity: it reserves, waits for a
+decision and ships, and a process killed at any point of it is replaced by one that finishes it. The
+application records the saga's progress in the entity's row and reads it at boot to resume what was
+interrupted. Every PostgreSQL project turns the kernel's saga persistence on, with or without the
+option. No generator changes.**
+
+1. **The option.** `--durable-saga` on the command line, and a `durableSaga` component on
+   `ProjectScaffoldRequest`. It applies to every service the run writes, in each topology and with
+   `--add-to`. Without `--entity`, the entity is `Order` in place of `Item`. It needs
+   `--database=postgresql`: an H2 project cannot run the application, so the two together are
+   refused with `EXT-INIT-5001`. It combines with `--broker`, `--frontend` and
+   `--integration-tests`.
+2. **The entity.** `<Entity>` carries `title` and a read-only `status`: `NEW`, `STARTED`,
+   `AWAITING_DECISION`, `APPROVED`, `REJECTED`, `SHIPPED`, `RELEASED`. Two `@Action` methods,
+   `approve` and `reject`, record a decision while the status is `AWAITING_DECISION` and change
+   nothing otherwise. `@Saga(name = "<Entity>Fulfilment")` has an `API` trigger and three steps:
+   `reserve`, compensated by `release`; `awaitDecision`; and `ship`. The entity is
+   `versioned = true`: a request and a step that store the row at the same time do not overwrite
+   each other, the request is answered `409`, and the step tries again.
+3. **The hand-written side** is two classes in the application's own source tree, which the build
+   never rewrites:
+   - `<Entity>Fulfilment` extends the generated flow and holds the step bodies. `awaitDecision`
+     returns `PARK`. `ship` returns `FAIL` for a rejected row, which makes the kernel run `release`.
+     `start` stores `STARTED` before it schedules, so the route answers `202` only once the start is
+     in the database.
+   - `<ArtifactId>Application` extends `Application`, has the `main` method `exeris.mainClass`
+     names, installs the flow through `create<Entity>FulfilmentFlow()`, stores a new row as `NEW`
+     whatever the request names, and wakes the saga when the service stores a decision.
+4. **Resuming at boot.** Before it answers a request, the application reads the rows whose
+   status is `STARTED`, `AWAITING_DECISION`, `APPROVED` or `REJECTED`. For each it starts the saga
+   again, which is a no-op or a re-run as G6 states, and wakes it when the row holds a decision. The
+   row decides, and not `listParked`: a snapshot exists only from the first park on (G3).
+5. **Steps run at least once.** A step that was running when the process died runs again. Each
+   step body of the example is written so that a second run leaves the same row, and the comment on
+   the class says what a call to another system needs: an idempotency key, for which the saga's
+   instance id serves.
+6. **Persistence is on in every PostgreSQL project.** Each service in the compose file sets
+   `EXERIS_FLOW_PERSISTENCEENABLED: "true"`, and the README's command for the host passes
+   `exeris.flow.persistenceEnabled`. A project with no saga does not boot the flow subsystem, and the
+   key is not read. A saga added later is then durable without a setting its author has to know of
+   (G2).
+7. **The demonstration.** `durable-demo.sh`, beside the compose file, creates a row and starts its
+   saga, kills the service's container with `docker compose kill`, starts it again, approves, and
+   waits until the row reads `SHIPPED`. It does the same with a rejection and waits for `RELEASED`.
+   It prints the service's log lines of each process, and exits non-zero when a row does not arrive.
+   It needs a running `docker compose up` and `curl`. A workspace has one script per service that
+   was written with the option, in the service's directory.
+8. **What the README says.** One section names the guarantee and its limits: progress is kept at a
+   park and not after each step, so a step can run twice; one instance of a service owns its sagas
+   (G9); an undecided saga waits, and nothing acts on its deadline until it is woken (G5); a renamed
+   or reordered step is a breaking change for a parked saga (kernel ADR-062).
+9. **Byte identity.** Without the option a project is byte-identical to the one written before this
+   amendment, except for the lines obligation 6 adds. No generator and no generated file changes.
+10. **The first build.** The two classes of obligation 3 extend generated types, and pass 1 of
+   `first-build.sh` compiles the project before anything is generated. The POM of a project written
+   with the option therefore has a profile, active when `exeris.codegen.skip` is `true`, that leaves
+   the two classes out of that compile. It also sets `maven.compiler.failOnError` to `false`, for a
+   class the application adds that uses a generated type: the annotation processor has written the
+   metadata by the time the compiler reports the error. Pass 2 compiles every class and fails on
+   any error.
+
+*Class:* additive for a written project. `ProjectScaffoldRequest` gains the component `durableSaga`
+and keeps its earlier constructors; its entry in `accepted-api-changes.json` names the component, as
+Amendment 8, obligation 30 requires for the components it adds. *Held by:* `ProjectScaffoldRequest` and golden-tree tests for obligations 1, 2, 6, 9 and 10; an
+`initializr-durable-saga` invoker fixture that builds the project, its generated tests and its
+generated integration tests; and a `durable` run of the compose CI job on PostgreSQL. The run
+executes `durable-demo.sh`, and then stores an approval while the service is down, which is the state
+a process leaves that died between the decision and the wake, and expects the next start alone to
+bring the row to `SHIPPED`.
+
+### Consequences
+
+- **[+]** A new project shows, with one option and one script, what a CRUD generator does not write:
+  work that outlives its process, and compensation of a step a dead process ran.
+- **[+]** The recovery is a few lines the application owns and can read, on top of documented kernel
+  calls.
+- **[-]** The example is application code that is written once and not updated by a later version of
+  the initializr.
+- **[-]** The boot reads every unfinished row. An application with many of them pages the query.
+- **[-]** An application that recovers this way keeps the saga's progress in two places, the row and
+  the snapshot. The row is the one that decides.
+
+#### What is NOT in scope
+
+- A generated recovery. A generator does not know which field holds the decision a saga waits for.
+  It returns as its own decision if `@SagaStep.kind` gives a step that meaning.
+- A journal of completed steps, retries and deadlines of a step, and several instances of one
+  service. They are the kernel's, in its 1.0 flow contract.
+
+#### Risks and Assumptions
+
+- **Assumes:** the kernel writes a snapshot at a park and not after a step (G3), and wakes no parked
+  saga by itself (G5). The boot resume exists because of both.
+- **Assumes:** one instance of a service owns its sagas (G9). A second instance on the same database
+  resumes the same rows.
+- **Risk:** a kernel that reads `flow.persistenceEnabled` under another name leaves the sagas of a
+  written project unstored. The compose CI job fails when a saga does not outlive its process.
+- **Reversed by:** a kernel that journals completed steps or wakes parked sagas at boot, which makes
+  the resume from the row redundant, or a `@SagaStep.kind` that names the decision a step waits for,
+  which lets a generator write it.
+
+Lands in 0.12.0. Migration owner: `exeris-tooling`.
