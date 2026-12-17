@@ -1319,8 +1319,9 @@ option. No generator changes.**
    metadata by the time the compiler reports the error. Pass 2 compiles every class and fails on
    any error.
 
-*Class:* additive; the request record gains a component, as Amendment 8 and ADR-115 recorded for
-theirs. *Held by:* `ProjectScaffoldRequest` and golden-tree tests for obligations 1, 2, 6, 9 and 10; an
+*Class:* additive for a written project. `ProjectScaffoldRequest` gains the component `durableSaga`
+and keeps its earlier constructors; its entry in `accepted-api-changes.json` names the component, as
+Amendment 8, obligation 30 requires for the components it adds. *Held by:* `ProjectScaffoldRequest` and golden-tree tests for obligations 1, 2, 6, 9 and 10; an
 `initializr-durable-saga` invoker fixture that builds the project, its generated tests and its
 generated integration tests; and a `durable` run of the compose CI job on PostgreSQL. The run
 executes `durable-demo.sh`, and then stores an approval while the service is down, which is the state
