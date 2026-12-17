@@ -5652,9 +5652,11 @@ public class ExerisDomainProcessor extends AbstractProcessor {
                 .toString();
     }
 
-    private ObjectMapper createObjectMapper() {
+    static ObjectMapper createObjectMapper() {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
+        mapper.setSerializerFactory(
+                mapper.getSerializerFactory().withSerializerModifier(new RecordPropertyOrder()));
         mapper.enable(SerializationFeature.INDENT_OUTPUT);
         return mapper;
     }
