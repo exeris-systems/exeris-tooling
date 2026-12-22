@@ -745,6 +745,41 @@ class KernelHandlerGeneratorTest {
         assertThat(createOf(plain)).doesNotContain("entity.set");
     }
 
+    @Test
+    @DisplayName("handleCreate gives a read-only or inCreate = false column the value a new entity holds, "
+            + "before the validation and the service")
+    void createGivesTheLeftOutColumnsTheirInitialValue() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .fields(List.of(FieldMetadata.builder("title", "String").required(true).build(),
+                        FieldMetadata.builder("status", "String").readOnly(true).build(),
+                        FieldMetadata.builder("urgent", "boolean").inCreate(false).build()))
+                .build();
+
+        String create = createOf(metadata);
+
+        assertThat(create).contains("Order initial = new Order()",
+                "entity.setStatus(initial.getStatus())", "entity.setUrgent(initial.isUrgent())")
+                .doesNotContain("setTitle");
+        assertThat(create.indexOf("entity.setStatus(")).isLessThan(create.indexOf("var valTitle"));
+    }
+
+    @Test
+    @DisplayName("handleCreate reaches a read-only column through the accessors the processor guarantees "
+            + "for its name, not through a camel-cased name")
+    void createUsesTheDeclaredFieldNameForTheAccessors() {
+        DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .fields(List.of(FieldMetadata.builder("title", "String").required(true).build(),
+                        FieldMetadata.builder("ext_ref", "String").readOnly(true).build(),
+                        FieldMetadata.builder("is_open", "boolean").inCreate(false).build()))
+                .build();
+
+        assertThat(createOf(metadata)).contains("entity.setExt_ref(initial.getExt_ref())",
+                "entity.setIs_open(initial.isIs_open())")
+                .doesNotContain("getExtRef", "setExtRef", "isIsOpen");
+    }
+
     private String createOf(DomainMetadata metadata) {
         String handler = strategy.generate(metadata).stream()
                 .filter(f -> f.artifactType() == ArtifactType.CONTROLLER)

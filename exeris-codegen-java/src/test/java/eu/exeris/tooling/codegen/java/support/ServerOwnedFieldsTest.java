@@ -1,8 +1,10 @@
 package eu.exeris.tooling.codegen.java.support;
 
+import eu.exeris.sdk.sourcemodel.ast.BlobMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DataScope;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
+import eu.exeris.sdk.sourcemodel.ast.RelationshipMetadata;
 import eu.exeris.sdk.sourcemodel.ast.SystemFieldsMetadata;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -206,6 +208,29 @@ class ServerOwnedFieldsTest {
         assertThat(ServerOwnedFields.resetOnCreate(DomainMetadata.builder("Tx", "com.example.domain")
                 .versioned(true).fields(List.of(FieldMetadata.builder("version", "int").build())).build()))
                 .extracting(ServerOwnedFields.Reset::literal).containsExactly("0");
+    }
+
+    @Test
+    @DisplayName("the create handler gives a read-only or inCreate = false domain column its initial value; "
+            + "a system role, a @Blob field and an inverse collection are not listed")
+    void initialOnCreate() {
+        DomainMetadata metadata = DomainMetadata.builder("Tx", "com.example.domain").versioned(true)
+                .fields(List.of(FieldMetadata.builder("title", "String").build(),
+                        FieldMetadata.builder("status", "String").readOnly(true).build(),
+                        FieldMetadata.builder("note", "String").inCreate(false).build(),
+                        FieldMetadata.builder("version", "Long").readOnly(true).build(),
+                        FieldMetadata.builder("scan", "eu.exeris.kernel.spi.storage.blob.BlobRef").readOnly(true)
+                                .blob(new BlobMetadata(null, List.of())).build(),
+                        FieldMetadata.builder("lines", "java.util.List<com.example.domain.TxLine>").readOnly(true)
+                                .build()))
+                .relationships(List.of(RelationshipMetadata.builder("lines", "TxLine")
+                        .type(RelationshipMetadata.RelationType.ONE_TO_MANY).mappedBy("txId").build()))
+                .build();
+
+        assertThat(ServerOwnedFields.initialOnCreate(metadata)).extracting(FieldMetadata::name)
+                .containsExactly("status", "note");
+        assertThat(ServerOwnedFields.initialOnCreate(DomainMetadata.builder("Tx", "com.example.domain").build()))
+                .isEmpty();
     }
 
     @Test

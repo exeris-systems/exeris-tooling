@@ -20,7 +20,9 @@ slug: adr/ADR-090
   the regeneration notes are steps of the MIGRATION guide's 0.10.0 train) · amended 2026-11-07
   (Amendment 7 — a system role's field is server-owned only while the entity's flag switches the role
   on) · amended 2026-12-15 (Amendment 8 — the regeneration notes are steps of the MIGRATION guide's
-  0.11.0 train)
+  0.11.0 train) · amended 2026-12-17
+  (Amendment 9 — the create handler gives the read-only and `inCreate = false` columns the value a new
+  entity holds)
 - **Deciders:** the founder (finding **T36**)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / codegen pipeline — emitted repository, handler, error types, OpenAPI, TypeScript
@@ -758,3 +760,54 @@ the step below; the text of the step is the text of the fragment.
 | --- | --- | --- |
 | Amendment 7, *Consequences* | `docs/migration/0.11.0/java-26-system-marker-without-flag-is-client-writable.md` | [A system-field marker without its flag is a client-writable field](../MIGRATION-0.x-to-1.0.md#a-system-field-marker-without-its-flag-is-a-client-writable-field) |
 | Amendment 7, *Consequences* | `docs/migration/0.11.0/ts-15-system-marker-without-flag-in-request-types.md` | [`exeris-codegen-ts`: a system-field marker without its flag is an ordinary field of the request types and the views](../MIGRATION-0.x-to-1.0.md#exeris-codegen-ts-a-system-field-marker-without-its-flag-is-an-ordinary-field-of-the-request-types-and-the-views) |
+
+## Amendment 9 — the create handler gives the read-only and `inCreate = false` columns the value a new entity holds (2026-12-17)
+
+**Status:** Accepted *(narrows Amendment 3's "The insert is unchanged" for the fields below; §1 to §5
+and Amendments 1 to 8 are otherwise unchanged)*
+
+**Deciders:** Arkadiusz Przychocki
+
+Amendment 3 left the insert alone, so a `POST` body that names a `@Field(readOnly = true)` or
+`@Field(inCreate = false)` field, which the create schema leaves out, still stored the value it
+carried, and an out-of-range value reached the database `CHECK`. Amendment 4 reset the audit, version
+and soft-delete fields; these fields have no such reset.
+
+### Decision
+
+`handleCreate` gives every field `ServerOwnedFields#initialOnCreate` names the value a new instance of
+the entity holds (the field initialiser, else `null` or the primitive default), after the decoded body
+and the Amendment 4 resets, before the validation and the service's `save`. The set is the domain
+columns `notInCreateBody` leaves out for `readOnly` or `inCreate = false`:
+
+- a field in a system role (key, owner, shared scope, audit, version, soft delete) is not in it and
+  keeps its role's rule;
+- a `@Blob` field and an inverse collection are no column and keep their reset to `null`.
+
+The handler reads the value from `new Entity()`, which every generated application already requires
+(the repository builds each row's entity with it) through the accessors `EXT-PROC-1034` requires of every
+column: `get<Name>`/`set<Name>` with the declared name's first letter upper-cased and nothing else
+changed (`is<Name>` for a primitive `boolean`), the repository's own naming. A client that names
+the field gets the row a client that follows the schema gets, an initialiser such as `status = DRAFT`
+survives, and a consumer service that fills a required read-only field before the insert works as
+before, since it runs after the reset.
+
+The entity schema of the OpenAPI document marks every `readOnly = true` field `readOnly: true`, not
+only the server-owned ones; `inCreate = false` alone is not `readOnly`. The TypeScript `…Create`
+types and schemas already leave these fields out and are unchanged.
+
+### Consequences of the amendment
+
+- **Breaking for a client that set such a field through `POST`.** It gets the initial value back. Drop
+  `readOnly` or `inCreate = false` from the field, or set the value in the service's `save`. The
+  regeneration note is `docs/migration/0.12.0/java-20-create-ignores-read-only-and-in-create-false-fields.md`.
+- The generated unit and integration tests are unaffected: no generated test asserts the stored
+  value of a field the create body leaves out; the validation cases assert only the status and the
+  identity of the saved entity.
+
+### Verification of the amendment
+
+- `ServerOwnedFieldsTest`, `KernelHandlerGeneratorTest`, `OpenApiComponentsBuilderTest` — the set, the
+  emitted reset and the `readOnly` mark.
+- `LifecycleFlagsBootE2ETest` — a forged `slug`, `priority` and `status` reach the row as `null`, the
+  initialiser `"normal"`, and the service's value, and a forged status does not hide an unset one.

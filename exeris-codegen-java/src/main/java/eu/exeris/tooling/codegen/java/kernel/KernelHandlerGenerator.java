@@ -25,6 +25,7 @@ import eu.exeris.sdk.sourcemodel.ast.ActionMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ActionParamMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
+import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
 import eu.exeris.sdk.sourcemodel.ast.ParamSource;
 
 import javax.lang.model.element.Modifier;
@@ -394,6 +395,7 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
         // The create body does not carry the server-owned fields; a value it names is dropped
         // before the service, which may set them itself.
         appendResets(method, ServerOwnedFields.resetOnCreate(metadata));
+        appendInitialValues(method, entityType, ServerOwnedFields.initialOnCreate(metadata));
         appendValidationGuard(method, KernelValidationRules.onCreate(metadata));
         method.beginControlFlow("try")
                 .addStatement("$T saved = service.save(entity)", entityType);
@@ -426,6 +428,25 @@ public class KernelHandlerGenerator implements KernelArtifactGenerator {
         appendCallerFaultCatch(method, metadata);
         appendReferenceNotFoundCatch(method, refusals);
         return appendServerErrorCatch(method, "Failed to update " + entityLower).build();
+    }
+
+    /**
+     * Gives each field the create body leaves out the value a new entity holds. Each column has the
+     * getter and setter the processor guarantees under the repository's naming
+     * ({@link KernelRepositoryGenerator#getterFor(FieldMetadata)}), and the repository builds a
+     * row's entity through the public no-argument constructor, so the fresh instance is available
+     * wherever the handler is.
+     */
+    private static void appendInitialValues(MethodSpec.Builder method, ClassName entityType,
+                                            List<FieldMetadata> fields) {
+        if (fields.isEmpty()) {
+            return;
+        }
+        method.addStatement("$T initial = new $T()", entityType, entityType);
+        for (FieldMetadata field : fields) {
+            method.addStatement("entity.$L(initial.$L())", KernelRepositoryGenerator.setterFor(field),
+                    KernelRepositoryGenerator.getterFor(field));
+        }
     }
 
     /** Sets each reset property on the decoded {@code entity}. */
