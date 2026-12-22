@@ -177,5 +177,11 @@
     "since": "0.12",
     "adr": "ADR-090",
     "justification": "The create schema leaves these fields out and the handler stored a value a body named for them, so a client could set a field the declaration calls read-only (ADR-090 Amendment 9). A client that follows the schema is unchanged. docs/migration/0.12.0/java-20-create-ignores-read-only-and-in-create-false-fields.md carries the steps."
+  },
+  {
+    "signature": "exeris-app-parent: maven-enforcer-plugin 3.5.0 -> 3.7.0, maven-compiler-plugin 3.14.1 -> 3.16.0, maven-surefire-plugin 3.2.5 -> 3.7.0, maven-failsafe-plugin 3.2.5 -> 3.7.0, maven-jar-plugin 3.4.2 -> 3.5.1, maven-dependency-plugin 3.8.1 -> 3.11.0; exeris-app-bom: h2.version 2.3.232 -> 2.5.252; exeris-initializr scaffold: JUnit 5.11.4 -> 6.1.3 in the pom.xml of a written project",
+    "since": "0.12",
+    "adr": "ADR-091",
+    "justification": "An application on exeris-app-parent builds with the newer plugins and boots its generated integration tests on the newer H2, and a project the initializr writes declares JUnit 6.1.3, the version the kernel BOM manages. The jar, target/lib and the absence of Main-Class for an empty exeris.mainClass are unchanged. A project already scaffolded keeps its own pom.xml until it edits it. docs/migration/0.12.0/java-21-versions-an-application-inherits-move.md carries the steps."
   }
 ]

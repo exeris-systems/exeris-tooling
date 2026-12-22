@@ -290,7 +290,7 @@ and why the tooling version is a property of your own.
         <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-dependency-plugin</artifactId>
-            <version>3.8.1</version>
+            <version>3.11.0</version>
             <executions>
                 <execution>
                     <id>exeris-copy-dependencies</id>
@@ -309,7 +309,7 @@ and why the tooling version is a property of your own.
         <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-jar-plugin</artifactId>
-            <version>3.4.2</version>
+            <version>3.5.1</version>
             <configuration>
                 <archive>
                     <manifest>
@@ -479,7 +479,7 @@ binds Failsafe itself. On route 2, copy the profile into your own `<profiles>`:
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-failsafe-plugin</artifactId>
-                    <version>3.2.5</version>
+                    <version>3.7.0</version>
                     <executions>
                         <execution>
                             <id>exeris-integration-tests</id>

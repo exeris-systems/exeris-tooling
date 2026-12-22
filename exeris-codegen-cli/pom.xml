@@ -31,7 +31,7 @@
         <japicmp.skip>true</japicmp.skip>
         <!-- The slf4j-api swagger-core brings, and the binding this jar adds for it. One property
              for both: a binding of another minor version prints its own warning. -->
-        <slf4j.version>2.0.17</slf4j.version>
+        <slf4j.version>2.0.20</slf4j.version>
     </properties>
 
     <dependencyManagement>
@@ -171,7 +171,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>3.7.0</version>
                 <configuration>
                     <includes>
                         <include>**/*IT.java</include>
@@ -209,7 +209,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-dependency-plugin</artifactId>
-                        <version>3.8.1</version>
+                        <version>3.11.0</version>
                         <executions>
                             <execution>
                                 <id>unpack-bundled-sources</id>

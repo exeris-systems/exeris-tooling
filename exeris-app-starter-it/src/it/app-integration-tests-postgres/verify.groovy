@@ -18,7 +18,7 @@ assert new File(it, 'GeneratedRoutePolicyIT.java').isFile()
 assert new File(it, 'testsupport/ApplicationUnderTest.java').text.contains('PostgreSQLContainer')
 
 // Failsafe ran them in pass 3 alone, and every generated *IT class has a report that passed.
-def failsafeRuns = log.count('--- failsafe:3.2.5:integration-test (exeris-integration-tests)')
+def failsafeRuns = (log =~ /--- failsafe:[^:]+:integration-test \(exeris-integration-tests\)/).count
 assert failsafeRuns == 1 : "Failsafe ran in ${failsafeRuns} passes, expected pass 3 alone"
 def failsafe = new File(basedir, 'target/failsafe-reports')
 def generated = []

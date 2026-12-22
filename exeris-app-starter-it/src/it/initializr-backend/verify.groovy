@@ -75,7 +75,7 @@ itRoot.eachFileRecurse(groovy.io.FileType.FILES) {
     }
 }
 assert itClasses.size() >= 1 : "generated integration tests: ${itClasses}"
-def failsafeRuns = log.count('--- failsafe:3.2.5:integration-test (exeris-integration-tests)')
+def failsafeRuns = (log =~ /--- failsafe:[^:]+:integration-test \(exeris-integration-tests\)/).count
 assert failsafeRuns == 1 : "Failsafe ran in ${failsafeRuns} passes, expected pass 3 alone"
 def failsafe = new File(project, 'target/failsafe-reports')
 itClasses.each { name ->
