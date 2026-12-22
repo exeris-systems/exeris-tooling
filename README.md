@@ -462,7 +462,10 @@ binds no Failsafe, so an `*IT` class of its own runs, or does not, exactly as be
 activation before `exeris:generate` runs: the build that first writes the directory compiles the
 integration tests, and every build after it, including one from a checkout that committed the
 directory, runs them. An application that moves the root with `exeris.integrationTestOutputDir`
-binds Failsafe itself. On route 2, copy the profile into your own `<profiles>`:
+binds Failsafe itself. On route 2, copy the profile into your own `<profiles>`, and set
+`<skipTests>false</skipTests>` and `<skipITs>${skipTests}</skipITs>` in your `<properties>` as the
+parent does: Failsafe reads `skipITs` only, so without them `-DskipTests` leaves the integration
+tests running:
 
 ```xml
 <profiles>
