@@ -550,7 +550,7 @@ function generateNavItemsHtml(domains: DomainMetadata[], views: ViewMetadata[]):
     if (!entityViews(d).list) continue;
     if (d.navMenu?.hidden === true) continue;
     const nav = d.navMenu;
-    const label = tsTemplateText((nav?.label && nav.label.trim()) || labelPlural(d.entityName));
+    const label = (nav?.label && nav.label.trim()) || labelPlural(d.entityName);
     const declaredIcon = nav?.icon ? nav.icon.trim() : '';
     const iconHtml = declaredIcon
       ? declaredIconSpan(declaredIcon, SIDEBAR_ICON_CLASSES)

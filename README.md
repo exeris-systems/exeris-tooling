@@ -19,7 +19,7 @@ module, glossary and stability matrix.
   `UnsupportedClassVersionError` realm dump. A `maven-enforcer` rule fails with one
   clear line instead. No `--enable-preview` anywhere, and none imposed on you.
 - Maven 3.9+ (enforced alongside the JDK rule).
-- Node 18+ to build `exeris-codegen-ts`; the **generated** Angular v22 app targets
+- Node 22.12+ to build and run `exeris-codegen-ts`; the **generated** Angular v22 app targets
   Node 22+.
 - `eu.exeris:exeris-kernel-*:0.13.2` and `eu.exeris:exeris-sdk-*:0.13.3`, both final
   releases on Maven Central, with Jackson 3 `3.3.0` (the pins in `exeris-tooling-bom/pom.xml`). Every dependency
@@ -62,7 +62,7 @@ src/app/generated/...              ← the Angular application (exeris-gen's def
 | [`exeris-codegen-maven-plugin`](exeris-codegen-maven-plugin) | Java 25 | The Maven plugin: `exeris:generate`, `verify-capabilities`, `verify-runtime`, `contract` and `detach`; `exeris-app-parent` binds every goal but `detach`. |
 | [`exeris-codegen-cli`](exeris-codegen-cli) | Java 25 | The Java generator as one runnable jar (`java -jar`), for tools that generate outside a Maven build ([below](#running-the-java-generator-without-maven), ADR-097). Not an application dependency. |
 | [`exeris-initializr`](exeris-initializr) | Java 25 | Writes a new project on the starter, as one runnable jar ([below](#start-a-new-project), ADR-091 Amendment 5). Not an application dependency. |
-| [`exeris-codegen-ts`](exeris-codegen-ts) | Node 18+ / TypeScript | Angular generators — component, service, store, guard, form, list, detail, app structure, sagas. |
+| [`exeris-codegen-ts`](exeris-codegen-ts) | Node 22.12+ / TypeScript | Angular generators — component, service, store, guard, form, list, detail, app structure, sagas. |
 | [`exeris-e2e-tests`](exeris-e2e-tests) | JUnit 5 | Codegen output verification: generated sources compiled and booted on a real kernel, and the `@Tag("postgres")` classes run on PostgreSQL in the `e2e-postgres` profile. Not published. |
 | `exeris-tooling-bom` | — | Bill of materials for this reactor's own build. Not for applications. |
 | `exeris-tooling-parent` | — | Common Maven build configuration for this reactor. |

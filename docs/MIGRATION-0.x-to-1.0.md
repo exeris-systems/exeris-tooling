@@ -221,7 +221,8 @@ tooling BOM pins **released `eu.exeris:exeris-kernel-*:0.10.0` and `eu.exeris:ex
 
 The emitted frontend is Angular v22 (`@angular/build` builder, `rxResource` detail fetch,
 ui-kit token utilities, configurable `--app-name`): **Node 22+** is the floor for building
-the *generated* app (the generator package itself still runs on Node 18+).
+the *generated* app. The generator package itself runs on Node 18+ up to 0.11 and needs
+Node 22.12 from 0.12.0.
 
 ### Emitted event publishers
 
