@@ -30,6 +30,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- JDK 25 LTS, the floor exeris-tooling builds at: exeris-codegen-maven-plugin loads into
@@ -70,12 +74,12 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.5.0</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.1</version>
+                    <version>3.16.0</version>
                 </plugin>
                 <!-- Surefire selects the JUnit Platform provider from the test classpath, so the
                      generated tests (ADR-058: JUnit 5 + AssertJ in the application's test scope) run
@@ -83,19 +87,19 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.2.5</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <!-- The archiver of this maven-jar-plugin writes no Main-Class for an empty main
                      class. A later version is verified for that before it replaces this one. -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-jar-plugin</artifactId>
-                    <version>3.4.2</version>
+                    <version>3.5.1</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-dependency-plugin</artifactId>
-                    <version>3.8.1</version>
+                    <version>3.11.0</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -178,7 +182,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.8.1</version>
+                <version>3.11.0</version>
                 <executions>
                     <execution>
                         <id>exeris-copy-dependencies</id>
@@ -197,7 +201,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.4.2</version>
+                <version>3.5.1</version>
                 <configuration>
                     <archive>
                         <manifest>
@@ -239,7 +243,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-failsafe-plugin</artifactId>
-                        <version>3.2.5</version>
+                        <version>3.7.0</version>
                         <executions>
                             <execution>
                                 <id>exeris-integration-tests</id>

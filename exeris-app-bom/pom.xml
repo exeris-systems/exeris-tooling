@@ -75,7 +75,7 @@
              with a List<X> field. -->
         <jackson3.version>3.3.0</jackson3.version>
         <!-- The H2 the generated integration tests boot on (ADR-058 Amendment 1). -->
-        <h2.version>2.3.232</h2.version>
+        <h2.version>2.5.252</h2.version>
         <!-- The Testcontainers the generated integration tests of a build with a tenant-partitioned
              entity start PostgreSQL with (ADR-058 Amendment 2): the kernel BOM's line. Only the
              PostgreSQL module is managed; testcontainers-bom is not imported, which would manage every

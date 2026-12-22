@@ -66,11 +66,12 @@
         <exeris.kernel.version>0.13.2</exeris.kernel.version>
 
         <auto-service.version>1.1.1</auto-service.version>
-        <palantir.javapoet.version>0.15.0</palantir.javapoet.version>
-        <!-- Stays on the 2.18 line and takes the patch release that closes each
-             jackson-databind advisory raised against 2.18.x. Patch-level only, no API
-             change. -->
-        <jackson.version>2.18.11</jackson.version>
+        <palantir.javapoet.version>0.24.0</palantir.javapoet.version>
+        <!-- Jackson 2.x for the metadata JSON the processor and codegen-core read and write, and
+             for the YAML emission. At or above the jackson-bom swagger-parser 2.1.49 manages
+             (2.23.0): a lower pin here overrides that bom and runs swagger-parser on a Jackson
+             older than it was built against. -->
+        <jackson.version>2.23.1</jackson.version>
         <!-- The Jackson 3 version the pinned kernel pins (exeris-kernel-bom); it moves with
              the kernel pin. The comment below says this dep tracks "the same Jackson 3 line
              the Open-Core kernel runtime uses", and management here beats the kernel's own
@@ -82,16 +83,16 @@
              the jackson-databind version exeris-kernel-bom or exeris-sdk-bom, at the pinned
              versions, manages. -->
         <jackson3.version>3.3.0</jackson3.version>
-        <swagger-parser.version>2.1.45</swagger-parser.version>
+        <swagger-parser.version>2.1.49</swagger-parser.version>
         <!-- swagger-core carries the OpenAPI model types and the 3.1 mappers this module
              compiles against directly. It arrives transitively through swagger-parser, so
              this pin must track what that version resolves rather than move on its own:
-             swagger-parser-project-2.1.45.pom declares <swagger-core-version>2.2.52 at
-             line 378, which is where the number below comes from. Declaring it keeps a
+             swagger-parser-project-2.1.49.pom declares <swagger-core.version>2.2.55 at
+             line 364, which is where the number below comes from. Declaring it keeps a
              transitive reshuffle from breaking the build silently. -->
-        <swagger-core.version>2.2.52</swagger-core.version>
+        <swagger-core.version>2.2.55</swagger-core.version>
 
-        <junit.version>5.11.4</junit.version>
+        <junit.version>6.1.3</junit.version>
         <!-- The architecture tests that hold the processor, codegen and kernel-target policies
              (ArchUnit). Test scope in the tooling modules only; never managed in exeris-app-bom. -->
         <archunit.version>1.5.1</archunit.version>
@@ -101,14 +102,14 @@
              the vulnerability is structurally non-exploitable here; the
              pin keeps the dep line on a patched version. -->
         <assertj.version>3.27.7</assertj.version>
-        <compile-testing.version>0.21.0</compile-testing.version>
+        <compile-testing.version>0.24.0</compile-testing.version>
         <!-- The JDBC driver the kernel testkit's persistence needs when the e2e suite boots the
              EMITTED Application with the events/flow subsystems: both declare
              dependsOn("persistence"), and the testkit deliberately ships no driver. Same
              version the pinned exeris-kernel-community uses for its own H2 tests, so the
              kernel's persistence has been exercised on exactly this driver. Test scope only —
              emitted code never names it. -->
-        <h2.version>2.3.232</h2.version>
+        <h2.version>2.5.252</h2.version>
         <!-- The Testcontainers line exeris-kernel-bom 0.13.2 manages. Every Testcontainers module this
              repository's tests use is managed below, at this one version; exeris-app-bom carries the
              same literal for the module the generated integration tests import. Test scope only. -->
@@ -306,12 +307,12 @@
             </dependency>
             <!-- Programmatic JUnit execution — the T2 gate does not just compile the
                  generated tests, it RUNS them (a test emitter whose output is never
-                 executed is exactly the inert-output failure mode). Platform version
-                 tracks the Jupiter one: 5.x.y ↔ platform 1.x.y. -->
+                 executed is exactly the inert-output failure mode). Platform, Jupiter and
+                 Vintage share one version since JUnit 6. -->
             <dependency>
                 <groupId>org.junit.platform</groupId>
                 <artifactId>junit-platform-launcher</artifactId>
-                <version>1.11.4</version>
+                <version>${junit.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>

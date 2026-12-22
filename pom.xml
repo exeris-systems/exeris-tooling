@@ -131,17 +131,17 @@
              reflects unreachable defensive null guards at the javac
              boundary; see exeris-processor/pom.xml for the rationale.
              No plugin-level excludes are needed. -->
-        <jacoco.version>0.8.14</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
 
         <!-- Maven plugin development (exeris-codegen-maven-plugin, 0.3.0):
              plugin-api/core are provided-scope, plugin-tools provide the
              @Mojo annotation set + descriptor generator. Build-chain
              coordinates, kept here alongside ${jacoco.version}. -->
         <maven.api.version>3.9.9</maven.api.version>
-        <maven-plugin-tools.version>3.13.1</maven-plugin-tools.version>
+        <maven-plugin-tools.version>3.16.0</maven-plugin-tools.version>
         <!-- ASM override for the plugin descriptor scanner — plugin-tools 3.13.1
              bundles a pre-Java-26 ASM that cannot read class major version 70. -->
-        <asm.version>9.9.1</asm.version>
+        <asm.version>9.11.1</asm.version>
 
         <!-- SonarQube Cloud analysis, run from CI (.github/workflows/build.yml) through
              sonar-maven-plugin. These are inherited by every module, so nothing here may name a
@@ -172,7 +172,7 @@
              (ignoreMissingOldVersion=false): a gate that was asked for must not read "no baseline"
              as "no breaks". A module with no baseline sets `japicmp.skip` to true in its own pom,
              with the reason beside it. -->
-        <japicmp.version>0.23.1</japicmp.version>
+        <japicmp.version>1.0.0</japicmp.version>
         <japicmp.baseline.version>0.11.0</japicmp.baseline.version>
         <japicmp.skip>false</japicmp.skip>
     </properties>
@@ -183,12 +183,12 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.5.0</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.1</version>
+                    <version>3.16.0</version>
                     <configuration>
                         <release>${maven.compiler.release}</release>
                     </configuration>
@@ -196,7 +196,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.2.5</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

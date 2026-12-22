@@ -23,6 +23,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <!-- The jar holds no class of its own: it is eu.exeris.tooling.codegen.java and every
              dependency shaded together, so a comparison would report the classes
              exeris-codegen-java already answers for, and the bytes of third-party libraries
@@ -31,7 +35,7 @@
         <japicmp.skip>true</japicmp.skip>
         <!-- The slf4j-api swagger-core brings, and the binding this jar adds for it. One property
              for both: a binding of another minor version prints its own warning. -->
-        <slf4j.version>2.0.17</slf4j.version>
+        <slf4j.version>2.0.20</slf4j.version>
     </properties>
 
     <dependencyManagement>
@@ -171,7 +175,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>3.7.0</version>
                 <configuration>
                     <includes>
                         <include>**/*IT.java</include>
@@ -209,7 +213,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-dependency-plugin</artifactId>
-                        <version>3.8.1</version>
+                        <version>3.11.0</version>
                         <executions>
                             <execution>
                                 <id>unpack-bundled-sources</id>

@@ -37,7 +37,7 @@ the `eu.exeris.preview` line adds `--enable-preview` itself.
 the build did not compile. `-Dexeris.verifyRuntime.skip=true` reports it as a warning and does not
 fail the build.
 
-The parent's `pluginManagement` pins `maven-jar-plugin` 3.4.2 and `maven-dependency-plugin` 3.8.1,
+The parent's `pluginManagement` pins `maven-jar-plugin` 3.5.1 and `maven-dependency-plugin` 3.11.0,
 and so does its build block, which neither plugin had before. An application that declares
 either plugin with its own version in its own `<build><plugins>` keeps that version. A version set
 only in the application's `<pluginManagement>` is replaced by the parent's, because the parent's

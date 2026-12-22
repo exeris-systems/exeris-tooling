@@ -9,7 +9,7 @@ slug: adr/ADR-091
 
 # ADR-091 — Publish an opt-in application starter, so a consumer does not hand-write its build
 
-- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start) · amended 2026-12-15 (Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers) · amended 2026-12-17 (Amendment 10 — an example saga that survives the death of its process)
+- **Status:** ACCEPTED (2026-09-30) · amended 2026-10-01 (Amendment 1 — backend, frontend and backend + frontend; Amendment 2 — starter scope, publication metadata, starter version) · amended 2026-10-02 (Amendment 3 — the release profile list) · amended 2026-10-06 (Amendment 4 — Maven coordinates move to the eu.exeris group) · amended 2026-10-13 (Amendment 5 — a new project, written by exeris-initializr) · amended 2026-10-30 (Amendment 6 — a new project pins its generated trees to LF) · amended 2026-11-07 (Amendment 7 — the app BOM manages H2 and the parent runs the generated integration tests) · amended 2026-12-15 (Amendment 8 — a workspace of several services, a launchable jar, containers, and the application's migrations before start) · amended 2026-12-15 (Amendment 9 — the app BOM manages the PostgreSQL module of Testcontainers) · amended 2026-12-17 (Amendment 10 — an example saga that survives the death of its process) · amended 2026-12-22 (Amendment 11 — the plugin versions an application gets are the parent's pins)
 - **Deciders:** the founder (scope); `exeris-tooling` (module layout)
 - **Repo:** `exeris-tooling`
 - **Scope:** tooling / build (consumer-build contract)
@@ -1360,3 +1360,26 @@ bring the row to `SHIPPED`.
   which lets a generator write it.
 
 Lands in 0.12.0. Migration owner: `exeris-tooling`.
+
+## Amendment 11 — the plugin versions an application gets are the parent's pins (2026-12-22)
+
+- **Status:** ACCEPTED (2026-12-22)
+- **Deciders:** Arkadiusz Przychocki
+- **Amends:** the plugin versions this ADR names in obligation 2 of Amendment 7 (`maven-failsafe-plugin`
+  3.2.5) and in Amendment 8 (`maven-jar-plugin` 3.4.2, `maven-dependency-plugin` 3.8.1). Their
+  execution ids and behaviour are unchanged.
+
+The versions the sections above name are the ones measured when each section was written. The
+versions an application gets are the pins of `exeris-app-parent/pom.xml`, which move with a release
+and are listed in the migration guide for that release. What this ADR fixes is behaviour: the
+execution ids, no `Main-Class` for an empty `exeris.mainClass`, and the runtime jars in
+`target/lib/`. The invoker fixtures of `exeris-app-starter-it` verify that behaviour at whatever
+version the parent pins.
+
+1. **0.12.0 pins** `maven-enforcer-plugin` 3.7.0, `maven-compiler-plugin` 3.16.0,
+   `maven-surefire-plugin` 3.7.0, `maven-failsafe-plugin` 3.7.0, `maven-jar-plugin` 3.5.1 and
+   `maven-dependency-plugin` 3.11.0.
+2. **`exeris-app-bom` manages H2 2.5.252**, the version `exeris-kernel-community` 0.13.2 runs its own
+   tests on.
+
+Migration owner: `exeris-tooling`.

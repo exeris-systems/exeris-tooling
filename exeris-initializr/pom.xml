@@ -22,6 +22,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <!-- Lint enforced: a Checkstyle or PMD finding in this module's main sources fails the build;
              the parent's default is warn-only. -->
         <checkstyle.failOnViolation>true</checkstyle.failOnViolation>
@@ -32,9 +36,9 @@
              META-INF/exeris/initializr/versions.properties with the tooling version. H2, JUnit and
              AssertJ are the versions exeris-tooling-bom builds and tests with;
              ScaffoldVersionsTest fails when they differ. -->
-        <initializr.h2.version>2.3.232</initializr.h2.version>
+        <initializr.h2.version>2.5.252</initializr.h2.version>
         <initializr.postgresql.version>42.7.14</initializr.postgresql.version>
-        <initializr.junit.version>5.11.4</initializr.junit.version>
+        <initializr.junit.version>6.1.3</initializr.junit.version>
         <initializr.assertj.version>3.27.7</initializr.assertj.version>
     </properties>
 
@@ -143,7 +147,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>3.7.0</version>
                 <configuration>
                     <includes>
                         <include>**/*IT.java</include>

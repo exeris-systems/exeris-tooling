@@ -97,21 +97,21 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-invoker-plugin</artifactId>
-                <version>3.9.1</version>
+                <version>3.10.1</version>
                 <!-- verify.groovy is compiled by the Groovy the plugin brings, which reads the
                      running JDK's class files. The plugin's own Groovy cannot read JDK 26's
-                     (class file major 70); 4.0.33 is the first 4.0.x whose embedded ASM can. -->
+                     (class file major 70); the Groovy named here embeds an ASM that can. -->
                 <dependencies>
                     <dependency>
                         <groupId>org.apache.groovy</groupId>
                         <artifactId>groovy</artifactId>
-                        <version>4.0.33</version>
+                        <version>6.0.1</version>
                     </dependency>
                     <!-- verify.groovy parses the fixture's effective POM with XmlSlurper. -->
                     <dependency>
                         <groupId>org.apache.groovy</groupId>
                         <artifactId>groovy-xml</artifactId>
-                        <version>4.0.33</version>
+                        <version>6.0.1</version>
                     </dependency>
                 </dependencies>
                 <configuration>

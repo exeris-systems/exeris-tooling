@@ -21,7 +21,7 @@ assert !surefire.exists() || !surefire.listFiles().any { it.name.contains('CrudI
 
 // Failsafe ran them, under exeris-app-parent's file-activated profile, and every one passed.
 // Pass 2 started without the root, so the profile was inactive there: Failsafe ran in pass 3 only.
-def failsafeRuns = log.count('--- failsafe:3.2.5:integration-test (exeris-integration-tests)')
+def failsafeRuns = (log =~ /--- failsafe:[^:]+:integration-test \(exeris-integration-tests\)/).count
 assert failsafeRuns == 1 : "Failsafe ran in ${failsafeRuns} passes, expected pass 3 alone"
 def failsafe = new File(basedir, 'target/failsafe-reports')
 ['handler.MemoCrudIT', 'handler.DispatchCrudIT', 'GeneratedRoutePolicyIT'].each {
