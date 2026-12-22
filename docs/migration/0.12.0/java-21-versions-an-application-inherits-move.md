@@ -27,7 +27,9 @@ Three sets of versions an application gets from exeris-tooling change.
   `exeris.mainClass` still carries no `Main-Class`. An application that declares one of these
   plugins with its own version in its own `<build><plugins>` keeps that version. A script that
   reads Maven's console output for a plugin line, such as `--- failsafe:3.2.5:...`, reads the new
-  version after this step; match the goal and the execution id, not the version. An application
+  version after this step; match the goal and the execution id, not the version. `-DskipTests` and `-DskipITs`
+  skip the integration tests as before: failsafe 3.7.0 reads only `skipITs`, and the parent sets
+  it from `skipTests`. An application
   that copied the build block (route 2 of the README) moves the same entries in its own POM.
 - **`exeris-app-bom` manages H2 2.5.252** (was 2.3.232), the version `exeris-kernel-community`
   0.13.2 runs its own tests on. The generated integration tests boot on it. An application that

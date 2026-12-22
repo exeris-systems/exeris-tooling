@@ -22,6 +22,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <!-- Lint enforced: a Checkstyle or PMD finding in this module's main sources fails the build;
              the parent's default is warn-only. -->
         <checkstyle.failOnViolation>true</checkstyle.failOnViolation>

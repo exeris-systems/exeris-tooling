@@ -30,6 +30,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- JDK 25 LTS, the floor exeris-tooling builds at: exeris-codegen-maven-plugin loads into

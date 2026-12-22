@@ -23,6 +23,10 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <!-- The jar holds no class of its own: it is eu.exeris.tooling.codegen.java and every
              dependency shaded together, so a comparison would report the classes
              exeris-codegen-java already answers for, and the bytes of third-party libraries
