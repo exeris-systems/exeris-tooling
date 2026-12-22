@@ -35,7 +35,8 @@
 # @exeris/codegen-ts (npm) is released by the same tag: this gate also fails when its package.json
 # or package-lock.json version differs from the reactor's, when that version is a -SNAPSHOT, and
 # when package.json lacks what publishing to npmjs depends on: the `repository` npm provenance
-# matches against this repository, a `files` list, `publishConfig.access` public
+# matches against this repository, a `files` list under dist/ or named by `exports`,
+# `publishConfig.access` public
 # (a scoped package is otherwise published restricted), the `exeris-gen` bin under dist/, and the
 # LICENSE file its `license` names.
 #
@@ -349,8 +350,14 @@ files = pkg.get('files')
 if not isinstance(files, list) or not files:
     failures.append('exeris-codegen-ts/package.json: no `files` list, so npm would publish the whole '
                     'directory (sources, tests, scripts)')
-elif any(not str(f).lstrip('./').startswith('dist/') for f in files):
-    failures.append(f'exeris-codegen-ts/package.json: `files` {files} reaches outside dist/')
+else:
+    # A file outside dist/ is published only when `exports` names it: the package states it as API.
+    exported = {str(t).lstrip('./') for t in (pkg.get('exports') or {}).values() if isinstance(t, str)}
+    stray = [f for f in files
+             if not str(f).lstrip('./').startswith('dist/') and str(f).lstrip('./') not in exported]
+    if stray:
+        failures.append(f'exeris-codegen-ts/package.json: `files` {stray} reaches outside dist/ and '
+                        '`exports` does not name it')
 if (pkg.get('publishConfig') or {}).get('access') != 'public':
     failures.append('exeris-codegen-ts/package.json: `publishConfig.access` is not "public"; a scoped '
                     'package would be published restricted, or refused')

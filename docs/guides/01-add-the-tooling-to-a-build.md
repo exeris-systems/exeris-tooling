@@ -39,13 +39,13 @@ Source: `exeris-app-bom/pom.xml`, the `<properties>` block (adapted: the Jackson
 
 ```xml
 <properties>
-    <exeris.tooling.version>0.12.0-SNAPSHOT</exeris.tooling.version>
+    <exeris.tooling.version>0.12.0</exeris.tooling.version>
     <exeris.kernel.version>0.13.2</exeris.kernel.version>
     <exeris.sdk.version>0.13.3</exeris.sdk.version>
 </properties>
 ```
 
-The BOM also pins `jackson3.version` (`3.3.0`), the Jackson 3 line that kernel's BOM manages, and the H2 and Testcontainers versions the generated integration tests use. A released BOM carries release versions in place of `0.12.0-SNAPSHOT`. Overriding `exeris.kernel.version` or `exeris.sdk.version` leaves the combination the tooling's suites ran against ([ADR-091](../adr/ADR-091-opt-in-application-starter.md)).
+The BOM also pins `jackson3.version` (`3.3.0`), the Jackson 3 line that kernel's BOM manages, and the H2 and Testcontainers versions the generated integration tests use. Overriding `exeris.kernel.version` or `exeris.sdk.version` leaves the combination the tooling's suites ran against ([ADR-091](../adr/ADR-091-opt-in-application-starter.md)).
 
 ### 3. Put each entity in a `.domain` package
 

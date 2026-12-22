@@ -3657,6 +3657,85 @@ decision between the kernel and the SDK. Wave 0's `customBlocks` (#417) stays a 
 annotation and attribute the 1.0 freeze holds across 0.12.0, 0.13.0 and the 1.0.0 cut, starting
 with the 0.12.0 disposition registry and its catalogue test (G1).
 
+## 0.12.0 — shipped
+
+Release PR 2026-12-22; the tag and the Central and npm publication follow it (Versioning policy).
+The train's own entries carry the evidence; this is the close-out.
+
+**What it was about.** Holding every SDK annotation and attribute to one recorded disposition,
+generating a whole static site from views, and making several generated services one system:
+each publishes its contract, calls a peer through a generated client, receives a peer's events
+through a broker, and is scaffolded and run with one command. It cuts on SDK `0.13.3` and kernel
+`0.13.2`, both final on Maven Central (#556), so no Exeris dependency is a SNAPSHOT.
+
+**Shipped:**
+- *Coverage guard (ADR-110):* the disposition registry, held to the pinned SDK's
+  `annotation-catalog.json` by a test (#565, #566), and every unread attribute registered with
+  `-Aexeris.strict` (#574).
+- *Attributes that reach emitted output:* `@ActionParam.description` and `required` (#578);
+  `@Field.indexed` as a migration index, and no index on a `List` column (#582); saga and step
+  descriptions (#586); `@ExerisDomain.restApi` and `internalClient` (#588, ADR-112);
+  `@Saga.trigger` for `EVENT` and `API`, with `SCHEDULED` refused (#589, ADR-113); the `@Tab` and
+  `@NavMenu` presentation attributes, action labels and the list search box (#564).
+- *A static site from views (ADR-111, #441):* routes, navigation and server routes in files the
+  generator rewrites on every run (#572); a not-found page and `404.html` (#580); typed props on
+  the built-in blocks (#581); CUSTOM blocks found by selector (#583); a shell from `@View.layout`
+  with one `<main>` (#585); `sitemap.xml` and `robots.txt` (#563); a processor-compiled view built
+  through `ng build` in CI (#571).
+- *Services (ADR-048 Amendment 3, ADR-091 Amendments 8 to 10):* every backend publishes its
+  contract in its jar (#573); Java and TS peer types and clients (#590), from a directory, a jar
+  or a Maven coordinate (#579); a `@Requires` on a kernel SPI type is satisfied by the kernel
+  (#595); `exeris-initializr` writes a launchable jar and a compose file (#603), a workspace of
+  several services (#608), a Kafka broker (#613) and, with `--durable-saga`, a saga that outlives
+  its process (#625).
+- *Events across services (ADR-115):* `events.json` in the contract (#605), a generated subscriber
+  for a declared peer's events on `EventEngine` SPI types (#609), and an end-to-end test of two
+  generated services and a broker (#612).
+- *Generated tests:* the initializr option for the generated integration tests (#516, #603), and
+  integration tests on PostgreSQL for the tenant scopes, with tenant isolation and row-level
+  security suites (#604, ADR-058 Amendment 2).
+- *Correctness:* initializr input that scaffolds an unbuildable project is refused (#560);
+  `exeris:generate` refuses metadata older than the entity sources (#587); a standalone `@Saga` is
+  a flow and not an entity (#594); an absent `inCreate` or `inUpdate` reads as false (#591); TS
+  event interfaces declare the fields the publisher sends (#570); metadata and ZIP bytes do not
+  depend on the machine (#626, #627); a service that only receives a peer's events boots the
+  events subsystem (#628); list types keep their element and a required action parameter takes no
+  null (#629); a `writeOnly` field on an entity with routes and a `static` `@Action` are refused
+  (#644); a `POST` body does not set a read-only field (#645, ADR-090 Amendment 9).
+- *Dependencies and hygiene:* the newest npm dependencies with an escaped sidebar label (#643),
+  the newest Maven plugins and libraries with JUnit 6 in the scaffold (#646, ADR-091 Amendment
+  11), zod 4 in the emitted app (#559); a build that fails on a Java API break no ledger entry
+  accepts (#619); the `DomainMetadata` schema held to the pinned SDK's AST schema (#615); the
+  documentation set verified against the 0.12.0 code (#624, #630).
+
+**Regenerating changes the output.** 0.12.0 carries breaking changes to both emitters, recorded in
+MIGRATION's "0.12.0 train — regeneration deltas", which this release assembles from its 54
+fragments, in the `since 0.12` entries of the root `accepted-api-changes.json` for the processor,
+the Java pipeline and the starter, and in those of `exeris-codegen-ts/api/accepted-api-changes.json`
+for the TypeScript emitter (ADR-092). A consumer regenerates and reads that section before
+upgrading. `exeris-gen` runs on Node 22.12 or newer.
+
+**Follow-ups, open at the cut**, all in the 0.13.0 milestone:
+- *In this repository:* #631 (migrations that rewrite an applied file), #632 (`@Field(unique)`),
+  #633 (`STATE_TRANSITION` and `FIELD_CHANGED` events), #634 (`@Action.httpMethod`), #635 (the
+  first page of an entity-bound view `LIST`), #636 (two measurements), #637 (nested and generic
+  entities), #638 (TS event interfaces for `null` and `BigDecimal`), #642 (honouring `writeOnly`,
+  and the disposition of `@Action(bulk)`), #412 (SEO per view), #441 (entity pages and build-time
+  data in a prerendered site), #438 (`@Channel`) and #425 (a replicated table of a peer's entity,
+  `@Projection`, `@EventHandler`).
+- *Upstream:* exeris-sdk#282 (SEO fields on `ViewMetadata`), exeris-sdk#283 (a stability field in
+  `annotation-catalog.json`); exeris-kernel#828 to #831 (the coverage plan's kernel asks K1 to
+  K4), and the outbox on the Kafka binding (ADR-101 Ruling 3).
+
+**Not in it, and why:** the coverage rows that wait on a carrier or a reader half SDK 0.13.3
+lacks, `@Channel` among them; SEO per view, which waits on exeris-sdk#282; a `@Requires` satisfied
+by a declared peer (ADR-048 Amendment 3 item 11); #443 and #445, which go with the SDK 1.0 pin.
+The reasons are in [`docs/0.12.0-release-plan.md`](docs/0.12.0-release-plan.md), *Not in 0.12.0*.
+
+**Next scope.** The 0.13.0 section of
+[`docs/1.0.0-annotation-coverage-plan.md`](docs/1.0.0-annotation-coverage-plan.md): the attributes
+that wait on an SDK half, and behaviour.
+
 ## 0.9.0 sequencing
 
 ### Scope — set 2026-09-30
@@ -4350,6 +4429,9 @@ an SDK release: the coverage rows that need a carrier or a reader half SDK 0.13.
       `LIST` without children; a form with no editable field (#492); an index on a `List` column
       (#517); the two-pass build (#424); a standalone `@Saga` (#489); absent `inCreate` and
       `inUpdate` (#401); `zod`; a nested `<main>`.
+- [x] **B11–B15 pre-cut defects**: metadata and ZIP bytes that depend on the machine (#627); a
+      service that only receives events (#628); list types and required action parameters (#629);
+      `writeOnly` and a `static` `@Action` (#641); a read-only field set by a `POST` body (#640).
 - [x] **V1–V8, V10 static site from views** (#441): a view added after the first generation; a
       not-found page; content blocks with typed props; a site shell from `@View.layout`;
       `sitemap.xml` and `robots.txt`; custom blocks without a hand-kept map (#417); unread `@View`
@@ -4370,6 +4452,7 @@ an SDK release: the coverage rows that need a carrier or a reader half SDK 0.13.
       (#528).
 - [x] **H2**: the code and documentation drifts (#526, #493), with a compatibility gate on the
       public Java API.
+- [x] **H3**: the npm and Maven dependencies at their newest versions (#643, #646).
 
 Not in 0.12.0: the coverage rows that wait on an SDK half, `@Channel` among them (#438); a
 replicated table of a peer's entity, `@Projection` and `@EventHandler` (#425); entity pages and

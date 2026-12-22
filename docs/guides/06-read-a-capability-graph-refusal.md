@@ -72,6 +72,6 @@ Rerun the build. The `EXT-PLUG-2201` line is gone, `src/main/generated/java/cap-
 ## Where this does not apply
 
 - **Capabilities at runtime.** The tooling validates the graph and stamps the manifest at build time. Driving the modules' lifecycle owners is the SDK composition runtime's `CompositionConductor`, which a composed `Application` imports ([application BOM, parent and starter](../modules/09-app-starter.md)); the SDK guide above covers it.
-- **Kernel requirements.** A `@Requires` on a type of `eu.exeris.kernel.spi` is satisfied by the kernel, not by a `@Provides`; the [0.12.0 migration step](../migration/0.12.0/java-07-requires-on-a-kernel-spi-type-is-satisfied-by-the-kernel.md) describes it.
+- **Kernel requirements.** A `@Requires` on a type of `eu.exeris.kernel.spi` is satisfied by the kernel, not by a `@Provides`; the [0.12.0 migration step](../MIGRATION-0.x-to-1.0.md#a-requires-on-a-kernel-spi-type-is-satisfied-by-the-kernel) describes it.
 - **Entities.** The scenario declares no `@ExerisDomain`, so there is no application to generate, and it is kept out of the application the other guides walk through.
 - **Trade-off you accept.** Refusing an unsatisfied requirement at build time means a capability cannot be built on its own before its provider exists: the example is refused precisely because it is alone. Marking the requirement optional lets it build, and moves the check for the missing service to the code that calls it.

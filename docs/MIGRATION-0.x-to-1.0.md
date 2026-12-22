@@ -5226,7 +5226,2058 @@ run `npm install`, and in `app.component.ts` give each declared icon's `<span>` 
 
 ## 0.12.0 train — regeneration deltas
 
-<!-- BEGIN migration-fragments 0.12.0 -->
-Until 0.12.0 is cut, each step of this train is a file of its own under `docs/migration/0.12.0/`,
-and the release assembles them here ([how a step is written](migration/README.md)).
-<!-- END migration-fragments 0.12.0 -->
+### The BOMs move to kernel 0.13.2 and Jackson 3.3.0
+
+`exeris-app-bom` and `exeris-tooling-bom` pin `exeris.kernel.version` `0.13.2` and
+`jackson3.version` `3.3.0`, the Jackson 3 line `exeris-kernel-bom` 0.13.2 manages. Kernel 0.13.2
+changes no SPI type, so regenerated code is unchanged. A build that imports `exeris-app-bom` and
+does not override either property resolves both; nothing else is required. A build that overrides
+`jackson3.version` below `3.3.0` runs the kernel on a Jackson 3 older than the one it was released
+on. A build that declares the PostgreSQL driver itself should use `42.7.14`, the version the
+kernel BOM manages.
+
+### exeris-initializr refuses input that scaffolds a project that does not build
+
+`ProjectScaffoldRequest` throws `IllegalArgumentException` on construction, and the command line
+exits `2` with `EXT-INIT-5001`, for each of these values. All of them were accepted before and gave
+a project that did not build, a file that cannot be extracted on Windows, or an archive entry outside
+its root:
+
+| Value | Refused when |
+| --- | --- |
+| `entityName` | it is one of `ProjectScaffoldRequest.RESERVED_ENTITY_NAMES` (`UUID`, `Field`, `ExerisDomain`, `String`), which the entity template imports or uses to type its fields, or it is a Windows device name |
+| `packageName` | its first segment is `java`, it holds `$`, which a shell expands in the README's run command, or one of its segments is a Windows device name; a groupId that derives a package under `java` is refused the same way |
+| `artifactId` | it does not start with a letter or a digit, ends in a dot, or is longer than `ProjectScaffoldRequest.MAX_ARTIFACT_ID_LENGTH` (100) characters |
+| `groupId`, `artifactId` | it is a Windows device name, or its part before the first dot is |
+| `name` | it holds a character XML 1.0 forbids (such as U+FFFE or U+FFFF), a line separator (U+2028, U+2029) or a bidirectional override (U+202A to U+202E, U+2066 to U+2069) |
+
+A Windows device name is `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9` and `LPT1` to `LPT9`, compared
+without regard to case. `console` or `my-con` is not one.
+
+`ZipArchiveGenerator.write` and `ProjectWriter.writeArchive` also refuse a `root` that ends in a dot
+or a space, holds `:`, or is, before its first dot, a Windows device name. A root of `..` gave entries such as `../pom.xml`, which extract outside the
+target directory; it ends in a dot and is refused.
+
+Two emitted files change. `docker-compose.yml` writes the database name as a string:
+
+```yaml
+      POSTGRES_DB: "order_service"
+```
+
+and the README title is escaped for XML and HTML, so `Orders & Co` is written
+`# Orders &amp; Co`.
+
+This does not apply to a caller that only passes values the list above does not name, and it does
+not change the project that an earlier version wrote. A caller that scaffolds on untrusted input can
+show the entity rule from `RESERVED_ENTITY_NAMES`. A request whose derived package holds a device
+name, such as artifactId `my-con`, is given an explicit `packageName` instead.
+
+### Every backend publishes its contract in its jar, and `exeris:generate` takes `peers`
+
+`exeris-app-parent` binds a fourth goal, `exeris:contract`, in `process-classes` after
+`verify-capabilities` and `verify-runtime`. It writes `META-INF/exeris/contract/` under
+`target/classes`, so the directory is in the backend's jar. A build gains these entries:
+
+```
+META-INF/exeris/contract/cap-manifest.json
+META-INF/exeris/contract/Invoice.json              (one per @ExerisDomain entity)
+META-INF/exeris/contract/enum_InvoiceStatus.json   (one per enum the processor wrote)
+```
+
+The entity and enum files are the processor's `exeris-metadata/` files, byte for byte. The
+`view_*.json` and `capability_*.json` files are not published. `cap-manifest.json` is the resolved
+capability graph of the build. A backend with no `@CapabilityModule` publishes the graph of the
+empty composition, which is what a build with one entity and no capability module wrote:
+
+```json
+{
+  "schemaVersion" : 2,
+  "stamp" : {
+    "validated" : true,
+    "compositionVersion" : "0.0.0",
+    "contentBinding" : "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "modules" : [ ],
+  "resolutions" : [ ],
+  "initOrder" : [ ],
+  "warnings" : [ ]
+}
+```
+
+`compositionVersion` is the composition version exactly as `exeris:generate` computes it: the value
+of `-Dexeris.composition.version`, `0.0.0` when the build sets none, which is what a default build
+publishes. A module with `pom` packaging has no jar and writes no contract. `exeris:generate` writes `cap-manifest.json` into the generated tree only for a build that
+declares a capability module, as before, and a build without one emits byte-identically to 0.11.
+
+A graph that does not resolve fails the goal with `EXT-PLUG-2401` and leaves the previous contract in
+place. Skip the goal with `-Dexeris.contract.skip=true`, or all codegen goals with
+`-Dexeris.codegen.skip=true`. The contract is as fresh as `target/classes/exeris-metadata/`, so a
+release built with `clean` does not carry a deleted entity.
+
+`exeris:generate` takes a `peers` parameter, the contracts of the backends this build consumes.
+Each entry names the peer and gives a `path` (a contract directory, a directory holding
+`META-INF/exeris/contract/`, or a `.jar`) or a `coordinate` (`groupId:artifactId:version`, resolved
+through the Maven resolver and not added to the dependencies):
+
+```xml
+<peers>
+  <peer><name>billing</name><coordinate>com.acme:billing-service:1.4.0</coordinate></peer>
+</peers>
+```
+
+The goal reads each contract before it generates and refuses one that does not hold up, with
+`EXT-PLUG-2006` naming the peer; a peer entity written against another metadata schema is the
+warning `EXT-PLUG-2007`. Types and clients are generated from each peer, as [the peer
+step](MIGRATION-0.x-to-1.0.md#exerisgenerate-writes-the-types-and-a-client-of-each-declared-peer)
+of this release describes. A consumer in the same reactor as its producer lists the producer under
+the plugin's `<dependencies>`, which orders the reactor; a `path` inside the reactor is refused. The
+identifiers are in the [diagnostics reference](diagnostics.md).
+
+This does not apply to an application that does not inherit `exeris-app-parent` and keeps its own
+copy of the build block: it binds no `contract` execution and publishes no contract, until it adds
+`<goal>contract</goal>` to its `process-classes` execution. It does not apply either to a build
+that sets `exeris.contract.skip`, or to one that declares no `peers`, which sees no change in
+`exeris:generate`. The jar of an application that inherits the parent gains the three kinds of entry
+above, and a packaging step that lists the jar's content exactly sees them.
+
+The TypeScript generator reads a directory that holds `META-INF/exeris/contract/` (a backend's
+`target/classes`) as the contract it contains, through `peers[].path` in `exeris-codegen.json`. It
+does not read a `.jar` or a Maven coordinate.
+
+### `-Aexeris.strict` reports every attribute no generator reads
+
+Under `-Aexeris.strict`, the processor warns, as `EXT-PROC-1201`, on each attribute below when the
+source sets it explicitly, and as `EXT-PROC-1202` on `@InternalApi`. An attribute left at its default
+is silent. Generated output does not change: each attribute listed already had no effect, and the
+build now says so.
+
+| Annotation | Reported attributes |
+| --- | --- |
+| `@InternalApi` | the annotation itself: the processor reads only its presence and no generator reads that |
+| `@Validation` | `asyncValidator`, `customValidator`, `decimalMax`, `decimalMin`, `email`, `future`, `futureOrPresent`, `groups`, `message`, `negative`, `negativeOrZero`, `past`, `pastOrPresent`, `positive`, `positiveOrZero`, `url`, `uuid` |
+| `@Relationship` | `allowCreate`, `allowInlineCreate`, `allowInlineEdit`, `autocompleteThreshold`, `cascadeUpdate`, `dependsOn`, `dependsOnField`, `display`, `displayFields`, `displayTemplate`, `fetchType`, `filter`, `icon`, `labelField`, `orderBy`, `required`, `searchFields`, `searchable` |
+| `@Graph` | the attributes the disposition registry holds as unread, among them `idProperty`, `syncToGraph`, `similarityAlgorithm` and `graphName`; `nodeClass` is read |
+| `@GraphEdge` | `description`, `inverseType`, `properties`, `propertyMappings`, `staticProperties`, `upsert`, `weighted` |
+| `@View` | `titleKey` |
+| `@Action`, `@ActionParam`, `@GraphProperty`, `@ExerisDomain`, `@Saga`, `@SagaStep`, `@UIGroup`, `@PrimaryKey` | the attributes the disposition registry holds as unread, for example `@Action.timeout`, `@ExerisDomain.cacheable`, `@SagaStep.parallel` and `@PrimaryKey.strategy` |
+
+A warning reads, for example:
+
+```text
+EXT-PROC-1201: @View.titleKey is set but no code generator consumes it — it is carried into ViewMetadata and the TypeScript view generator does not read it, so the generated view ignores it. (reported because -Aexeris.strict is enabled)
+```
+
+`@ExerisDomain.module`, `@ActionParam.label` and `@SagaStep.order` are required and have no
+default, so they are not reported. `@Action.roles` was reported before and its text now states that
+the SDK removes it at 1.0; `@TenantId.exposeInApi` and `@SoftDelete.retentionPeriod` state the
+coverage plan's proposed disposition.
+
+`@SagaStep.parallel` and `@SagaStep.timeout` warn under strict as well: the emitted flow is a linear
+chain with no per-step deadline, so neither changes it.
+
+`@GraphEdge.bidirectional`, `direction`, `staticWeight` and `weightField` are not reported: they
+reach the emitted `GraphEdgeDescriptor`. The node `field` facet of a `@View` is not reported
+either, because the SDK has no attribute that sets it.
+
+This does not apply to a build without `-Aexeris.strict`, which emits no warning for any of them. A
+build that passes `-Werror` together with `-Aexeris.strict` fails on each reported attribute: delete
+the attribute, or drop `-Aexeris.strict` for that compilation.
+
+### A required body parameter an action request omits is answered 400
+
+`@ActionParam(required)` and `@ActionParam(description)` reach the output. `required` defaults to
+`true`, so an action parameter you did not mark `required = false` is required.
+
+The handler of an action with body parameters, and the handler of a streaming action, refuse a
+request whose decoded body lacks a required parameter. The refusal is the 400 a malformed body
+already gets. For `@ActionParam(label = "Reason") String reason` on an `escalate` action:
+
+```java
+request = parseBody(exchange, EscalateRequest.class);
+if (request.reason() == null) {
+    throw new IllegalArgumentException("missing required body parameter: reason");
+}
+```
+
+The OpenAPI request schema of the action (`<Entity><Action>Request`) lists those parameters under
+`required`, and a member carries the `description` of its parameter:
+
+```yaml
+TicketEscalateRequest:
+  type: object
+  properties:
+    reason:
+      type: string
+      description: Why the ticket is escalated
+    level:
+      type: string
+  required:
+  - reason
+```
+
+A request that used to reach the entity method with `null` for a required parameter now stops at the
+handler. Send the value, or declare the parameter `@ActionParam(required = false)`.
+
+This does not apply to a parameter of a primitive type, whose omitted value reads as its zero value
+and cannot be told from one the caller sent; to a parameter with a `defaultValue`, which takes the
+default when the body omits it; or to a query parameter, which was already refused when missing. The
+Java signatures of the generated types do not change.
+
+### The create-table migration indexes an indexed field and no List column
+
+`@Field(indexed = true)` reaches the output. The create-table migration indexes the column, named
+and ordered like the other indexes (source order, `idx_<table>_<column>`), once per column: a field
+that is also searchable, unique or filterable keeps its single index. For
+`@Field(label = "Sku", indexed = true) String sku` on a `Catalog` entity:
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_catalogs_sku ON catalogs(sku);
+```
+
+A `List<X>` column is indexed no more. It is one JSON text value, the generated repository runs no
+finder, filter, sort or search on it, and PostgreSQL refuses a B-tree entry over 2,704 bytes, so the
+index only limited a `List<UUID>` to 69 keys. The line it had is gone, for a List field without
+`@Field` (which was searchable and filterable by default) and for a List field that set
+`searchable`, `filterable`, `unique` or `indexed`:
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_products_related_ids ON products(related_ids);
+```
+
+A `unique` List field keeps `UNIQUE` on its column, and with it the index that constraint creates
+and the 69-key limit.
+
+**What breaks.** `V{tier}{nnnnnn}__create_{table}.sql` of an affected entity changes: a line is
+added for an indexed field, or removed for a List column. A database that has applied the earlier
+file fails Flyway's checksum validation. Nothing else in the file changes, and every other
+generated file is byte-identical to the previous release.
+
+On a database that applied the earlier migration:
+
+- to keep the applied file, keep it unchanged (for example with `exeris:detach`); the schema
+  then differs only in an index;
+- to take the new file, run the index change yourself with a forward migration, such as
+  `CREATE INDEX IF NOT EXISTS idx_catalogs_sku ON catalogs(sku);` for an indexed field, or
+  `DROP INDEX IF EXISTS idx_products_related_ids;` for a List column, and run `flyway repair` to
+  accept the changed checksum. Dropping the List index also lifts the 69-key limit, except on a
+  `unique` List column, whose `UNIQUE` constraint keeps its own index and the limit.
+
+A database that has not applied the file needs neither.
+
+**Where it applies.** Only to an entity with a `@Field(indexed = true)` field that no other flag
+indexes, or with a `List<X>` field. An entity with neither regenerates byte-identically.
+
+### A saga and a saga step carry their description in the Javadoc of the flow
+
+`@Saga.description` and `@SagaStep.description` reach the Javadoc of the emitted `<Saga>Flow` class
+and of the step method. The description follows the first line as a paragraph. For
+`@Saga(name = "OrderFulfilment", description = "Fulfils an order")` and a `reserve` step described as
+`Holds stock`:
+
+```java
+/**
+ * Generated saga skeleton for Order.
+ * <p>Fulfils an order
+ * <p>Subclass and override the {@code protected} step methods to
+ ...
+ */
+public class OrderFulfilmentFlow {
+
+    /**
+     * Action for saga step {@code reserve}.
+     * <p>Holds stock
+     * <p>Default implementation logs and returns {@link FlowOutcome#CONTINUE};
+     * override in a subclass to add real business logic.
+     */
+    protected FlowOutcome reserve(FlowContext context) {
+```
+
+The text is one line of Javadoc prose: whitespace collapses, and `&`, `<`, `>`, `@`, `{`, `}`, `\`
+and a `/` after `*` are written as character references, so a description cannot close the comment
+or open a tag. A description of `Holds stock */ for @author x` is written
+`Holds stock *&#47; for &#64;author x`.
+
+This does not apply to a saga or step without a description, whose Javadoc is as before, or to the
+compensation method, whose Javadoc is unchanged. The strict audit no longer reports either
+attribute as unread. No signature changes.
+
+### `<Entity>Client` is generated only for `@ExerisDomain(internalClient = true)`
+
+`internalClient` decides whether the client of an entity is written. It is `false` unless the
+entity says otherwise, so an entity that does not write the attribute no longer has
+`{base}/client/<Entity>Client.java`. For an `Order` entity that declares
+`@ExerisDomain(module = "sales", path = "/orders", internalClient = true)`, the file is the one
+the previous release wrote for every entity:
+
+```java
+package com.shop.client;
+
+import com.shop.domain.Order;
+import com.shop.repository.OrderListQuery;
+import com.shop.repository.OrderPage;
+import eu.exeris.kernel.core.http.client.KernelWebClient;
+import java.util.Optional;
+import java.util.UUID;
+
+public class OrderClient {
+    private static final String BASE_PATH = "/orders";
+
+    private final KernelWebClient client;
+```
+
+No generated file imports a client, so nothing generated changes. Hand-written code that imports
+one stops compiling. When no entity of the application declares `internalClient = true`, the
+whole `client` package is gone and javac reports:
+
+```text
+error: package com.shop.client does not exist
+import com.shop.client.OrderClient;
+```
+
+When some other entity keeps its client, the same import reports `cannot find symbol` with
+`symbol: class OrderClient`.
+
+**What to do.** Declare the attribute on each entity whose client your code uses; the client is
+then written exactly as before:
+
+```java
+@ExerisDomain(module = "sales", path = "/orders", internalClient = true)
+public class Order { /* ... */ }
+```
+
+The attribute gates the client and nothing else: the handler, the OpenAPI document and the
+TypeScript service are written whatever it says. With `restApi = false` it is refused with
+[`EXT-PROC-1035`](diagnostics.md), because the client calls routes that entity does not have.
+
+**Where it does not apply.** An application that detached its generated sources (L2) keeps the
+clients it committed; they stay until it removes them, and `internalClient` then decides only
+what a later regeneration writes. An application whose code never imports a client has nothing to
+change, and only loses the files.
+
+### `exeris:generate` refuses metadata older than the entity sources
+
+`exeris:generate` reads the metadata the previous `compile` wrote. After an entity source changes,
+the tree it writes is therefore the entity's old shape. It now compares the `sourceDigest` each
+metadata file carries with the entity's source file, and when they differ it fails before writing
+anything:
+
+```text
+[ERROR] Failed to execute goal eu.exeris:exeris-codegen-maven-plugin:0.12.0:generate (exeris-generate) on project app: [Exeris] EXT-PLUG-2008: the metadata in target/classes/exeris-metadata was written before eu.exeris.fixture.stale.domain.Note last changed, and generating from it would write the old shape. Refresh it with `mvn compile -Dexeris.codegen.skip=true` (that compile may fail in the old generated code; the metadata is written regardless), then run the build again.
+```
+
+A build that passed before can fail now when the old generated tree still compiled against the
+changed entity, for example after a field was added: the build passed, and the generated tree
+lacked the field. A build whose old tree no longer compiled failed before as well, in `javac`
+inside generated code, and now fails at `generate` with the cause named.
+
+Run the two passes, without `clean` between them, then build as usual:
+
+```bash
+mvn compile -Dexeris.codegen.skip=true
+mvn verify
+```
+
+The digest covers the whole text of the entity's file apart from line endings and trailing
+whitespace, so a comment edit takes the two passes as well.
+
+The refusal does not apply to a first build with no metadata, to metadata without a `sourceDigest`
+or of another `schemaVersion`, to an entity whose file is not found in exactly one compile source
+root, to a build run with `-Dexeris.codegen.skip=true`, or to an application that has run
+`exeris:detach` and so no longer binds `exeris:generate`. See
+[`EXT-PLUG-2008`](diagnostics.md).
+
+### A saga's EVENT or API trigger starts it, and a SCHEDULED one, or an EVENT that names no event, is refused
+
+`@Saga(trigger = @Saga.SagaTrigger(...))` reaches the generated application
+([ADR-113](adr/ADR-113-saga-trigger-reaches-the-generated-application.md)). A saga whose trigger is
+absent or `MANUAL` is generated exactly as before; read the steps below only for a saga that declares
+`EVENT`, `API` or `SCHEDULED`.
+
+**`EVENT`.** The flow subscribes to the one `@DomainEvent` of the build that the trigger names. A
+trigger that sets `source` or `sourceName` names it by type: the simple name is read as an event name
+is, `Event` appended unless it ends the name, so `source = OrderPlaced.class` and
+`sourceName = "OrderPlacedEvent"` both name `OrderPlacedEvent`, and its `topic` is not read. A trigger
+that sets neither and sets a `topic` names the event whose `@DomainEvent(topic = …)` equals it, compared
+as an exact string; exactly one event of the build carries it. The subscription is by the event's type
+name in both cases, and the topic is not passed to the bus.
+`*SagaFlow` gains, for a saga `OrderFulfilment`:
+
+```java
+private static final String TRIGGER_EVENT_TYPE = "OrderPlacedEvent";
+
+protected ChoreographyDecision onTrigger(EventDescriptor descriptor) {
+    return new ChoreographyDecision.Start(initialize(),
+            descriptor.streamIdHigh() ^ CORRELATION_MASK_MOST,
+            descriptor.streamIdLow() ^ CORRELATION_MASK_LEAST);
+}
+
+public void registerTrigger(EventBus bus) {
+    flowEngine.registerChoreographyMapper(this::onTrigger, List.of(TRIGGER_EVENT_TYPE), bus);
+}
+```
+
+`RuntimeLifecycle.run()` calls `registerTrigger` straight after the saga's `initialize()`:
+
+```java
+components.orderFulfilmentFlow().initialize();
+components.orderFulfilmentFlow().registerTrigger(KernelProviders.eventEngine().bus());
+```
+
+A subclass overrides `onTrigger` to return `ChoreographyDecision.Ignore` for an event that should
+start nothing; the payload is not available there. Boot fails if the engine has no choreography.
+
+**`API`.** The entity serves `POST {base}/{id}/saga`, registered after its action routes. The handler
+answers `202` with `{"instanceId": "…", "correlationId": "…"}`, `404` for a row that is absent, `400`
+for an id that is not a UUID, `503` when the flow engine refuses the start and `500` otherwise; it reads
+no body. The route takes the entity's route-policy row and the entity's security in the OpenAPI
+document, where it is the operation `start<DefinitionName>` with the response component
+`<Entity>SagaStart`. `*SagaFlow` gains `public UUID start(UUID correlationId)`, and
+`{E}Handler` takes the flow as its last constructor parameter, which `RuntimeComponents` passes:
+
+```java
+return new ShipmentHandler(shipmentService(), KernelProviders.MEMORY_ALLOCATOR.get(), shipmentDispatchFlow());
+```
+
+A hand-written override of `create<Entity>Handler()` of an entity that now declares an `API` trigger
+must pass the flow as well; the compiler reports it.
+
+**The instance id, for both.** An instance is keyed by the aggregate: the instance id is the
+aggregate's id XOR a mask the generator computes from the definition name
+(`UUID.nameUUIDFromBytes("exeris-saga:" + definitionName)`, without its version and variant bits),
+emitted as `CORRELATION_MASK_MOST` and `CORRELATION_MASK_LEAST`. `*SagaFlow` gains
+`public static UUID instanceId(UUID correlationId)` and `protected static UUID correlationId(FlowContext
+context)`, which a step calls to learn its aggregate. A second start for an aggregate whose instance the
+engine holds is the kernel's no-op, so a redelivered event or a retried `POST` starts nothing; with a
+snapshot store bound, that holds for as long as the store retains the instance. Two definitions over
+one aggregate get different instance ids.
+
+**Refused.** The processor refuses, on the `@Saga`:
+
+| Identifier | Declaration |
+|---|---|
+| `EXT-PROC-1036` | `type = SCHEDULED`, and the deprecated `SCHEDULE`, which is read as it. A scheduled start runs with no principal bound. |
+| `EXT-PROC-1037` | `type = API` on a `@Saga` type without `@ExerisDomain`. |
+| `EXT-PROC-1038` | `type = EVENT` with none of `source`, `sourceName` and `topic`. |
+
+The code-generation pipeline refuses, before it writes anything, metadata whose trigger is `SCHEDULED`
+(`EXT-PROC-1036`), and an `EVENT` source that matches no `@DomainEvent` of the build, or more than
+one, and an `EVENT` topic that no `@DomainEvent` of the build carries, or that more than one carries
+(`EXT-PROC-1038`; name the event by `sourceName` when two share a topic). An `API` trigger that sets `httpPath` or an `httpMethod` other than `POST`
+warns with `EXT-PROC-1111`, because the route is fixed.
+
+An `EVENT` trigger that sets only a `topic`, such as the ordering example of the SDK at v0.13.3
+(`topic = "ordering.order.placed"` beside `@DomainEvent(name = "OrderPlaced", topic =
+"ordering.order.placed")`), resolves to that event and needs no `source`. An event of another service is
+not a trigger.
+
+The trigger attributes that neither the processor nor the SDK reader carries (`sourcePattern`,
+`consumerGroup`, `filter`, `startPosition`, `httpPath`, `httpMethod`) and `schedule` emit nothing, and
+`-Aexeris.strict` reports a value written for one. The compensation attributes are
+untouched.
+
+**Generated tests.** A build with an `EVENT` or an `API` saga gets `RecordingFlow` with the members the
+tests read: `scheduledContext`, `choreographyMapper`, `choreographyEventTypes` and `choreographyBus`,
+and an override of `registerChoreographyMapper`, which the SPI's default answers by throwing. The flow
+test of such a saga gains the cases that cover its trigger, and the handler test of an `API` saga
+`handleStartSaga` cases for `202`, a repeated start, `404`, `400` and `503`. A build with neither gets
+the test support and tests it had.
+
+This does not apply to a saga with a `MANUAL` trigger or none, whose flow, handler, router, policy,
+OpenAPI document and tests are unchanged byte for byte.
+
+### `restApi = false` removes the entity's handler, routes, OpenAPI document and generated handler tests
+
+`@ExerisDomain(restApi = false)` was read by no generator, so an entity that wrote it still got
+the whole HTTP surface. It now gets none. For an `Audit` entity that declares
+`@ExerisDomain(module = "sales", path = "/audits", restApi = false)` next to an `Order` that
+declares nothing, the router the application builds registers `Order` only:
+
+```java
+OrderHandler orderHandler = components.orderHandler();
+HttpRouter.Builder routerBuilder = HttpRouter.builder();
+routerBuilder.route(HttpMethod.GET, "/orders", orderHandler::handleGetAll);
+routerBuilder.route(HttpMethod.GET, "/orders/{id}", orderHandler::handleGetById);
+routerBuilder.route(HttpMethod.POST, "/orders", orderHandler::handleCreate);
+routerBuilder.route(HttpMethod.PUT, "/orders/{id}", orderHandler::handleUpdate);
+routerBuilder.route(HttpMethod.DELETE, "/orders/{id}", orderHandler::handleDelete);
+```
+
+For `Audit`, none of these is written: `AuditHandler`, its component in `RuntimeComponents` and its
+local in `RuntimeLifecycle`, every route and stream route, its rows in `GeneratedRoutePolicy`,
+its demand for the `security` subsystem, `openapi/audit-api.yaml`, `AuditHandlerTest`,
+`AuditCrudIT`, its cases in `ApplicationRoutePolicyTest` and `GeneratedRoutePolicyIT`, and
+`AuditClient`.
+
+The entity is kept as persistence and service: the entity, `AuditRepository`, `AuditService`,
+`AuditListQuery` and `AuditPage`, every migration, the event publisher and subscriber, the graph
+sync, the saga flow and its test, `AuditServiceTest` and `AuditRepositoryTest`. Hand-written code
+reaches it in process through `RuntimeComponents.auditService()` and `auditRepository()`. The
+`http` subsystem stays in the application, so an application in which every entity has
+`restApi = false` still starts its HTTP server. The contract artifact still lists the entity.
+
+**A missing `restApi` key reads as `true`.** Metadata JSON that did not write the key (a
+hand-written file, or one read by `exeris-codegen-cli`) was read as `false` by the Java side and
+as `true` by the TypeScript side. Both now read `true`, the annotation's default, so such a file
+gets the handler and the routes it always had on the TypeScript side.
+
+**What is now refused.** Six declarations are honoured only by the generated handler and its
+routes. On an entity with `restApi = false` each one fails the build, once per declaration, at its
+own source line with [`EXT-PROC-1035`](diagnostics.md):
+
+```text
+[Exeris] EXT-PROC-1035: @Action 'closeBooks' on Ledger, which declares @ExerisDomain(restApi = false): an action runs only in the generated handler, at POST /ledgers/{id}/actions/close-books, and Ledger has no handler. Set restApi = true, or remove @Action and call the entity method from your own code.
+```
+
+| Declaration | What to do |
+|---|---|
+| any `@Action` | Set `restApi = true`, or call the entity method from your own code. |
+| `realTimeApi = true` | Drop one of the two. |
+| a `@Blob` field | Set `restApi = true`, or remove `@Blob`. |
+| `internalClient = true` | Drop one of the two. |
+| a `@Saga` trigger of type `API` | Set `restApi = true`, or start the saga from an event (`EVENT`) or from your own code (`MANUAL`). |
+| a `@DomainEvent` with trigger `CREATE`, `UPDATE`, `DELETE` or `ACTION` | Declare `trigger = MANUAL` and publish through `<Entity>EventPublisher`, or set `restApi = true`. |
+
+A `@RouteAccess`, a non-empty `permissions` or a `@NavMenu` on such an entity is reported as a
+warning, [`EXT-PROC-1110`](diagnostics.md), because it has no route to guard and no page to
+list; a build that treats warnings as errors fails until the annotation is removed.
+
+**Where it does not apply.** An entity that declares no `restApi` or `restApi = true` regenerates
+as before, apart from the client step above. An application that detached its generated sources
+(L2) keeps the handler, the routes and the documents it committed for such an entity until it
+removes them.
+
+### A hand-written metadata file names both inCreate and inUpdate
+
+The processor pinned with SDK 0.13.3 writes `inCreate` and `inUpdate` for every field, `true` or
+`false`:
+
+```json
+{ "name": "title", "type": "java.lang.String", "inCreate": true, "inUpdate": true }
+```
+
+A field whose file carries neither key is read as `inCreate: false` and `inUpdate: false`, and is
+left out of the create and update bodies. Both loaders read it so, the Java ones
+(`MetadataLoader` and the `generate` goal) and `exeris-codegen-ts`, whichever SDK wrote the file.
+A file written by an earlier SDK, which omitted a `false`, is therefore read unchanged: nothing
+regenerates differently and the generated output is byte-identical to the previous release.
+
+**What to do.** A metadata file you write or edit by hand names both keys, as above: `true` for a
+field the create and update bodies offer. A hand-written field that names neither key is offered
+in neither body.
+
+**Where it applies.** Only to a metadata file written by hand, or edited by hand to drop a key. A
+file the processor wrote needs no change.
+
+### `exeris:generate` writes the types and a client of each declared peer
+
+A build that declares `peers` (the step on every backend publishing its contract) now generates, from each peer's contract, into the generated tree under `<basePackage>.peers.<segment>`. The segment is the peer's name lower-cased with its hyphens removed, so the peer `billing-core` is `peers.billingcore`. The consumer compiles against these files and not against the producer's jar, which never reaches its classpath. The files for a peer `billing` of a build with base package `eu.acme.shop`:
+
+```
+eu/acme/shop/peers/billing/Invoice.java         a record per peer entity that serves an HTTP API
+eu/acme/shop/peers/billing/InvoiceStatus.java   an enum per enum of the contract
+eu/acme/shop/peers/billing/InvoiceClient.java   a client per peer entity with restApi = true
+```
+
+A record has the stored members of the entity, typed from the contract alone:
+
+```java
+public record Invoice(UUID id, String number, BigDecimal total, InvoiceStatus status,
+        List<String> tags, Customer customer, Object address) {
+}
+```
+
+A field whose type the contract names and does not publish, such as a class the producer's entity embeds, is `Object`, and the Javadoc of the component names the producer's type. A `@Blob` field and an inverse collection are held outside the row and are not members.
+
+The client takes the shared `KernelWebClient` and the peer's authority, and sends every request through `withAuthority(authority)` (kernel ADR-074). It defines no resolver and does no service discovery: the caller passes the `host:port` it already holds.
+
+```java
+var invoices = new InvoiceClient(webClient, "billing.internal:8080");
+Optional<Invoice> invoice = invoices.findById(id);
+InvoiceClient.Page page = invoices.findAll(0, 20);
+```
+
+It sends the verbs and paths of the generated `<Entity>Client` of the same entity: `GET {base}/{id}`, `GET {base}?page=&size=`, `POST {base}`, `PUT {base}/{id}` and `DELETE {base}/{id}`, where `{base}` is the entity's path in the peer's contract. `findAll` takes a page and a size, 1 to 100, and returns the nested `Page` record; the peer's list-query type belongs to the producer and is not part of its contract.
+
+The client is gated on the producer's `restApi` alone. The producer's `internalClient` decides whether the producer has its own client and does not matter here. A peer entity with `restApi = false` gets no client, and gets a record only when a record that has one refers to it from a field. An entity file with no `restApi` key reads as `restApi = true`.
+
+`exeris:generate` refuses, with `EXT-PLUG-2006` naming the peer and before anything is written: a peer whose segment is a Java keyword, `true`, `false`, `null` or not an identifier; two peers whose segments are equal; two types of one peer, entities or enums, with the same simple name, because they share one package; and a type named `<Entity>Client` beside a served entity `<Entity>`, because the client of `<Entity>` is written under that name in the same package.
+
+This does not apply to a build that declares no `peers`, which writes the same files as before. Nothing is written for a peer when the build has no `@ExerisDomain` entity, since the base package places the files. A hand-written class named like a generated peer type in `peers.<segment>` clashes with it; the package is owned by the generator.
+
+### A `@Requires` on a kernel SPI type is satisfied by the kernel
+
+A `@Requires` whose service is a type in `eu.exeris.kernel.spi`, or in a subpackage of it, is a
+kernel requirement. The capability graph no longer looks for a `@Provides` of it: the kernel the
+build pins satisfies it, and the type is looked up on the module's compile classpath by class-file
+presence (no class is loaded). A capability that declared such a requirement with `optional = true`
+only to get past the build can declare it as it is:
+
+```java
+@CapabilityModule
+@Requires(service = TransactionalExecutor.class)   // eu.exeris.kernel.spi.persistence.TransactionalExecutor
+public final class LedgerCap { }
+```
+
+`cap-manifest.json` lists the requirement with no providers and `providedByKernel`, a new member of
+the entry that is omitted when false:
+
+```json
+{
+  "module" : "eu.exeris.fixture.kernelreq.LedgerModule",
+  "service" : "eu.exeris.kernel.spi.persistence.TransactionalExecutor",
+  "versionRange" : null,
+  "optional" : false,
+  "satisfied" : true,
+  "providers" : [ ],
+  "providedByKernel" : true
+}
+```
+
+`schemaVersion` stays 2: the manifest of a build without a kernel requirement is unchanged, and
+the composition runtime reads only `schemaVersion`, `stamp`, `modules` and `initOrder`. A reader of
+`resolutions` that rejects unknown members must accept `providedByKernel`. `exeris:verify-capabilities`
+and `exeris:generate` log each such requirement as provided by the kernel.
+
+A build now fails, under `EXT-PLUG-2201` with each cause listed as `EXT-PLUG-2207`, when
+
+- the type is not on the compile classpath: the pinned kernel does not have it (an `optional = true`
+  requirement on it is a warning); or
+- the requirement carries a version range: the kernel version is the build's pin, so a range has
+  nothing to compare with, and it is refused whether the requirement is optional or not.
+
+A `@Provides` of a name in `eu.exeris.kernel.spi` does not satisfy a kernel requirement.
+
+Where a caller has no compile classpath, or the classpath is incomplete, the requirement is neither
+accepted nor refused: it is reported as `EXT-PLUG-2208`, unverified, not satisfied. That is the
+`CodegenMain` command line, and `exeris:generate` when a main-scope dependency cannot be resolved or
+a classpath entry cannot be read and the type is not found on the others (each is named in a warning);
+`exeris:verify-capabilities` and `exeris:contract` read the module's compile classpath. A type found
+on the entries that did resolve is satisfied whatever else is missing. A manifest written with an
+unverified requirement that is not optional is stamped `validated: false`, and the composition runtime
+refuses to start on it: run `exeris:generate` with the dependency resolved to write a validated one. See [`EXT-PLUG-2207`](diagnostics.md).
+
+`CapabilityGraph` in `exeris-codegen-core` has a seventh component, `unverifiedKernelRequirements`,
+after `warnings`. Code that calls its constructor or matches it with a record pattern adds the
+component; code that gets a graph from `CapabilityGraph.build` needs no change.
+
+This changes only what the validation accepts and what the manifest reports. Nothing is emitted that
+wires a kernel SPI type. A requirement outside `eu.exeris.kernel.spi` resolves against `@Provides`
+as before.
+
+### A standalone saga is a flow and not an entity
+
+A `@Saga` declared on a type with no `@ExerisDomain` is a standalone saga. The processor marks its
+metadata file with `"standaloneSaga": true`, and the code generator emits for it the saga flow and
+that flow's generated test, and nothing that belongs to an entity. Recompile the application with the
+0.12.0 processor to write the key: a metadata file written by an earlier processor has no key, reads
+as an entity, and is generated as it was.
+
+For `@Saga(name = "Settlement")` on `com.shop.billing.domain.Settlement`, a build with that type
+and the entity `com.shop.domain.Order` writes, for `Settlement`:
+
+```text
+src/main/generated/java/com/shop/billing/saga/SettlementFlow.java
+src/test/generated/java/com/shop/billing/saga/SettlementFlowTest.java
+```
+
+and none of the following, which 0.11.0 wrote for it:
+
+```text
+repository/SettlementRepository.java    service/SettlementService.java
+handler/SettlementHandler.java          openapi/settlement-api.yaml
+db/migration/V1<nnnnnn>__create_<table>.sql
+client/SettlementClient.java
+```
+
+nor its handler, repository, service and route-policy tests, its routes in `RuntimeLifecycle` and
+its rows in `GeneratedRoutePolicy`. `RuntimeComponents` builds `settlementFlow()`, and
+`RuntimeLifecycle` calls `settlementFlow().initialize()` at boot, as for the saga of an entity. The
+`flow` subsystem and the `FlowProvider` driver check follow a standalone saga as they follow an
+entity's.
+
+0.11.0 refused a standalone saga in a package that does not end in `.domain` with `EXT-PROC-1033`
+and wrote nothing for that build; such a build generates from 0.12.0 on.
+
+A standalone saga needs no `getId` and `setId` and no package ending in `.domain`; the processor asks
+for neither. Its flow is written in `saga` under the package with a trailing `.domain` removed, if it
+has one, and under the package itself otherwise. A build with standalone sagas and no entity takes
+that package as its base package unless `exeris.basePackage` names one.
+
+An application that used the generated repository, service or handler of a standalone saga declares
+an `@ExerisDomain` entity for the data it keeps, and the code generator emits those for the entity.
+The table the old migration created stays in a deployed database: the generator no longer writes the
+migration file, so Flyway reports the applied version as missing until the file is kept in your own
+`db/migration` or the pattern `*:missing` is added to `ignoreMigrationPatterns`.
+
+This does not apply to an `@ExerisDomain` entity, with or without `@Saga`, whose output is unchanged
+byte for byte, or to a standalone saga with an `API` trigger, which is refused as before
+(`EXT-PROC-1037`). The metadata file of a standalone saga is still published in
+`META-INF/exeris/contract`.
+
+### A backend that declares a `@DomainEvent` publishes `events.json` in its contract
+
+`exeris:contract` writes one more file into `META-INF/exeris/contract/` when the build declares at
+least one `@DomainEvent`, so the backend's jar gains the entry:
+
+```
+META-INF/exeris/contract/events.json
+```
+
+The file lists, per event, the name, ordinal and topic it travels under and the schema of its
+payload, sorted by entity and event name:
+
+```json
+{
+  "schemaVersion" : 1,
+  "events" : [
+    {
+      "entity" : "com.acme.shop.domain.Order",
+      "name" : "OrderPlacedEvent",
+      "ordinal" : 1234567890,
+      "persistent" : true,
+      "ordered" : true,
+      "topic" : "shop.orders.placed",
+      "contentType" : "application/json",
+      "payload" : [
+        {
+          "name" : "total",
+          "type" : "number"
+        }
+      ],
+      "dataScope" : "GLOBAL"
+    }
+  ]
+}
+```
+
+A field in `sensitiveFields` is not listed. A build with no event writes no `events.json`, and its
+contract is the one it wrote before. No generated file changes, and a consumer that does nothing
+keeps its output byte for byte.
+
+A consumer may list the events of a declared peer, `<events><event>OrderPlacedEvent</event></events>`
+under the `<peer>` entry. The goal then reads the peer's `events.json` and refuses with
+`EXT-PLUG-2006` a file that is not a JSON object, one with no `events` array, one whose `schemaVersion` is not 1, a contract with no
+such file, and an event the file does not carry ([diagnostics](diagnostics.md)). A listed event gives a
+subscriber, as the step on a service receiving a peer's events describes.
+
+### `exeris-app-parent` writes a launchable jar
+
+An application on `exeris-app-parent` writes two things at `package`, and `exeris:verify-runtime`
+gains one check.
+
+- **`target/lib/`** holds the application's runtime dependencies, one jar each, written by
+  `maven-dependency-plugin:copy-dependencies` (runtime scope, `pom`-type artefacts excluded, so the
+  starter leaves no file). `-Dmdep.skip=true` leaves the directory unwritten. It costs build time and
+  disk for an application that is never started from `target/`.
+- **`target/<finalName>.jar`** carries three more manifest attributes, from `maven-jar-plugin`:
+  `Class-Path` (every jar in `lib/`, with the prefix `lib/` and a SNAPSHOT named by its base
+  version), `Enable-Native-Access: ALL-UNNAMED`, and, when `exeris.mainClass` is set, `Main-Class`.
+
+`exeris.mainClass` is a property the parent declares empty. An empty value writes no `Main-Class`,
+so an application that sets nothing gets the jar it got before, plus `Class-Path` and the grant. Set
+it to the generated entry point, `<base package>.Application`, and `java -jar target/<finalName>.jar`
+starts the application from any directory, configured through `-Dexeris.<key>` or `EXERIS_<KEY>`.
+The kernel's `eu.exeris` jars are not preview-compiled, so no JVM flag is needed; an application on
+the `eu.exeris.preview` line adds `--enable-preview` itself.
+
+```xml
+<properties>
+    <exeris.mainClass>com.example.orders.Application</exeris.mainClass>
+</properties>
+```
+
+`exeris:verify-runtime` fails the build with `EXT-PLUG-2303` when `exeris.mainClass` names a class
+the build did not compile. `-Dexeris.verifyRuntime.skip=true` reports it as a warning and does not
+fail the build.
+
+The parent's `pluginManagement` pins `maven-jar-plugin` 3.5.1 and `maven-dependency-plugin` 3.11.0,
+and so does its build block, which neither plugin had before. An application that declares
+either plugin with its own version in its own `<build><plugins>` keeps that version. A version set
+only in the application's `<pluginManagement>` is replaced by the parent's, because the parent's
+build block spells its version; an application that declares neither takes these.
+
+An application with its own `maven-jar-plugin` `<archive>` configuration sees Maven's merge of it
+with the parent's, element by element: a value the application sets, such as its own `<mainClass>`
+or `<addClasspath>`, wins; a value it leaves unset, such as `<classpathPrefix>` or the
+`Enable-Native-Access` entry, is inherited; and its own `<manifestEntries>` are added to the
+parent's. Mark an element `combine.self="override"` to replace the parent's block instead.
+
+An application that copied the build block (route 2 of the README) adds the two plugin entries and
+`<exeris.mainClass/>` to its own POM. The README's quick start carries the current block.
+
+### A project written by `exeris-initializr` runs with one command
+
+A project written for PostgreSQL by this `exeris-initializr` starts with `docker compose up --build`
+after `sh first-build.sh`. What changes against a project written by 0.10 or 0.11, and what a project
+that was written then can take from it:
+
+- **`pom.xml`** sets `exeris.mainClass` to `<package>.Application` and `<finalName>` to the
+  artifactId, so `target/<artifactId>.jar` is the jar `java -jar` and the Dockerfile start (see the
+  step on `exeris-app-parent`).
+- **`Dockerfile` and `.dockerignore`** (under `backend/` for `e2e`) copy `target/lib/` and the jar
+  onto a Java 25 runtime image. They run no Maven.
+- **`compose/databases.sql`** makes a role and a database named after the artifactId, if they are
+  absent, on every start. The role cannot bypass row-level security, which the kernel requires of an
+  application that registers a tenant policy and which the superuser of the old compose file would
+  fail.
+- **`docker-compose.yml`** has `postgres`, a one-shot `db-init` that runs the script, and for the
+  service a one-shot `migrate-<artifactId>`, which applies `src/main/generated/java/db/migration`
+  with Flyway, and the service itself, which starts after it. For `e2e` it adds `frontend`, built
+  from `frontend/Dockerfile` and `frontend/nginx.conf`, on host port 8000. Every image is pinned by
+  digest, and the server is PostgreSQL 16 where it was `postgres:17-alpine`.
+- **The README** names these commands, and has neither the `psql` loop over the migrations nor the
+  `java -cp` line.
+
+The application does not apply its own migrations, and no generator changed. Flyway refuses a
+migration that changed after it was applied, and a field or relation change rewrites one, so after
+an entity edit `migrate-<artifactId>` exits non-zero and the service does not start. In development,
+run `docker compose down -v` and start again; the README states this. A deployed schema is migrated
+by a migration its owner writes.
+
+**A project written by 0.10 or 0.11 does not take the new compose file over its data.** The old
+volume was initialised by `postgres:17-alpine`, which the PostgreSQL 16 image does not open. Its
+superuser is `exeris`, so it has no `postgres` role for `db-init` and the healthcheck, and its tables
+are owned by `exeris`, so a service role cannot alter them. A database the `psql` loop filled cannot
+be baselined either: Flyway never applies a migration below the baseline, so an entity added later
+whose version sorts lower would get no table. To take the new files, run `docker compose down -v`
+with the old compose file first, which drops the data, then copy the new files. A project that keeps
+its data keeps its old compose file and its `psql` loop.
+
+**`--integration-tests`** is a new command-line flag. It sets `exeris.integrationTests`, adds
+`com.h2database:h2` at test scope when the database is PostgreSQL (with H2 the runtime driver is
+already on the test classpath), and adds the integration-test tree to `.gitattributes`.
+`ProjectScaffoldRequest` gains a boolean component `integrationTests`; the
+seven-argument constructor is kept and leaves it `false`.
+
+**A narrowing.** For PostgreSQL, a `backend-only` or `e2e` artifactId whose database name is
+`public`, `none`, `postgres`, `template0` or `template1`, or starts with `pg_` (so `postgres` and
+`pg-tools`), was accepted in 0.11 and is refused in 0.12 with `EXT-INIT-5001`, because PostgreSQL
+refuses such a role or already holds such a database. So is an artifactId `db-init` or `frontend`,
+which would share a name with a service of the compose file. So is an artifactId that does not match
+`[a-z][a-z0-9]*(-[a-z0-9]+)*`: one with an upper-case letter, such as `Shop`, a `.` or `_`, such as
+`a.b` or `shop_api`, a hyphen at either end or twice in a row, such as `shop-` or `a--b`, or a
+first character that is a digit. The compose file names the image `<project>-<service>` after it,
+and Docker accepts only a lower-case image name of that shape. With `--database=h2` nothing is written
+from the name, and the artifactId is accepted.
+
+### A peer that lists events gives a subscriber, a component and a boot-time subscribe
+
+A consumer lists the events of a peer it declares, under the `<peer>` entry of `exeris:generate`
+(the contract of that peer carries `events.json`, as the step on a backend's contract describes):
+
+```xml
+<peer>
+  <name>shipping</name><coordinate>com.acme:shipping-service:1.4.0</coordinate>
+  <events><event>ParcelDeliveredEvent</event></events>
+</peer>
+```
+
+The goal then writes one subscriber for each peer entity that owns a listed event, beside the peer's
+types:
+
+```
+eu/acme/shop/peers/shipping/ParcelEventSubscriber.java
+```
+
+The subscriber registers the event with the name, ordinal, `persistent`, `ordered` and topic the
+peer's `events.json` records, and has a protected `on<Event>` method that an application overrides:
+
+```java
+public class ShopParcelSubscriber extends ParcelEventSubscriber {
+    @Override
+    protected void onParcelDeliveredEvent(EventDescriptor descriptor, ParcelDeliveredEventPayload payload) {
+        // react to the delivery
+    }
+}
+```
+
+`<Event>Payload` is a record nested in the subscriber. Its components are the elements of the event's
+payload that name a field of the peer entity with the same type and format. An element that names no
+such field is left out, and the subscriber's Javadoc lists it. The payload is decoded with the codec the
+registry resolves for the record, and an event whose payload does not decode, or arrives empty, is
+logged and dropped. The bus delivers an event of a `TENANT` or `UNIVERSE` entity to the subscription whose
+isolation key carries the event's isolation ordinal. When the payload record has the entity's owner
+field as a component, the subscriber also drops an event whose owner differs from the subscription's
+key. A producer whose event leaves the owner field out of its payload, which is the default, gets no
+such check.
+
+`RuntimeComponents` has, for each subscriber, an accessor
+`<segment>Peer<Entity>EventSubscriber()` with an overridable factory, and a `releasePeerSubscribers()`
+method. `RuntimeLifecycle` subscribes the subscribers of a `GLOBAL` entity at boot, after the build's
+own subscribers, and releases them at shutdown. A subscriber of a `TENANT` or `UNIVERSE` entity is
+subscribed by the application, once per isolation key, inside a bound storage context.
+
+A build with such a subscriber lists `events` in the generated `Application.subsystems()` and requires an
+event provider, whether or not it declares an event of its own. `exeris:verify-runtime` reads the same
+`<peers>` configuration as `exeris:generate` and names a missing event provider; declare the peers where
+both goals see them, in the plugin's own `<configuration>`.
+
+An application that publishes payload events, or that has such a subscriber, gets a protected
+`eventPayloadCodecRegistry()` in `RuntimeComponents`, and builds its publishers through it:
+
+```java
+new OrderEventPublisher(KernelProviders.eventEngine(), eventPayloadCodecRegistry())
+```
+
+An override supplies another registry, which replaces the one the kernel binds:
+
+```java
+@Override
+protected EventPayloadCodecRegistry eventPayloadCodecRegistry() {
+    return EventPayloadCodecRegistry.of(List.of(myCodec));
+}
+```
+
+Two events that cannot be registered together are refused with `EXT-PLUG-2009`
+([diagnostics](diagnostics.md)): the same ordinal for two different events, or the same name with
+different specs. A peer that lists no event changes no generated file.
+
+The step ends at the Java subscriber. TypeScript gets nothing for a peer's events, a peer's event does not
+start a saga, and whether an event crosses from one service to another depends on the event binding both
+run on: the in-memory one delivers within a process. The cost falls on an event whose payload leaves out
+the owner field: it gets no owner check, and only the bus keeps one tenant's events from another's
+subscription.
+
+### Generated integration tests of a tenant-scoped build run on PostgreSQL
+
+A build with a `TENANT` or `UNIVERSE` entity that sets `exeris.integrationTests=true` (`-Dexeris.integrationTests=true`,
+`--integration-tests`) gets an integration-test tree. The database follows the build: PostgreSQL for a build with a tenant-partitioned entity, in-memory H2 for a build whose
+entities are all `GLOBAL`. The tree of a `GLOBAL` build is byte-identical to the previous release's.
+
+The new tree adds, to the support classes and the `<Entity>CrudIT` of each entity:
+
+- `<Entity>TenantIsolationIT` per tenant-partitioned entity with REST routes and a create body the
+  generator can fill: a row tenant A created is `404`, unlisted and
+  untouched for tenant B;
+- `RowLevelSecurityIT`: the application's role is neither a superuser nor `BYPASSRLS`, every tenant table enables and forces
+  row-level security, and a row is visible with its tenant set, hidden with another and an error with none;
+- an `ApplicationUnderTest` that starts PostgreSQL through Testcontainers, or uses the server a property names, creates a
+  role and a database for the run, applies every generated migration as that role and boots the kernel as the same role
+  with row-level security on;
+- `IntegrationTokens.OTHER_SUBJECT` and `IntegrationTokens.bearerAs(subject, scopes...)`.
+
+**This breaks a build that has the property on and a tenant-partitioned entity whose routes declare access.**
+Such a build got a warning and no tree; it now gets the tree, which needs two more dependencies and a server.
+To keep it without generated integration tests, set `exeris.integrationTests` to `false`.
+
+What to do, for such a build:
+
+- Add two test-scope dependencies: `org.testcontainers:testcontainers-postgresql` (`exeris-app-bom` manages its version,
+  `2.0.5`) and `org.postgresql:postgresql` (`42.7.14`, the version the kernel BOM manages). Without the first, the generated
+  tree does not compile and the plugin names the missing artefact (`EXT-PLUG-2004`). Such a build does not need
+  `com.h2database:h2`. A missing `testcontainers-postgresql` fails `testCompile`, so a plain `mvn test` fails too;
+  `-DskipITs` does not help.
+- Provide a PostgreSQL server for the run: a reachable Docker, or `-Dexeris.it.postgres.url=jdbc:postgresql://host:port/db`
+  with `-Dexeris.it.postgres.username` and `-Dexeris.it.postgres.password` naming a login that may create roles and
+  databases. `-Dexeris.it.postgres.image` names another image for the container. With neither, the first integration test
+  fails with an `AssertionError` that names the three ways out; the third is `-DskipITs`.
+- Declare access on the routes of every tenant-partitioned entity: `@RouteAccess(AUTHENTICATED)` or permissions. An entity
+  whose routes declare none, or are public, still withholds the tree under `EXT-GEN-3105`, because the generated
+  application answers `500` to every request of such a route.
+
+The graph, `@Blob` and `@CapabilityModule` reasons for withholding are unchanged. The tree of a `UNIVERSE` entity never names
+its `@SharedScope` field in a request body: the kernel binds no shared scope to a request.
+
+### The Javadoc of `<Entity>EventPublisher` states what the publisher does
+
+The Javadoc said that publishing was transactional and went through an outbox. The generated
+code does neither. The Javadoc states what the code does: the event is published after
+the write commits and not in its transaction, so a crash between the two loses it; on a brokered bus
+a return from `publish` means the event was accepted and not acknowledged; the Kafka binding runs no
+outbox.
+
+Only Javadoc changes. A consumer that compares generated sources byte for byte sees the new text in
+every `*EventPublisher.java`.
+
+### `exeris-initializr` writes a workspace of several services
+
+`--topology=workspace --services=<a>,<b>` writes a root POM that aggregates the services and is their
+parent, one directory per service, `exeris-workspace.json`, `first-build.sh`, and for PostgreSQL one
+`docker-compose.yml` and one `compose/databases.sql` with a database and a role per service.
+`--add-to=<workspace> --artifact-id=<service>` adds a service, and `--consumes` declares the peers it
+consumes. The workspace change leaves what `backend-only` and `e2e` write unchanged.
+
+What a caller of the Java API sees:
+
+- `ProjectScaffoldRequest` gains three components between `entityName` and `integrationTests`:
+  `services`, `consumes` and `frontendService`. `integrationTests` follows them as the eleventh
+  component. The seven-argument constructor is kept and leaves them empty, empty and `null`. There is
+  no eight-argument constructor: a caller that sets `integrationTests`, and a record pattern over the
+  request, name all eleven values.
+- `ProjectTopology` gains `WORKSPACE`. A `switch` over the topology that has no default must name it.
+- `WorkspaceAdder.add(Path, ServiceAddition)` adds a service to a workspace directory.
+
+What a command line sees:
+
+- A workspace service's artifactId matches `[a-z][a-z0-9]*(-[a-z0-9]+)*`, has at most 63 characters,
+  is none of `postgres`, `db-init`, `frontend` and `kafka`, and does not start with `migrate-`.
+  `--package` is refused with `--topology=workspace`.
+- A shared file edited by hand is left as it is by `--add-to`. The initializr prints `EXT-INIT-5101`
+  and the lines to add, and exits `0`. The cost is that the workspace builds without the new service
+  until those lines are in the file. The other new refusals are `EXT-INIT-5004`, `EXT-INIT-5005`
+  and `EXT-INIT-5006`; see the [diagnostics reference](diagnostics.md).
+- A project that exists as `backend-only` or `e2e` is not turned into a workspace, and an existing
+  service does not take a peer by command. Both are hand edits that the service README shows.
+
+### `exeris-initializr` writes a Kafka broker
+
+`--broker=kafka` adds the Community Kafka binding, a consumer group per service and a broker to the
+compose file of a PostgreSQL project. A project written without the switch is unchanged, byte for
+byte, and what the build generates is the same with and without it.
+
+What a project written with the switch holds:
+
+- `pom.xml` declares `eu.exeris:exeris-kernel-community-kafka` at runtime scope, at
+  `${exeris.kernel.version}`.
+- `kafka-consumer.properties` (under `backend/` for `e2e`, in the service's directory in a
+  workspace) sets `enable.auto.commit=false`. The compose file mounts it and names it with
+  `events.kafka.consumer-properties-file`.
+- `docker-compose.yml` has a `kafka` service, the pinned `apache/kafka:3.9.1` image, which every
+  service waits for. Each service gets `EXERIS_EVENTS_KAFKA_BOOTSTRAP_SERVERS`, its own artifactId as
+  `EXERIS_EVENTS_KAFKA_GROUP_ID`, and `EXERIS_EVENTS_KAFKA_TOPIC_PREFIX`, which is the compose project's
+  name and a dot, the same for every service of a workspace.
+- `exeris-workspace.json` records the broker, so `--add-to` keeps it and takes no `--broker`.
+
+The Kafka binding outranks the in-memory event provider wherever it is on the classpath, and it binds
+no payload codec registry. The application overrides `eventPayloadCodecRegistry()` of the generated
+`RuntimeComponents`, which every publisher and peer subscriber takes its registry from, and declares
+`eu.exeris:exeris-kernel-community` at compile scope; the README of a written project shows both.
+
+What a caller of the Java API sees:
+
+- `ProjectScaffoldRequest` gains the component `broker`, of the new enum `Broker`, after
+  `integrationTests`. The eleven-argument constructor is kept and writes no broker. A record pattern
+  over the request takes the twelfth value.
+- `Images` gains the component `kafka`, which is `null` for images that name no broker. The
+  five-argument constructor is kept.
+
+What a command line sees: `--broker=kafka` with `--database=h2`, with `--integration-tests`, or, outside
+a workspace, with `--artifact-id=kafka`, is refused with
+[`EXT-INIT-5001`](diagnostics.md). A service added with `--integration-tests` to a workspace that
+has a broker is refused the same way.
+
+### `exeris-initializr` writes a saga that outlives its process
+
+`--durable-saga` writes an example saga in place of the example entity: it reserves, waits for a
+decision and ships, and a process killed at any point of it is replaced by one that finishes it. It
+needs PostgreSQL and combines with `--broker`, `--frontend` and `--integration-tests`. Without
+`--entity` the entity is `Order`.
+
+What a project written with the switch holds, per service:
+
+- The entity declares `@Saga(name = "<Entity>Fulfilment")` and the actions `approve` and `reject`.
+- `<Entity>Fulfilment` and `<ArtifactId>Application`, in the base package, are application code that
+  the build never rewrites. `exeris.mainClass` names the application class, which also reads the
+  unfinished rows at start and wakes the sagas that hold a decision.
+- A profile `seed-metadata` in `pom.xml` leaves the two classes out of pass 1 of `first-build.sh`,
+  because they extend types that are not generated yet; pass 2 compiles everything. The
+  profile is active whenever `exeris.codegen.skip` is `true`, so do not package such a project with
+  that switch: the jar would lack the class its manifest names as `Main-Class`.
+- `durable-demo.sh` beside `docker-compose.yml` (in the service's directory in a workspace) kills the
+  service's container while sagas wait, starts it again and decides them.
+
+A project written without the switch is unchanged, with one exception that is not about the switch:
+every PostgreSQL project sets `EXERIS_FLOW_PERSISTENCEENABLED: "true"` in the compose file, and its
+README passes `exeris.flow.persistenceEnabled` in the `java` command for the host. The kernel then
+keeps a waiting saga in PostgreSQL, so a saga added later survives a restart. A project with no saga
+does not read the key. Add the line to the compose file of a project written earlier.
+
+What a caller of the Java API sees:
+
+- `ProjectScaffoldRequest` gains the component `durableSaga` after `broker`. The twelve-argument
+  constructor is kept and writes no example. A record pattern over the request takes the thirteenth
+  value.
+- `ServiceAddition` gains the component `durableSaga` after `integrationTests`. The seven-argument
+  constructor is kept.
+
+What a command line sees: `--durable-saga` with `--database=h2`, or added with `--add-to` to a
+workspace on H2, is refused with [`EXT-INIT-5001`](diagnostics.md), as is an entity named like a
+type the example's sources use or like the service's application class.
+
+### Metadata files have one key order
+
+The processor writes the keys of `exeris-metadata/*.json` in one order: the members of the SDK record
+as it declares them, then the values it derives, such as `internal` and `saga`, by name. In earlier
+versions the order of the derived keys could differ between two compiles of one source, and with it
+the bytes of a jar that carries the files under `META-INF/exeris/contract/`.
+
+The keys, their values and what is generated from them are unchanged, so there is nothing to do. A
+tool that compares metadata or contract files of 0.12.0 with earlier ones byte for byte sees the
+derived keys in another place.
+
+### Metadata and ZIP bytes do not depend on the machine
+
+The processor writes `exeris-metadata/*.json` as UTF-8 with LF line ends on every machine. In earlier
+versions the files followed the compiler's `-encoding` and the platform line separator, so a build on
+Windows, or one that reads non-UTF-8 sources, wrote other bytes than a Linux UTF-8 build. The enum
+files are also written in the order of their qualified names.
+
+`exeris-initializr` writes the entries of its ZIP archive with the local modification time
+2000-01-01T00:00, whatever the default time zone. In earlier versions the stored time moved with the
+zone of the JVM that wrote the archive.
+
+The content of the files and what is generated from it are unchanged, so there is nothing to do. The
+processor on Linux with UTF-8 sources writes the bytes it wrote before. A tool that compares metadata
+built on Windows or from non-UTF-8 sources byte for byte sees it change once, and so does one that
+compares ZIP archives from any machine, because an entry holds no extended timestamp.
+
+### A list field is an array in `events.json` and OpenAPI, and a parameterised type in the generated code
+
+A field or an action parameter of type `List`, `Set` or `Collection` is described as an array.
+
+- `events.json` lists such a payload element with `"type": "array"` and no `format`. A service that
+  lists the event under `<peers>` gets the field with its type arguments in the generated payload
+  record.
+- The OpenAPI document gives the schema `type: array` and `items` with the element's type and
+  format, for an entity field, an action parameter in the body or the query, and a filter. It was
+  a `string` schema.
+- The publisher's `<Event>Payload` record and the handler's action request record declare the
+  type arguments (`List<String>`, `List<UUID>`, `List<Status>`) where they declared a raw `List`.
+  Code that builds such a record with a raw `List` compiles with an unchecked warning; pass a
+  `List` of the field's element type.
+
+### A `writeOnly` field of an entity with routes, and a `static` `@Action`, are refused
+
+Two declarations the generated application cannot honour were accepted and ignored. A build that
+declares either now fails on the declaration, and the refusal names the fix
+([diagnostics](diagnostics.md)).
+
+**`EXT-PROC-1039`.** `@Field(writeOnly = true)`, written explicitly, on an `@ExerisDomain` entity whose
+`restApi` is true. The SDK documents that such a field is never included in a response; no generator
+keeps it out, so the generated `GET` routes returned the value. Remove `writeOnly` and keep the value
+out of the entity, in a type without REST routes, or declare `restApi = false` on the entity, which has
+no response. A `@DomainEvent` payload carries the field as well unless the event lists it in
+`excludeFields` or `sensitiveFields`.
+
+**`EXT-PROC-1040`.** `@Action` on a `static` method. The generated handler loads one row, calls the
+method on it and writes the row back, which a static method has no row for. Make the method an instance
+method. An operation over several rows is a method of the application's own service. A `static`
+`@Action(bulk = true)` is refused as well: move the operation over several rows into a method of the
+application's own service and remove the `@Action`.
+
+A compilation passed `-Aexeris.metadataOnly=true`, as a conformance kit or an editor does, is not
+refused for either declaration.
+
+### A POST ignores the read-only and `inCreate = false` fields it names, and the entity schema marks a read-only field `readOnly`
+
+The create handler gives every domain column that the create schema leaves out for
+`@Field(readOnly = true)` or `@Field(inCreate = false)` the value a new instance of the entity holds
+(its field initialiser, else `null` or the primitive default) before it calls the service's `save`.
+In earlier versions a `POST` body that named such a field stored the value it carried. A field in a
+system role (key, owner, audit, version, soft delete) keeps its own rule, as before.
+
+A client that follows the published create schema sends none of these fields and sees no change, and
+an initialiser such as `status = DRAFT` survives. A client that set one of them through `POST`
+gets the initial value back. To keep a way to set it, drop `readOnly` or `inCreate = false` from
+the field, or set it in the service's `save`, which runs after the reset. The entity schema of the
+OpenAPI document marks a `readOnly = true` field `readOnly: true`; a field that is only
+`inCreate = false` is not marked.
+
+### The versions an application inherits move
+
+Four sets of versions a build gets from exeris-tooling change.
+
+- **`exeris-app-parent` pins newer Maven plugins**, in `pluginManagement` and, for the jar and
+  dependency plugins, in the parent's build block:
+
+  | Plugin | 0.11.0 | 0.12.0 |
+  |:--|:--|:--|
+  | `maven-enforcer-plugin` | 3.5.0 | 3.7.0 |
+  | `maven-compiler-plugin` | 3.14.1 | 3.16.0 |
+  | `maven-surefire-plugin` | 3.2.5 | 3.7.0 |
+  | `maven-failsafe-plugin` (`exeris-integration-tests` profile) | 3.2.5 | 3.7.0 |
+  | `maven-jar-plugin` | 3.4.2 | 3.5.1 |
+  | `maven-dependency-plugin` | 3.8.1 | 3.11.0 |
+
+  The application's jar and `target/lib/` are written as before, and a jar with no
+  `exeris.mainClass` still carries no `Main-Class`. An application that declares one of these
+  plugins with its own version in its own `<build><plugins>` keeps that version. A script that
+  reads Maven's console output for a plugin line, such as `--- failsafe:3.2.5:...`, reads the new
+  version after this step; match the goal and the execution id, not the version. Failsafe 3.7.0
+  reads only `skipITs`, so the parent sets `skipTests` to `false` and `skipITs` from `skipTests` in its
+  `<properties>`: an application that inherits the parent skips the integration tests with
+  `-DskipTests` and with `-DskipITs` as before, and one that sets `skipITs` in its own POM keeps
+  its value. An application that copied the build block (route 2 of the README) moves the same entries in its own POM and
+  adds the two properties, or `-DskipTests` leaves its integration tests running.
+- **`exeris-app-bom` manages H2 2.5.252** (was 2.3.232), the version `exeris-kernel-community`
+  0.13.2 runs its own tests on. The generated integration tests boot on it. An application that
+  sets `h2.version` or declares H2 with its own version keeps it.
+- **A project written by `exeris-initializr` declares JUnit 6.1.3** (was 5.11.4), the version the
+  kernel BOM manages, and H2 2.5.252. A project scaffolded earlier keeps its own `pom.xml`:
+  nothing changes in it until its owner edits the file. To follow, set the `junit-jupiter`
+  version to 6.1.3 and the H2 version to 2.5.252 in that POM.
+- **`exeris-tooling-bom` manages newer libraries**, for a build that imports it (it is the bill of
+  materials of this reactor, not of an application): JUnit 6.1.3 (was 5.11.4, with
+  `junit-platform-launcher` at the same version, was 1.11.4), Jackson 2.x 2.23.1 (was 2.18.11),
+  JavaPoet 0.24.0 (was 0.15.0), swagger-parser 2.1.49 (was 2.1.45) with swagger-core 2.2.55 (was
+  2.2.52), compile-testing 0.24.0 (was 0.21.0) and H2 2.5.252 (was 2.3.232).
+
+Nothing the build writes into `src/main/generated` changes.
+
+### `exeris-codegen-ts`: a childless entity-bound LIST iterates the store
+
+A `LIST` block bound to an entity and declared without children used to render an empty element although the page component loaded the store. It now renders `@for (<entity> of <entity>Store.entities(); track <entity>.<primary key>)` with one `<li>` per row, showing the bound `path` when the binding names one. A childless entity-bound `GRID` still renders an empty element.
+
+Regenerate; a page with such a block changes. Nothing else needs doing.
+
+### `exeris-codegen-ts`: a form without a control no longer imports `FormField`
+
+An entity whose every field is server-owned (system, read-only, or outside the create and update bodies) produces a form with no control. Its component used to declare `imports: [FormField]` and import `FormField` from `@angular/forms/signals`, which `ng build` reports as NG8113 (unused standalone import). The generated form now leaves `FormField` out of the import line and omits the `imports` entry of the `@Component` decorator when it renders no control. A form with at least one control is unchanged.
+
+Regenerate; no action is needed unless you edited a generated form of such an entity, in which case remove `FormField` from its imports.
+
+### `exeris-codegen-ts`: the emitted app depends on zod 4
+
+The emitted `package.json` declares `"zod": "^4.6.6"`, where it declared `"^3.24.0"`; the 3.x line has no release that fixes its published advisory. A `Map` field, bare or parameterised, is emitted with a key schema: `z.record(z.string(), z.unknown())` and `z.record(z.string(), z.number().int().nullable())`, where zod 3 took the value schema alone and zod 4 refuses that form. The other schemas are emitted with the same text and run zod 4's validators, which are not zod 3's for the string formats (`uuid`, `email`, `url`). A `UUID` field's `z.string().uuid()` rejects ids whose version or variant bits are not RFC 9562 (for example `11111111-1111-1111-1111-111111111111`), where zod 3 accepted any 8-4-4-4-12 hex string; `z.guid()` is the permissive form, for an app that parses seeded or non-RFC ids with the exported schemas.
+
+Regenerate, then run `npm install` so the app resolves zod 4. An app that declares `zod` in its own `package.json` under a 3.x range must move it to `^4.6.6`, and any hand-written schema beside the generated ones must use the zod 4 API, for which `z.record` takes a key schema and a value schema. An app that generates with `--no-zod` has no zod dependency and is unchanged.
+
+### `exeris-codegen-ts`: a list shows a search box where `@UI(searchable)` is set
+
+The generated list page offers a search box when the entity's `uiMetadata.searchable` is `true` and at least one `@Field(searchable)` String field exists. The box sends the list route's `search` parameter, applied when the text is committed (Enter or leaving the field), trimmed and cut to the 100 characters the route accepts:
+
+```html
+<input
+  #searchBox
+  type="search"
+  (change)="setSearch(searchBox.value)"
+  placeholder="Search consignments"
+  aria-label="Search consignments"
+  maxlength="100"
+  data-testid="list-search"
+  class="exeris-input sm:w-auto"
+/>
+```
+
+The list component gains `searchText`, `setSearch(value)` and a `search` member in the page request; `filtersActive` also holds while a term is set.
+
+`@UI` writes `searchable` as `true` when the attribute is left unset, so an entity that carries a type-level `@UI` and a searchable field now shows the box after regenerating. To keep the list as it was, set `@UI(searchable = false)`. An entity with no type-level `@UI`, or with no searchable String field, emits no box.
+
+### `exeris-codegen-ts`: sitemap.xml and robots.txt for a prerendered site
+
+Under `render: 'ssg'` with the scaffold on, two keys in `exeris-codegen.json` ask for a sitemap:
+
+```json
+{ "render": "ssg", "sitemap": true, "siteUrl": "https://example.com" }
+```
+
+The run then writes `src/sitemap.xml` and `src/robots.txt`, and the generated `angular.json` copies both to the root of the build output. For two `PAGE` views, `home` and `about-us`, the files are:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://example.com/about-us</loc>
+  </url>
+  <url>
+    <loc>https://example.com/home</loc>
+  </url>
+</urlset>
+```
+
+```
+User-agent: *
+Allow: /
+Sitemap: https://example.com/sitemap.xml
+```
+
+The sitemap lists the pages the static build prerenders: `PAGE` views whose route has no parameter or wildcard and that read no entity data. A parameterised page, an entity page, a `SECTION` view and the `''` redirect page are not listed. The URLs are sorted, XML-escaped and percent-encoded per path segment, and the files carry no `lastmod`, so the bytes depend on the metadata and the configuration only. A path prefix in `siteUrl` (`https://example.com/docs`) is kept. With no page to list, `sitemap.xml` is not written and `robots.txt` has no `Sitemap` line.
+
+`sitemap: true` without `siteUrl`, or with a `siteUrl` that is not an absolute `http(s)` URL without a query or fragment, stops generation with `SitemapConfigError` and writes nothing: the generator knows no host to build absolute URLs from.
+
+Ownership: `src/sitemap.xml` and `src/robots.txt` are generator-owned. Every run rewrites them, and a run that no longer produces them deletes them; edits to them are lost, so a hand-written `robots.txt` belongs in an app that leaves `sitemap` off. `angular.json` is a seed the generator writes once, so an app that already has one must add the two asset entries itself, next to the favicon entry:
+
+```json
+{ "glob": "robots.txt", "input": "src", "output": "/" },
+{ "glob": "sitemap.xml", "input": "src", "output": "/" }
+```
+
+The change does not apply to an app with `render: 'csr'` (the default), to one with `scaffold: false` (the consumer owns the app and its assets; nothing is emitted), or to one that leaves `sitemap` unset: its output is unchanged. The two keys are file-only and have no CLI flag.
+
+### `exeris-codegen-ts`: an action button is labelled by `@Action(label)`
+
+The action buttons of the detail view and of the list rows read `ActionMetadata.displayName`, which the SDK reader writes from `@Action(label)`. An action with `label = "Send it out"` now reads:
+
+```html
+<button type="button" (click)="runAction('dispatch')" [disabled]="actionPending()" data-testid="action-dispatch" class="exeris-btn exeris-btn-secondary">Send it out</button>
+```
+
+`@Action(label)` has no default, so every action the processor writes carries a label and every generated action button takes it. Only metadata with a blank or absent `displayName` keeps the title-cased method name. The action is still addressed by its name: the `data-testid`, the handler and the request path do not change. A test that finds a button by its text needs the declared label.
+
+### `exeris-codegen-ts`: `@NavMenu` parent, permissions, badge and the other presentation attributes shape the sidebar
+
+When some entity declares `@NavMenu`, the sidebar of `shell/app-shell.component.ts` reads these attributes besides the ones it read before (`group`, `label`, `icon`, `order`, `groupOrder`, `groupIcon`, `hidden`):
+
+- `parent` opens a `<details data-testid="nav-submenu-<parent>">` inside the entity's group, holding every entry of that parent name; it is `open` when any of its entries sets `expanded`, and it sorts among its siblings by the smallest `order` it holds.
+- `badge` and `badgeColor` (`primary`, `accent` or `warn`, `accent` when unset) render a `nav-badge-<label>` pill after the label. A badge that is an expression (starts with `@` or `#`) renders nothing: the shell has nothing to evaluate it with.
+- `tooltip` becomes `title`, `openInNewTab` adds `target="_blank" rel="noopener noreferrer"`, and `divider` (`BEFORE` or `AFTER`) adds a `role="separator"` rule around the link.
+- `routePath` replaces the link's route; an `http://` or `https://` value is linked with `href` and no router. `queryParams` (`key=value&key=value`) become the link's `[queryParams]`, or are appended to an absolute `href`.
+- `permissions` hides the entry unless `AuthService.hasAnyPermission(...)` admits the signed-in user, the call `requireAnyPermission` makes for a guarded route. Repeated names are dropped as the guards drop them. A group or submenu whose entries are all gated is hidden with them.
+
+```html
+@if (auth.hasAnyPermission(['consignment:read'])) {
+
+<a routerLink="/consignments"
+   [queryParams]="{ 'state': 'open', 'page': '1' }"
+   target="_blank"
+   rel="noopener noreferrer"
+   title="Goods in transit"
+   routerLinkActive="..."
+   class="...">
+  <span class="mr-3 text-xl">📁</span>
+  Consignments
+  <span data-testid="nav-badge-Consignments" class="... bg-indigo-100 ...">NEW</span>
+</a>
+<div role="separator" class="my-2 border-t border-gray-200 dark:border-gray-700"></div>
+}
+```
+
+When an entry declares `permissions`, `AppShellComponent` imports `AuthService` from `../core/auth.service` and injects it as `auth`. That file is the seed the route guards use; it is now also emitted when no route demands identity but a menu entry declares permissions (without the interceptor or the guards). `@NavMenu(roles)` is still not read.
+
+An entity with no `@NavMenu` keeps the sidebar it had. An entry that sets none of these attributes is emitted as before.
+
+### `exeris-codegen-ts`: `@Tab` lazy, badge, disabled and cssClass shape the tab strip
+
+The tab strip of the detail view and of the form reads the attributes below. A tab that sets none of them is emitted as before.
+
+- `disabled` makes the button inert (`disabled aria-disabled="true"`, dimmed) and the strip opens on the first tab that is not disabled.
+- `cssClass` adds the declared classes to the tab's panel; a token that could break the attribute is dropped.
+- `badgeField` and `badgeColor` (`primary`, `accent` or `warn`, `primary` when unset) show a count beside the label, read from the loaded record: an array's length, any other value as text, nothing when it is empty. A `badgeField` that names no field of the entity shows nothing. A form shows the badge once the record to edit has loaded.
+- `lazy` renders the panel's content once its tab has been selected and keeps it afterwards, through a `loadedTabs` signal:
+
+```html
+<div role="tabpanel" id="panel-details" aria-labelledby="tab-details" [hidden]="activeTab() !== 'details'" data-testid="tabpanel-details">
+  @if (loadedTabs().has('details')) {
+    ...
+  }
+</div>
+```
+
+```html
+<span class="mr-2">📋</span>Details@if (tabBadge(entity()?.parcels); as badge) {<span data-testid="tab-details-badge" class="ml-2 inline-flex ... bg-red-100 ...">{{ badge }}</span>}
+```
+
+The component gains `loadedTabs` and `tabBadge(value)` only when a tab uses them. `disabledWhen` and `visibleWhen` are still not read.
+
+### `exeris-codegen-ts`: an event interface declares the fields the publisher sends and no other
+
+The generated Java publisher sends the payload record of a `@DomainEvent`: its `payloadFields`, without its `sensitiveFields`, and without a name the entity declares no field for. The TypeScript interfaces now declare the same set.
+
+- `<Entity><Event>Event` in `events/<entity>.events.ts` and `DomainEvent` in `events/event-bus.service.ts` no longer declare `occurredAt`, `userId` and `correlationId`. No frame carries them, so a read of one gave `undefined`. `id`, `aggregateId`, `aggregateType` and `type` are unchanged, and `parseEvent` no longer builds the three.
+- `<Entity><Event>Payload` and the spectate payload `<Entity><Event>SpectatePayload` no longer declare a sensitive field, and no longer declare `unknown` for a name no entity field carries.
+
+For an `Order` event listing `payloadFields = {"orderId", "customerEmail", "total"}` with `sensitiveFields = {"customerEmail"}`, the payload interface was:
+
+```ts
+export interface OrderPlacedPayload {
+    orderId: string;
+    customerEmail: string; // sensitive: redacted before publish
+    total: string;
+}
+```
+
+and is now:
+
+```ts
+export interface OrderPlacedPayload {
+    orderId: string;
+    total: string;
+}
+```
+
+An event whose payload resolves to no field is emitted as before, with the `// No additional payload fields` comment. Code that reads `occurredAt`, `userId`, `correlationId` or a sensitive member of an event no longer compiles; remove the read. The frame carries no envelope field, so none replaces them here.
+
+### `exeris-codegen-ts`: view routes, navigation and prerendered paths are in files the generator rewrites on every run
+
+With `scaffold: true`, the entity routes, the view routes, the sidebar and the prerendered paths are no longer written into the seeds `app.routes.ts`, `app.component.ts` and `app.routes.server.ts`. Three files the generator rewrites on every run hold them, and the seeds import and compose those files:
+
+| File | Class | Holds |
+|:--|:--|:--|
+| `src/app/app.routes.generated.ts` | owned | `generatedRoutes`: one empty-path route whose component is `AppShellComponent` and whose children are the entity routes (with their `canActivate`) and the view routes; `notFoundRoutes`, the not-found routes (ts-08) |
+| `src/app/shell/app-shell.component.ts` | owned | `AppShellComponent`: the header, the sidebar, and the `<main>` that holds the router outlet |
+| `src/app/app.routes.server.generated.ts` | owned, `render: 'ssg'` only | `generatedServerRoutes`: the prerendered view paths |
+| `src/app/app.routes.ts` | seed | the landing redirect, `...generatedRoutes`, your own routes, `...notFoundRoutes` |
+| `src/app/app.routes.server.ts` | seed, `render: 'ssg'` only | the root `Prerender` entry when the app has a redirect, `...generatedServerRoutes`, the `**` `Client` entry |
+| `src/app/app.component.ts` | seed | `<router-outlet />` |
+
+The owned files are in the manifest, so a view added to the metadata, or removed from it, changes them on the next run without `--overwrite`, and a file the run stops producing is pruned. The seeds are kept as they are.
+
+An app generated by 0.11 keeps the seeds it has. It still builds and still routes the views it had, but a view added after the upgrade gets no route, no sidebar link and no prerendered page until its seeds import the owned files. The run says so when it keeps an `app.routes.ts` that does not import `app.routes.generated`:
+
+```text
+src/app/app.routes.ts was kept and does not import app.routes.generated.
+```
+
+To take the new shape, edit the seeds by hand. A 0.11 `app.routes.ts`, here the one `node scripts/gen-sample-app.mjs <dir> --ssg` writes, with four `@View` pages:
+
+```ts
+import { Routes } from '@angular/router';
+import { aboutRoutes } from './pages/about.route';
+import { footerRoutes } from './pages/footer.route';
+import { homeRoutes } from './pages/home.route';
+import { postRoutes } from './pages/post.route';
+
+export const routes: Routes = [
+  {
+    path: '',
+    redirectTo: 'about-us',
+    pathMatch: 'full'
+  },
+  ...aboutRoutes,
+  ...footerRoutes,
+  ...homeRoutes,
+  ...postRoutes,
+];
+```
+
+becomes, in 0.12:
+
+```ts
+import { Routes } from '@angular/router';
+
+import { generatedRoutes, notFoundRoutes } from './app.routes.generated';
+
+export const routes: Routes = [
+  {
+    path: '',
+    redirectTo: 'about-us',
+    pathMatch: 'full'
+  },
+  ...generatedRoutes,
+  // Routes of your own go here, before notFoundRoutes.
+  ...notFoundRoutes,
+];
+```
+
+1. In `app.routes.ts`, delete the imports of `./pages/*.route`, the guard import from `./core/route-guards` and every entity route and view spread the generator wrote, add the import of `generatedRoutes` and `notFoundRoutes`, and put `...generatedRoutes` where the generated routes were. Keep the redirect and any route you added yourself; a route of your own goes before `...notFoundRoutes`.
+2. Replace `app.component.ts` in the same change. The sidebar and the `<main>` now live in `AppShellComponent`, a parent of the generated routes: an `app.component.ts` that still renders its own header, sidebar and `<main>` around the outlet shows them twice. Its template becomes:
+
+   ```ts
+   import { ChangeDetectionStrategy, Component } from '@angular/core';
+   import { RouterOutlet } from '@angular/router';
+
+   @Component({
+     selector: 'app-root',
+     standalone: true,
+     changeDetection: ChangeDetectionStrategy.OnPush,
+     imports: [RouterOutlet],
+     template: `<router-outlet />`,
+   })
+   export class AppComponent {
+     title = 'Exeris Foundation';
+   }
+   ```
+
+   Edits made by hand to the sidebar or the header have no place in a seed any more: `shell/app-shell.component.ts` is rewritten on every run. Take the navigation from `@NavMenu`, and put anything else around the outlet in your own components.
+3. Under `render: 'ssg'`, replace the prerender entries in `app.routes.server.ts` with `...generatedServerRoutes`, keeping the root entry and the `**` entry:
+
+   ```ts
+   import { RenderMode, ServerRoute } from '@angular/ssr';
+
+   import { generatedServerRoutes } from './app.routes.server.generated';
+
+   export const serverRoutes: ServerRoute[] = [
+     { path: '', renderMode: RenderMode.Prerender },
+     ...generatedServerRoutes,
+     { path: '**', renderMode: RenderMode.Client },
+   ];
+   ```
+
+   A `getPrerenderParams` entry you added for a parameterised route stays in this seed, before `{ path: '**' }`.
+
+Regenerating into a fresh directory and comparing the three seeds is the quickest way to see the target. `--overwrite` also replaces them, with the loss of every edit made to them.
+
+This does not apply with `scaffold: false`: no seed is written, `view.routes.ts` and `view.routes.server.ts` keep their shape, and the app's own routes file imports them as before. It does not change which views are routed in this release: every view with a route is in `generatedRoutes`, as it was in the seed, and the layout shell and the single `<main>` per page are not part of it. The not-found route is ts-08.
+
+### `exeris-codegen-ts`: an optional action parameter is optional in the service method
+
+The service method of an action takes an `@ActionParam(required = false)` parameter as optional, and
+documents a parameter that declares a `description`. For an `escalate` action with the parameters
+`reason` (required), `level` (optional), `approver` (required) and `note` (optional, described):
+
+```ts
+/**
+ * Execute escalate action
+ *
+ * @param reason - Why the ticket is escalated
+ * @param note - Free text
+ */
+escalate(id: string, reason: string, level: string | undefined, approver: string, note?: string): Observable<Ticket> {
+```
+
+An optional parameter that no required parameter follows is written `note?: string`. TypeScript
+refuses a required parameter after an optional one, so an optional parameter that a required one
+follows keeps its position and is typed `string | undefined`: pass `undefined` for it. A required
+parameter is typed as before. Every call that compiled keeps compiling.
+
+This does not apply to the detail view and the list rows, which still offer a button only for an
+action without parameters, and to a parameter of a streaming action, whose client is the action
+stream client.
+
+### `exeris-codegen-ts`: HERO, CARD, IMAGE, RICH_TEXT and NAV take typed props
+
+The `props` of a HERO, CARD, IMAGE, RICH_TEXT or NAV block is a JSON object checked against that block's definition in `block-props.schema.json`. In 0.11 the same attribute was free text that the generator printed inside the element. The generator now writes the values into the template as HTML, so the prerendered page carries them, and it fails the run when the props do not hold.
+
+An author of 0.11 text props changes each of the five blocks:
+
+| Block | 0.11 `@Block(props)` | 0.12 `@Block(props)` |
+|:--|:--|:--|
+| HERO | `Welcome` | `{"title":"Welcome"}`, with optional `eyebrow`, `lede`, `image` and `links` |
+| CARD | `Authored content` | `{"title":"Authored content"}`, with optional `eyebrow`, `body`, `href` and `image` |
+| IMAGE | `Team photo` | `{"src":"/assets/team.png","alt":"Team photo"}`, with optional `width` and `height` (both or neither), `caption` and `loading` |
+| RICH_TEXT | `About this site` | `{"markdown":"About this site"}` |
+| NAV | `Links` | `{"links":[{"label":"Home","href":"/home"}]}`, with an optional `label` |
+
+A key the definition does not list is refused. Text that is not a JSON object fails generation, naming the view, the node and the key:
+
+```text
+view 'Home': the HERO block at regions[0].components[0]: props are not valid JSON (SyntaxError: Unexpected token 'W', "Welcome" is not valid JSON); a HERO block takes a JSON object (see block-props.schema.json): Welcome
+view 'Home': the HERO block at regions[0].components[0]: props do not match the HERO definition in block-props.schema.json: key 'colour' is not a key of this block
+```
+
+A block with no props renders its wrapper and its children with no typed content and is not validated. Props that are present are validated, an empty object `{}` included, so give a block either no props or the props its definition requires.
+
+#### What each block emits
+
+The values below are the output of the sample app the generator's CI builds. Text is escaped for HTML and for Angular template syntax (`{`, `}` and `@` become entities, and `{{` is written so that it does not open an interpolation).
+
+HERO, with a link to a route:
+
+```html
+<section class="exeris-hero bg-exeris-primary text-white p-8 rounded-md" data-block="HERO">
+  <p class="exeris-hero-eyebrow text-sm uppercase tracking-wide">Static site</p>
+  <h2 class="exeris-hero-title text-3xl font-bold">A front with no backend</h2>
+  <p class="exeris-hero-lede mt-2 text-lg">Pages {{ '{' }}&#123; authored &#125;&#125; at build time</p>
+  <div class="exeris-hero-links mt-4 flex gap-4">
+    <a routerLink="/about-us" class="exeris-link exeris-link-primary">Read more</a>
+  </div>
+</section>
+```
+
+CARD, whose `href` links its title:
+
+```html
+<article class="exeris-card p-4" data-block="CARD">
+  <h3 class="exeris-card-title text-lg font-semibold"><a routerLink="/about-us">Authored content</a></h3>
+  <p class="exeris-card-body">Typed props</p>
+</article>
+```
+
+IMAGE, with a caption:
+
+```html
+<figure class="exeris-image" data-block="IMAGE">
+  <img src="/assets/diagram.svg" alt="How a page is built" width="640" height="360" loading="lazy" class="max-w-full h-auto">
+  <figcaption>From metadata to HTML</figcaption>
+</figure>
+```
+
+RICH_TEXT, from the markdown `## About this site`, a paragraph with `**metadata**` and `` `no` ``, and a list:
+
+```html
+<div class="exeris-rich-text prose dark:prose-invert max-w-none" data-block="RICH_TEXT">
+  <h2>About this site</h2>
+  <p>Built from <strong>metadata</strong>, with <code>no</code> runtime parser.</p>
+  <ul>
+    <li>typed props</li>
+    <li><a href="https://example.com/docs">the docs</a></li>
+  </ul>
+</div>
+```
+
+NAV:
+
+```html
+<nav class="exeris-nav flex gap-4" data-block="NAV" aria-label="Footer">
+  <ul class="flex gap-4">
+    <li><a routerLink="/home" class="exeris-link">Home</a></li>
+    <li><a href="https://example.com/docs" class="exeris-link">Docs</a></li>
+  </ul>
+</nav>
+```
+
+RICH_TEXT renders paragraphs, headings `##` to `####`, emphasis, strong, inline code, links and flat lists at generation time; raw HTML and every other construct is written as text. The emitted app gains no markdown dependency and no `innerHTML` binding.
+
+#### Links and image sources
+
+A url that starts with `/` is a `routerLink`; `http:`, `https:`, `mailto:`, `tel:` and `#` are an `href`. Any other scheme, `javascript:` included, fails generation naming the key. An image `src` is an absolute path or an `http(s):` url. A page that has a `routerLink` imports `RouterLink` from `@angular/router`.
+
+#### The schema
+
+`block-props.schema.json` (JSON Schema 2020-12) ships in the package and is exported as `@exeris/codegen-ts/schemas/block-props.schema.json`; the generator validates with the Zod schemas the file is derived from, so a third party that validates with the file gets the same answers. Removing or narrowing a key of it is breaking, and adding an optional key is additive.
+
+GRID, CONTAINER, LIST, SLOT and FORM are not affected: their `props` print as before. `exeris-codegen-ts` gains no runtime dependency: its dependencies stay `commander`, `picocolors` and `zod`.
+
+### `exeris-codegen-ts`: a `**` route to a not-found page, and `404.html` under `render: 'ssg'`
+
+An address the app has no page for now resolves to a not-found page, and a static build writes `404.html`.
+
+The not-found page is the `PAGE` view whose `route` is `404`. Two such views fail generation:
+
+```text
+Views About, Missing all declare the route "404". The not-found page is the one PAGE view whose route is "404": give all but one another route.
+```
+
+With `scaffold: true`, `notFoundRoutes` in the owned `src/app/app.routes.generated.ts` holds the route. With a view routed at `404` (here a view `NotFound`, from `node scripts/gen-sample-app.mjs <dir> --ssg`), it routes `**` to the view's component inside `AppShellComponent`; the view is also routed at `404` with the other pages:
+
+```ts
+export const notFoundRoutes: Routes = [
+  {
+    path: '',
+    component: AppShellComponent,
+    children: [
+      {
+        path: '**',
+        loadComponent: () => import('./pages/not-found.component').then((m) => m.NotFoundPageComponent),
+        title: 'Not found',
+        data: { view: 'NotFound' },
+      },
+    ],
+  },
+];
+```
+
+With no such view, the generator writes the owned `src/app/shell/not-found.component.ts` (`NotFoundComponent`, a heading and a link to `/`) and `notFoundRoutes` routes it at `404` and as `**`:
+
+```ts
+export const notFoundRoutes: Routes = [
+  {
+    path: '',
+    component: AppShellComponent,
+    children: [
+      {
+        path: '404',
+        loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),
+        title: 'Page not found',
+      },
+      {
+        path: '**',
+        loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),
+        title: 'Page not found',
+      },
+    ],
+  },
+];
+```
+
+The not-found view is left out of the sidebar and is never the target of the `''` redirect. A view named `NotFound` exports its route const as `notFoundPageRoutes`, because `notFoundRoutes` is the name of the aggregate in the module that imports it; the same holds for a view named `Generated` or `View`, whose consts would be `generatedPageRoutes` and `viewPageRoutes`.
+
+Under `render: 'ssg'` the generated server routes prerender `404`, whether a view or the default page serves it, and the generator writes the owned `exeris-postbuild.mjs` at the project root. It reads `outputPath` from `angular.json` and copies `<browser>/404/index.html` to `<browser>/404.html`; it imports nothing outside `node:`. The scaffold's `package.json` runs it after the build:
+
+```json
+"build": "ng build && node exeris-postbuild.mjs",
+```
+
+`sitemap.xml` lists every prerendered `PAGE` view, so a view routed at `404` is listed. The default page is not a view and is not listed.
+
+An app generated earlier keeps its seeds, and what each needs depends on how far it has taken ts-07:
+
+- An app whose `app.routes.ts` spreads `...notFoundRoutes` (the seed ts-07 writes) needs nothing: `notFoundRoutes` was an empty array and now holds the routes, the default page is written, `404` is added to `app.routes.server.generated.ts`, and `app.routes.server.ts` is unchanged.
+- An app whose `app.routes.ts` still lists its routes itself (before ts-07) gets no `**` route until it takes ts-07; the generator keeps the file and prints the warning that step describes.
+- Under `render: 'ssg'`, a kept `package.json` still reads `"build": "ng build"` and writes no `404.html`: the build step does not run `exeris-postbuild.mjs`, which the run now writes. Change the script by hand:
+
+  ```json
+  "build": "ng build",
+  ```
+
+  becomes
+
+  ```json
+  "build": "ng build && node exeris-postbuild.mjs",
+  ```
+
+  With `package.json` left as it is, the host's own rule for an unknown address applies, as before. The run prints a warning that names this step when it keeps a `package.json` whose build script does not run `exeris-postbuild.mjs`.
+- Under `render: 'csr'`, `exeris-postbuild.mjs` is not generated and an existing one is pruned. A kept `package.json` whose build script still runs it fails `npm run build`: remove `&& node exeris-postbuild.mjs` from the script. The run prints a warning that names the step.
+
+With `scaffold: false`, `view.routes.ts` also exports `notFoundRoutes`: `[]` with no view routed at `404`, and otherwise the `**` route to the view's component, with no shell around it in this release:
+
+```ts
+export const notFoundRoutes: Routes = [
+  {
+    path: '**',
+    loadComponent: () => import('./pages/not-found.component').then((m) => m.NotFoundPageComponent),
+    title: 'Not found',
+    data: { view: 'NotFound' },
+  },
+];
+```
+
+Spread it after the app's own routes, as the last entry of the routes file: `...viewRoutes, ...ownRoutes, ...notFoundRoutes`. With the scaffold off the generator writes no default page, no `exeris-postbuild.mjs` and no `404.html`; the app's build produces `404.html` from the prerendered `404` page, which `view.routes.server.ts` lists when the view reads no entity data.
+
+A view routed at `404` that reads entity data is not prerendered. Under `render: 'ssg'` the run prints a warning that names the view, and emits the same files; `exeris-postbuild.mjs` then stops the build with `exeris-postbuild: <browser>/404/index.html does not exist, so 404.html cannot be written.`
+
+### `exeris-codegen-ts`: a peer's contract from a jar or a Maven coordinate
+
+A peer declared in `exeris-codegen.json` takes `coordinate` where it took only `path`, and `--peer` takes the same two forms:
+
+```json
+{
+  "peers": [
+    { "name": "billing", "coordinate": "eu.acme:billing:1.2.0" },
+    { "name": "shipping", "path": "../shipping/target/shipping-1.0.0.jar" }
+  ]
+}
+```
+
+```bash
+exeris-gen generate --peer billing=mvn:eu.acme:billing:1.2.0 --peer shipping=../shipping/target/shipping-1.0.0.jar
+```
+
+A peer gives exactly one of `path` and `coordinate`; a configuration that gives both or neither fails when it is read. A `path` is a contract directory, a directory that holds `META-INF/exeris/contract/`, or a `.jar`, whose entries directly under `META-INF/exeris/contract/` are read in memory and nothing is extracted. A backend built with `exeris:contract` carries that directory in its main jar.
+
+A coordinate names the backend's main jar. It is looked up in the local Maven repository, then in the remote repositories in order. Two optional keys set them, both file-only:
+
+```json
+{
+  "mavenLocalRepository": "~/.m2/repository",
+  "mavenRepositories": ["https://repo.maven.apache.org/maven2"]
+}
+```
+
+Those values are the defaults. A remote repository must be an `https://` URL. A download is a release version only, is checked against the repository's `.sha1` before use, and is held in memory, never cached. A version ending in `-SNAPSHOT` resolves from the local repository only. No credential is read, so a repository that needs one is not reachable; install the peer into the local repository instead. The reader does not run Maven or Java.
+
+A directory and a jar share these rules: the manifest is required and its `schemaVersion` is at least 2, members of the manifest the reader does not know are ignored, only `cap-manifest.json`, `enum_*.json` and entity files are read, and peers are processed sorted by declared name. They differ in one respect: a jar is read only directly under `META-INF/exeris/contract/`, while a directory is searched recursively, so the documented `exeris-metadata/` subdirectory of a contract directory is still read. A refusal names the peer. Examples:
+
+```
+peer 'billing': eu.acme:billing:1.2.0 is a SNAPSHOT, which resolves from the local repository only, and /home/me/.m2/repository/eu/acme/billing/1.2.0/billing-1.2.0.jar does not exist. Install the peer into the local repository, or declare a release version
+peer 'billing': checksum not verified: https://repo.maven.apache.org/maven2/eu/acme/billing/1.2.0/billing-1.2.0.jar hashes to <actual>, its .sha1 says <expected>
+```
+
+The change does not apply to an app that declares no peer, or one whose peers are all directories: the configuration and the output are unchanged. The two repository keys have no CLI flag.
+
+### `exeris-codegen-ts`: a CUSTOM block's component is found by its selector, and `customBlocks` is an override
+
+No action is needed: a configuration whose `customBlocks` names every `customType` its views use generates the same output and reads no directory. What is new is that the map no longer has to list them.
+
+For a CUSTOM block with `customType` `StatTile` and no `customBlocks` entry, the CLI reads `customBlocksDir`, which defaults to `src/app/blocks` under the app root (`outputPath` with `scaffold: true`, the working directory with `scaffold: false`). The component is the one `*.ts` file directly in that directory, not `*.spec.ts`, that declares `selector: 'stat-tile'`, the element the page emits. Its class is the first `export class` after the literal. This file:
+
+```ts
+@Component({
+  selector: 'stat-tile',
+  template: `<p>{{ props().label }}</p>`,
+})
+export class StatTileComponent {
+  readonly props = input<{ label?: string }>({});
+}
+```
+
+at `src/app/blocks/stat-tile.component.ts` gives the page `src/app/pages/home.component.ts` the import it had from the map entry `{ "import": "../blocks/stat-tile.component", "symbol": "StatTileComponent" }`:
+
+```ts
+import { StatTileComponent } from '../blocks/stat-tile.component';
+```
+
+`exeris-gen init` writes `"customBlocksDir": "src/app/blocks"` in both presets. The key is relative to the app root, so what it resolves to depends on the scaffold:
+
+| Preset | `outputPath` | `scaffold` | Block directory read | Pages written to |
+|---|---|---|---|---|
+| default | `src/app/generated` | `true` | `<project>/src/app/generated/src/app/blocks` | `<project>/src/app/generated/src/app/pages` |
+| `--views-only` | `src/app/generated` | `false` | `<project>/src/app/blocks` | `<project>/src/app/generated/pages` |
+
+With the scaffold on, put the components under the output directory's own `src/app/blocks`, or set `customBlocksDir` to the path under the output directory where they live. A symbolic link in the directory counts when it resolves to a regular file inside the app root; any other link is ignored. A `selector` literal inside a comment or inside another string is not a match.
+
+An entry in `customBlocks` still wins, and its `customType` is not looked up; keep one when the file's selector is not the kebab-cased `customType`, or the file is outside `customBlocksDir`.
+
+A `customType` that has no entry and no matching file still fails generation, and the message names the directory read:
+
+```text
+CUSTOM block customType 'StatTile' has no customBlocks entry, and no *.ts file directly in /work/app/src/app/blocks/ declares the selector 'stat-tile' (the directory has no component files or does not exist); add the component there, or set customBlocksDir, or add a customBlocks entry
+```
+
+Two files declaring the selector fail with `matches 2 files in …: a.ts, b.ts`. A run in a directory that has no block directory, a preview in a scratch directory for one, fails on every CUSTOM block without an entry.
+
+The lookup does not apply to a run that calls `buildGeneratedFiles` itself: it reads no file, and takes the map in `config.customBlocks`. `resolveCustomBlocks` in `custom-blocks.ts` is the function the CLI calls to build it. `customBlocksDir` must stay inside the app root; an absolute path, a `..` that leaves it and a symbolic link that resolves outside are refused. Nothing is written into the directory.
+
+### `exeris-codegen-ts`: a saga and a saga step carry their description in the state machine
+
+`@Saga.description` and `@SagaStep.description` reach `sagas/<entity>.saga.ts`. The state machine
+class and each described step entry in `SAGA_STEPS` take a TSDoc line. `SagaStepMetadataSchema`
+declares the optional `description`. For a saga described `Fulfils an order` with a `reserve` step
+described `Holds stock`:
+
+```ts
+const SAGA_STEPS: SagaStep[] = [
+  /** Holds stock */
+  {
+    name: 'reserve',
+    ...
+  }
+];
+
+/** Fulfils an order */
+@Injectable({ providedIn: 'root' })
+export class OrderFulfilmentStateMachine {
+```
+
+The text is one line. A backslash, `@`, `{`, `}`, `<` and `>` take TSDoc's backslash escape, and a
+`*/` is written `* /`: `Holds stock */ {@link X}` becomes `Holds stock * / \{\@link X\}`.
+
+This does not apply to a saga or step without a description, whose output is unchanged byte for
+byte. The `SagaStep` interface and the machine's members do not change.
+
+### `exeris-codegen-ts`: `@View.layout` is a shell, only a `PAGE` view is a page, and the document has one `<main>`
+
+Three things change in the output for `@View`.
+
+**1. A layout holds the header, the navigation and the footer of the pages that declare it.** Every distinct `@View.layout` value is a layout. `layouts/<kebab>.layout.ts` is written for it and rewritten on every run. A `SECTION` view with that layout has one region whose slot is `header`, `nav`, `aside` or `footer`, and the layout renders the view in that slot, around the `<main>` that holds the router outlet. For `layout = "Site"` and sections in the `header`, `nav` and `footer` slots, `node scripts/gen-sample-app.mjs <dir> --ssg` writes `src/app/layouts/site.layout.ts`:
+
+```ts
+@Component({
+  selector: 'app-site-layout',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterOutlet, FooterPageComponent, SiteHeaderPageComponent, SiteNavPageComponent],
+  template: `
+    <div class="exeris-layout">
+      <header><app-site-header-page /></header>
+      <div class="exeris-layout-nav"><app-site-nav-page /></div>
+      <main><router-outlet /></main>
+      <footer><app-footer-page /></footer>
+    </div>
+  `,
+})
+export class SiteLayout {}
+```
+
+In `app.routes.generated.ts` the layout is an empty-path parent of the `PAGE` views that declare it, placed before the `AppShellComponent` parent; a page without a layout stays a child of `AppShellComponent`, and so does the sidebar's list of them:
+
+```ts
+export const generatedRoutes: Routes = [
+  {
+    path: '',
+    component: SiteLayout,
+    children: [
+      ...aboutRoutes,
+      ...homeRoutes,
+    ],
+  },
+  {
+    path: '',
+    component: AppShellComponent,
+    children: [
+      ...notFoundPageRoutes,
+      ...postRoutes,
+    ],
+  },
+];
+```
+
+A `PAGE` view that declares a layout is therefore no longer wrapped in `AppShellComponent` and no longer has a sidebar link; its navigation is the `NAV` block of the layout's `nav` section. A `SECTION` with another slot, with more than one region, or with a slot another `SECTION` of the same layout fills fails generation with an error naming the views. A `SECTION` with no layout is emitted as a component and placed nowhere.
+
+**2. Only a `PAGE` view is a page.** A `SECTION`, `COMPONENT` or `FRAGMENT` view keeps `pages/<kebab>.component.ts` and loses `pages/<kebab>.route.ts`, its route, its prerendered path and its sitemap entry; the next run deletes the route file. The same sample prerendered five routes in 0.11 (`''`, `home`, `about-us`, `footer`, `404`) and prerenders four now, and `footer/index.html` is not written. A `SECTION` view's page component no longer starts with its title as an `<h1>`.
+
+Remove, by hand:
+
+- from `app.routes.ts`, the import and the spread of a `SECTION`, `COMPONENT` or `FRAGMENT` view's route const. An import of a file the run deleted stops the build; the spread of `generatedRoutes` (ts-07) carries every route now;
+- from `app.routes.server.ts`, a `getPrerenderParams` or path entry you added for such a view;
+- every link to the path such a view used to have: it is no longer a page.
+
+**3. The page root is a `<div>`, and the document has one `<main>`.** A page component's root was `<main class="exeris-page" data-view="About">` and is `<div class="exeris-page" data-view="About">`. The only `<main>` is in the component that holds the router outlet the page renders in: the layout, `AppShellComponent` for a page without a layout, or `ViewMainComponent` with `scaffold: false`. A style or a test that selects `main.exeris-page` selects `.exeris-page` now. An `app.component.ts` or a layout of your own that wraps its outlet in `<main>` shows two `<main>` elements; remove yours.
+
+With `scaffold: true` that is all: the owned files change on the next run, and the seeds `app.routes.ts`, `app.routes.server.ts` and `app.component.ts` need only the edits above (ts-07 holds the rest, and the run prints its warning when the kept `app.routes.ts` does not import `app.routes.generated`).
+
+With `scaffold: false`, `view.routes.ts` has a new shape and `view-main.component.ts` is written beside it, plus `layouts/<kebab>.layout.ts` for each layout. `viewRoutes` is one empty-path parent per layout, then one whose component is `ViewMainComponent` and whose children are the pages without a layout; `notFoundRoutes` routes `**` inside the layout the not-found view declares, or inside `ViewMainComponent`. The consuming app keeps spreading `...viewRoutes` and, last, `...notFoundRoutes`; if its own shell wraps the router outlet in `<main>`, that `<main>` goes. `view-main.component.ts` is not written when every page declares a layout.
+
+This does not apply to an app with no `SECTION` view and no `@View.layout`, except for the page root of point 3 and, with `scaffold: false`, the `ViewMainComponent` parent.
+
+### `exeris-codegen-ts`: no service, store, pages, routes or navigation for an entity with `restApi = false`
+
+An entity whose metadata says `restApi: false` has no route on the kernel application, so the
+front writes nothing that calls one. For a `Ledger` with `restApi: false` and an `Account` that
+references it, the entity files are:
+
+```text
+src/app/types/account.types.ts
+src/app/services/account.service.ts
+src/app/components/account-form.component.ts
+src/app/components/account-list.component.ts
+src/app/components/account-detail.component.ts
+src/app/stores/account.store.ts
+src/app/types/ledger.types.ts
+src/app/sagas/ledger.saga.ts
+src/app/schemas/account.schema.ts
+src/app/schemas/ledger.schema.ts
+```
+
+`Ledger` has its types, its Zod schema, its enum module share, its event handler and its saga state
+machine, as before. It has no `services/ledger.service.ts`, `stores/ledger.store.ts`, list, form or
+detail component, stream client or action stream client, no service, store or form spec, no
+`app.routes.generated.ts` route, no sidebar link, no proxy rule, no barrel export of a service or
+store, and no row in the route requirements, so it adds none to the bearer interceptor or the
+guards. `app.routes.generated.ts` routes `accounts` only:
+
+```ts
+      {
+        path: 'accounts',
+        loadComponent: () => import('./components/account-list.component')
+          .then(m => m.AccountListComponent),
+        title: 'Accounts - Exeris Foundation'
+      },
+```
+
+**A reference to it is plain text.** `Account`'s list and detail show the `ledgerId` value as text,
+its form renders the field with the control its type gets without a picker, and its detail view
+has no "Related records" entry for a `ONE_TO_MANY` into `Ledger`. The foreign key, the routes of
+`Account` and the Java side are unchanged.
+
+**A view that binds it fails generation.** A `@View` node whose data source is `ENTITY` with a
+`ref` naming such an entity throws a `ViewGenerationError`, because the page reads the entity's
+store:
+
+```text
+ViewGenerationError: view 'LedgerPage': the LIST block at regions[0].components[0] binds ENTITY 'Ledger', which declares @ExerisDomain(restApi = false) and has no generated store. Remove the binding, or set restApi = true on Ledger.
+```
+
+**What to do.** Remove the binding or set `restApi = true` on the entity. Hand-written code that
+imports `LedgerService` or `LedgerStore` stops compiling; reach the entity through the Java side
+instead, or set `restApi = true`.
+
+**Where it does not apply.** An entity that writes no `restApi` or `restApi: true` is unchanged. An
+application that committed the files of such an entity keeps them until it removes them. An app
+whose entities all have `restApi: false` also loses the HTTP wiring of the scaffold
+(`provideHttpClient()`, the proxy and the `apiUrl` environment entries), unless an emitted file
+still imports `@angular/common/http`.
+
+### `exeris-codegen-ts`: an entity whose saga an API trigger starts gets `startSaga(id)` and a start control, and a SCHEDULED trigger is refused
+
+A saga with `trigger.type = API` is started by `POST {base}/{id}/saga`
+([ADR-113](adr/ADR-113-saga-trigger-reaches-the-generated-application.md)), and the emitted frontend
+calls it. The entity's service declares the answer and the method:
+
+```ts
+/** What a saga start answers: the instance it started and the Product the instance belongs to. */
+export interface ProductSagaStart {
+  instanceId: string;
+  correlationId: string;
+}
+
+  /**
+   * Starts the ProductRestock saga for a record. A repeated start names the same instance.
+   *
+   * @param id - the id of the record the saga runs for
+   */
+  startSaga(id: string): Observable<ProductSagaStart> {
+    return this.http.post<ProductSagaStart>(`${this.baseUrl}/${id}/saga`, null);
+  }
+```
+
+The detail view renders a start button, labelled `Start` and the saga's name, beside the entity's
+action buttons. It is rendered as they are, with no permission check of its own: the page's route
+guard and the server's route-policy row decide who may start the saga. The answer goes to an element
+with `data-testid="saga-started"` and a failure to `data-testid="saga-start-error"`; the button is
+`data-testid="saga-start"`:
+
+```html
+<button type="button" (click)="startSaga()" [disabled]="sagaPending()" data-testid="saga-start" class="exeris-btn exeris-btn-secondary">Start Product Restock</button>
+```
+
+`deriveRouteRequirements` gains the row `POST {base}/{id}/saga` of such an entity, after its action
+rows, under the entity's requirement.
+
+`loadMetadataFamilies` and `loadMetadataFamiliesFromContents` reject metadata whose saga has
+`trigger.type = SCHEDULED` with an error that starts `EXT-PROC-1036`, as the processor and the Java
+pipeline do. A processor-written file cannot carry one.
+
+This does not apply to an entity whose saga trigger is `EVENT`, `MANUAL` or absent, whose service,
+detail view and route rows are unchanged byte for byte, nor to `sagas/<entity>.saga.ts`, which a
+trigger does not change.
+
+### `exeris-codegen-ts`: a client beside each peer's types
+
+A peer's tree gains a client for each entity that serves an HTTP API (`restApi`, which an absent key reads as `true`), exported from that peer's barrel only:
+
+```
+peers/billing/client/page.ts            PeerPage<T> and PeerPageRequest, shared by the clients of the peer
+peers/billing/client/invoice.client.ts  InvoiceClient
+```
+
+The client takes the app's `HttpClient` and the peer's origin, the scheme and authority, and requests the path the app's own `InvoiceService` requests for the same entity, with the same verbs:
+
+```ts
+import { InvoiceClient } from './peers/billing';
+
+const invoices = new InvoiceClient(inject(HttpClient), 'https://billing.example.com:8443');
+invoices.findAll({ page: 0, size: 20 });   // GET  /invoices?page=0&size=20
+invoices.findById(id);                     // GET  /invoices/{id}
+invoices.create(data);                     // POST /invoices
+invoices.update(id, data);                 // PUT  /invoices/{id}
+invoices.delete(id);                       // DELETE /invoices/{id}
+```
+
+It defines no resolver: the origin is the address the caller already holds. A peer entity with `restApi = false` keeps its types and has no client. The Java peer client of the same contract sends the same verbs to the same paths.
+
+An app that declares peers regenerates with the new files and two new barrel exports, `PeerPage` and `PeerPageRequest`, besides one `<Entity>Client` per entity. A peer entity named `PeerPage`, `PeerPageRequest` or `<Other>Client` for another entity `<Other>` collides with them and the barrel stops compiling; rename it in the peer.
+
+This does not apply to an app that declares no peer. It does not apply either to a run with no local entity, enum or view, which writes the contracts alone for a consumer that need not be an Angular app, or to a run with `--no-services` (`generateServices: false`): neither writes a client, since it binds `HttpClient`.
+
+### `exeris-codegen-ts`: a standalone saga is a state machine and not an entity
+
+`DomainMetadataSchema` declares `standaloneSaga`, a boolean that defaults to `false`. The processor
+writes `true` for a `@Saga` type declared without `@ExerisDomain`, and the generator emits for it its
+saga state machine and nothing else: no types, schema, service, store, form, list, detail page,
+stream client, route or navigation entry. For `@Saga(name = "Settlement")` on `Settlement`:
+
+```text
+src/app/sagas/settlement.saga.ts
+```
+
+and, in `src/app/index.ts`, the line
+
+```ts
+export { SettlementStateMachine } from './sagas/settlement.saga';
+```
+
+An application with a standalone saga and no entity or enum has a barrel with that section only, and
+no `types/enums.ts`. Recompile the application with the 0.12.0 processor to write the key: a metadata
+file written by an earlier processor has no key and reads as an entity, so its output is unchanged.
+
+An application that imported a type, schema, service or store of a standalone saga declares an
+`@ExerisDomain` entity for the data it keeps; the generator emits those for the entity. A peer's
+standalone saga produces no type under `peers/<name>/`.
+
+This does not apply to an entity, with or without `@Saga`, whose output is unchanged byte for byte.
+
+### `exeris-codegen-ts`: `--framework` and the `framework` key refuse `react` and `vue`
+
+`exeris-gen` emits Angular only. `--framework react`, `--framework vue` and the same value under
+`framework` in `exeris-codegen.json` were accepted and changed nothing; the run wrote Angular. They
+are now refused before anything is written, with exit status 1:
+
+```text
+Error: framework 'react' is not served: exeris-gen emits Angular only. Use 'angular' or drop the key.
+```
+
+**What to do.** Pass `--framework angular`, or remove the flag and the `framework` key; both give
+the output the run wrote before.
+
+**Where it does not apply.** `angular`, an absent flag and an absent key are unchanged, and so is
+`--styling`: it is accepted and printed, and no generator reads it. The `GeneratorConfig` type
+narrows `framework` to `'angular'`, so code that assigns `'react'` or `'vue'` to it stops compiling.
+
+### `exeris-codegen-ts`: a required action parameter has no null in its type
+
+The service method of an action types a parameter declared `required` without `null`, whether it
+is bound from the body or from the query. A required parameter of a boxed Java type such as
+`Integer` was typed `number | null`, although the generated handler answers `400` to a `null`:
+
+```ts
+// before
+approve(id: string, times: number | null): Observable<Order>
+// after
+approve(id: string, times: number): Observable<Order>
+```
+
+An optional parameter keeps the type it had. A call that passed a number compiles as before; a
+call that passed `null` for a required parameter no longer compiles, and was refused by the
+service at run time.
+
+### `exeris-codegen-ts`: the generator runs on Node 22.12 or newer
+
+`@exeris/codegen-ts` declares `"node": ">=22.12.0"` under `engines`; it declared `>=18.0.0`. Its
+command-line parser, `commander` 15, needs that version. The application the generator writes
+already declares Node 22 or newer.
+
+**What to do.** Run `exeris-gen` on Node 22.12 or newer. On an older Node, `npm install` warns about
+the engine, and refuses the package where `engine-strict` is set.
+
+**Where it does not apply.** The options of `exeris-gen` and the files it writes are unchanged.

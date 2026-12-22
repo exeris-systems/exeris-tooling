@@ -175,7 +175,7 @@ describe('exeris-gen generate', () => {
 
     const run = generate('-i', 'meta', '-o', 'out');
     expect(run.status).toBe(0);
-    expect(run.output).toContain('docs/migration/0.12.0/ts-07-view-routes-and-navigation-owned.md');
+    expect(run.output).toContain('in the 0.12.0 train of docs/MIGRATION-0.x-to-1.0.md');
     expect(readFileSync(join(work, 'out', 'src/app/app.routes.ts'), 'utf-8')).toBe('export const routes = [];\n');
   });
 
@@ -235,7 +235,7 @@ describe('exeris-gen generate', () => {
     expect(dry.output).toContain('package.json was kept and its build script does not run exeris-postbuild.mjs.');
     const run = generate('-i', 'meta', '-o', 'out', '--render', 'ssg');
     expect(run.status).toBe(0);
-    expect(run.output).toContain('docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md');
+    expect(run.output).toContain('a ** route to a not-found page');
     expect(readFileSync(pkgPath, 'utf-8')).not.toContain('exeris-postbuild.mjs');
   });
 
