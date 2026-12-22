@@ -26,7 +26,7 @@ cd exeris-codegen-ts && npm install && npm test
 
 - **JDK Baseline:** JDK 25 LTS or newer is required across the Maven reactor (`maven.compiler.release=25`; kernel ADR-066 / SDK ADR-069).
 - **Maven Baseline:** Maven 3.9+.
-- **Node Baseline:** Node 18+ for `exeris-codegen-ts`.
+- **Node Baseline:** Node 22.12+ for `exeris-codegen-ts`.
 
 ## Processor Flags
 

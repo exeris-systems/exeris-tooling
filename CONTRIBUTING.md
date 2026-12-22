@@ -54,7 +54,7 @@ being released or a SNAPSHOT.
 
 **JDK 25 LTS is the baseline** across the reactor (`maven.compiler.release=25`, per kernel ADR-066 / SDK ADR-069).
 Run Maven on a GA JDK 25 or 26; an early-access JDK such as sdkman's 26-ea cannot compile at `--release 25`.
-Maven 3.9+ for Java modules; Node 18+ for `exeris-codegen-ts`.
+Maven 3.9+ for Java modules; Node 22.12+ for `exeris-codegen-ts`.
 
 ### PostgreSQL suite
 
