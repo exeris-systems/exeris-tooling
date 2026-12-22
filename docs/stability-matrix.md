@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Tooling stability matrix
@@ -43,18 +43,19 @@ A row with no ADR in its ruling column is governed by those two rules alone.
 | Metadata JSON: the `DomainMetadata` records and their wire rules | Owned by `exeris-sdk`, and frozen there under its record-growth rule | The [SDK stability matrix](https://github.com/exeris-systems/exeris-sdk/blob/main/docs/stability-matrix.md) | The SDK's own guards; the processor's TCK binding |
 | Metadata JSON: `schemaVersion` and `sourceDigest` beside the record fields | Written as siblings of the record's fields in each entity file | [ADR-042](adr/ADR-042.link.md) | The TCK parity suite |
 | Metadata JSON: the file names (`<Entity>.json`, `enum_*.json`, `capability_*.json`, `view_*.json`) and the capability and view envelopes | No ADR fixes them. They are the processor's output layout, read by both generators | Versioning policy | Both generators' tests, which read processor-written fixtures |
+| Published contract: `META-INF/exeris/contract/` in a backend's jar (`cap-manifest.json`, the entity and enum metadata files, `events.json` when the build declares an event) and the `peers` parameter of `exeris:generate` | Written by `exeris:contract` and read by `exeris:generate`. The files are the processor's and the capability graph's, so the SDK's wire rules apply to them. `events.json` has its own `schemaVersion`, which is `1`; a consumer refuses any other | [ADR-048](adr/ADR-048-cross-app-contract-mesh.md) Amendments 3 and 4; [ADR-115](adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md) | `ContractMojoTest`, `PeerContractsTest`, `EventsContractParityE2ETest`, `PeerEventSubscriberE2ETest`; the `contract-*` and `initializr-workspace` invoker fixtures of `exeris-app-starter-it` |
 | Maven plugin goals and parameters (`generate`, `verify-capabilities`, `verify-runtime`, `contract`, `detach`) | No ADR fixes the goals or their parameters; the versioning policy calls the plugin API secondary to output compatibility, and ADR-092 names the plugin goals out of its scope | Versioning policy; [ADR-078](adr/ADR-078-runtime-driver-gate.md) for what `verify-runtime` checks | Plugin unit tests; `exeris-app-starter-it` |
 | `exeris-codegen-cli` arguments and exit status | `--metadata-dir`, `--output-dir`, `--base-package`, `--tests`, `--test-output-dir`, `--integration-tests`, `--integration-test-output-dir`, `--allow-empty`, `--print-catalogue`; an unknown switch is an error; exit `0`, `1`, `2`; the version only in log output, never in a generated file | ADR-097 obligations 11 to 13; [ADR-058](adr/ADR-058-generated-test-emission-channel.md) Amendment 1 for the integration-test switches | `CliArgsTest`, `CodegenMainTest`, `CodegenCliJarIT` |
 | `exeris-gen` flags and `exeris-codegen.json` keys | Part of ADR-092's surface: removing or renaming a flag or key, or changing its default so the same invocation emits less, is breaking | ADR-092 obligations 2 and 3 | `cli.spec.ts`, `config.spec.ts` |
 | `@exeris/codegen-ts` version | Equals the reactor version at every commit and releases on the same tag | ADR-092 obligation 1 | `npm run check:version` |
-| `exeris-initializr` command line | Follows ADR-097's command line: `--switch=value` only, exit `0`, `1`, `2`, an identifier on every non-zero exit; topologies `backend-only`, `e2e` and `workspace`; `--broker=kafka` and `--durable-saga` with PostgreSQL; a `51xx` warning prints on exit `0` | [ADR-091](adr/ADR-091-opt-in-application-starter.md) Amendment 5; ADR-095 Amendment 2 | The initializr unit tests; the `initializr-backend`, `initializr-e2e`, `initializr-workspace`, `initializr-broker` and `initializr-durable-saga` invoker fixtures |
+| `exeris-initializr` command line | Follows ADR-097's command line: `--switch=value` only, exit `0`, `1`, `2`, an identifier on every non-zero exit; topologies `backend-only`, `e2e` and `workspace`; `--broker=kafka` and `--durable-saga` with PostgreSQL; a `51xx` warning prints on exit `0` | [ADR-091](adr/ADR-091-opt-in-application-starter.md) Amendments 5, 8 and 10; ADR-115 obligation 18 for `--broker`; ADR-095 Amendment 2 | The initializr unit tests; the `initializr-backend`, `initializr-e2e`, `initializr-workspace`, `initializr-broker` and `initializr-durable-saga` invoker fixtures |
 
 ## Published Java and POM artifacts
 
 | Surface | Commitment | Ruling | Gate |
 |---|---|---|---|
-| `exeris-app-bom`, `exeris-app-parent`, `exeris-app-starter` | The BOM names the tested tooling, kernel and SDK triple as literal versions, and manages H2 for the generated integration tests; the parent binds the processor and the codegen goals, and Failsafe where the integration-test root exists; the starter carries the dependencies emitted code imports and no JDBC driver, logging backend or test library | ADR-091 obligations 1 to 4 and Amendments 2, 4 and 7 | `exeris-app-starter-it`; `tools/release-readiness/release-readiness.sh` |
-| Public types of `exeris-codegen-core` and `exeris-codegen-java`, for example `KernelArtifactGenerator` and `CodegenPipeline` | ADR-097 records that `KernelArtifactGenerator` is public and carries a 1.0 stability commitment. No ADR enumerates the rest | Versioning policy; ADR-097 obligation 9 | japicmp against the last release on Maven Central (`mvn -Psemver verify`, the `java-api` CI job): a break no `semver` profile of the module accepts fails the build |
+| `exeris-app-bom`, `exeris-app-parent`, `exeris-app-starter` | The BOM names the tested tooling, kernel and SDK triple as literal versions, and manages H2 and the PostgreSQL module of Testcontainers for the generated integration tests; the parent binds the processor and the codegen goals, writes a launchable jar, and binds Failsafe where the integration-test root exists; the starter carries the dependencies emitted code imports and no JDBC driver, logging backend or test library | ADR-091 obligations 1 to 4 and Amendments 2, 4, 7, 8 and 9 | `exeris-app-starter-it`; `tools/release-readiness/release-readiness.sh` |
+| Public types of the Java modules, for example `KernelArtifactGenerator` and `CodegenPipeline` of `exeris-codegen-java` | ADR-097 records that `KernelArtifactGenerator` is public and carries a 1.0 stability commitment. No ADR enumerates the rest | Versioning policy; ADR-097 obligation 9 | japicmp against the last release on Maven Central (`mvn -Psemver verify`, the `java-api` CI job, over `exeris-diagnostics`, `exeris-processor`, `exeris-codegen-core`, `exeris-codegen-java`, `exeris-codegen-cli`, `exeris-initializr` and `exeris-codegen-maven-plugin`): a break no `semver` profile of the module accepts fails the build |
 | Maven coordinates | Every module is published as `eu.exeris:<artifactId>` from 0.10.0; releases up to 0.9.0 used `eu.exeris.tooling`, with no relocation POM | ADR-091 Amendment 4; ADR-095 Amendment 1 | None |
 
 Trade-off: most rows are held by review and by tests of behavior, not by a compatibility tool. The japicmp gate sees a removed or changed Java member and not a narrowed emitted view, which ADR-092 leaves to the reviewer, so a breaking change to emitted output classified `additive` reaches consumers unannounced unless a reviewer catches it.
@@ -66,6 +67,7 @@ Trade-off: most rows are held by review and by tests of behavior, not by a compa
 - [ADR-095](adr/ADR-095-stable-diagnostic-identifiers.md): diagnostic identifiers.
 - [ADR-097](adr/ADR-097-generator-catalogue-and-launchable-generator.md): the generator catalogue and the launchable generator.
 - [ADR-091](adr/ADR-091-opt-in-application-starter.md): the application POMs and the initializr.
+- [ADR-048](adr/ADR-048-cross-app-contract-mesh.md) and [ADR-115](adr/ADR-115-a-generated-service-receives-a-declared-peers-events.md): the published contract and the peers that read it.
 
 ## Where this does not apply
 

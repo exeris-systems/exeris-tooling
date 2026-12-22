@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-tooling
 status: active
-last-verified: 2026-11-08
+last-verified: 2026-12-17
 ---
 
 # Contributing to Exeris Tooling
@@ -63,8 +63,10 @@ row-level security, reports a foreign-key violation with another SQL state and c
 and does not run the Community SQL graph's `jsonb` and `ON CONFLICT` statements. They are the
 shared-scope access matrix, the field-type matrix, the booted tenant-isolation test, the booted
 foreign-key refusal test (422 for a missing referenced row, 409 for a delete of a referenced one), the
-booted inverse-cascade test (an inverse collection's `cascadeDelete` removes the child rows) and the
-booted graph-sync test (each write projected into `graph_nodes` and the edge table). The default build excludes the tag. The `e2e-postgres` profile selects it and nothing else, and
+booted inverse-cascade test (an inverse collection's `cascadeDelete` removes the child rows), the
+booted graph-sync test (each write projected into `graph_nodes` and the edge table) and the
+indexed-field test (the indexes a `@Field(indexed)` migration names exist). The default build excludes
+the tag. The `e2e-postgres` profile selects it and nothing else, and
 the `e2e-postgres` CI job runs it on JDK 25. Without `-Dexeris.e2e.postgres.url` the profile fails at
 `validate`, and a `postgres` class selected some other way fails rather than skipping.
 
@@ -82,8 +84,8 @@ The login must be allowed to create schemas and roles. Each class creates its ow
 it afterwards. `SharedScopePostgresE2ETest`, `TenantIsolationPostgresBootE2ETest`,
 `ForeignKeyRefusalPostgresBootE2ETest`, `InverseCascadePostgresBootE2ETest` and
 `GraphSyncPostgresBootE2ETest` also create a
-`NOSUPERUSER NOBYPASSRLS` role to act as and drop it afterwards; `PostgresTypeMatrixE2ETest` creates
-no role.
+`NOSUPERUSER NOBYPASSRLS` role to act as and drop it afterwards; `PostgresTypeMatrixE2ETest`
+and `IndexedFieldPostgresE2ETest` create no role.
 
 `GeneratedIntegrationTestsPostgresE2ETest` is in the same group: it runs the generated integration tests of a build with
 `TENANT`, `UNIVERSE` and `GLOBAL` entities against that server. Its login must be allowed to create roles and databases;
@@ -99,6 +101,22 @@ mvn -pl exeris-e2e-tests,exeris-app-starter-it -am verify -Pe2e-containers
 
 The job then makes Docker unreachable and runs `app-integration-tests-no-docker`, whose build must fail with the message
 that names the three ways out (start Docker, `-Dexeris.it.postgres.url`, `-DskipITs`).
+
+### Compose smoke
+
+The `compose` CI job writes a project with `exeris-initializr`, starts it on PostgreSQL with
+`docker compose up --build`, the command its README documents, and checks the starts the script's
+header lists, such as a second start on the same volume applying no migration. It runs
+`tools/compose-smoke/compose-smoke.sh` once for each topology: `e2e` (one service with a frontend),
+`workspace` (two services, and a third added later that consumes the first), `broker` (a workspace
+of two services written with `--broker=kafka`) and `durable` (a backend-only project written with
+`--durable-saga`, whose service is killed while sagas wait). The job is not a required check. The
+script needs Docker, JDK 25, Maven and Node, and the reactor's artefacts installed in the local Maven
+repository:
+
+```bash
+tools/compose-smoke/compose-smoke.sh <initializr jar> exeris-codegen-ts <work directory> [e2e|workspace|broker|durable]
+```
 
 ### SDK examples gate
 
@@ -193,9 +211,10 @@ npm run check:version      # package.json and package-lock.json versions equal t
 ```
 
 `node scripts/gen-sample-app.mjs <dir>` writes the complete sample app that CI installs and builds
-with `ng build`; `--view-only` writes the backend-less variant, and `--ssg` the backend-less variant
-under `render: 'ssg'` with a parameterised page. `EXERIS_UI_KIT_PATH` points the sample
-at a local `exeris-sdk-ui-kit` checkout instead of the published UI kit.
+with `ng build`; `--view-only` writes the backend-less variant, `--ssg` the backend-less variant
+under `render: 'ssg'` with a parameterised page, and `--grow` the `--ssg` variant written in two
+passes, the second adding a view and writing over the first's output, which fails unless every seed
+file the first pass wrote is unchanged. `EXERIS_UI_KIT_PATH` points the sample at a local `exeris-sdk-ui-kit` checkout instead of the published UI kit.
 
 The `ng build (generated sample app)` job also builds an app whose view metadata is not written in
 the script: `ViewSiteFixtureE2ETest` compiles the Java sources in
