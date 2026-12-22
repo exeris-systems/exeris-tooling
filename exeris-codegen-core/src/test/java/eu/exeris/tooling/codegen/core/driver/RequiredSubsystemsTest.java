@@ -45,6 +45,27 @@ class RequiredSubsystemsTest {
     }
 
     @Test
+    @DisplayName("a peer event subscriber adds events to a build that declares no event of its own")
+    void aPeerSubscriberAddsEvents() {
+        List<DomainMetadata> domains = List.of(entity("Note").build());
+
+        assertThat(RequiredSubsystems.selector(domains, List.of(), true))
+                .isEqualTo("http,persistence,events,crypto");
+        assertThat(RequiredSubsystems.selector(domains, List.of(), false))
+                .isEqualTo(RequiredSubsystems.selector(domains));
+    }
+
+    @Test
+    @DisplayName("a peer subscriber and an own event list events once")
+    void aPeerSubscriberAndAnOwnEventListEventsOnce() {
+        List<DomainMetadata> domains = List.of(
+                entity("Order").events(List.of(DomainEventMetadata.simple("OrderCreated"))).build());
+
+        assertThat(RequiredSubsystems.forDomains(domains, List.of(), true))
+                .containsExactly("http", "persistence", "events", "crypto");
+    }
+
+    @Test
     @DisplayName("everything declared yields the full list, in the fixed order")
     void everythingYieldsTheFullList() {
         DomainMetadata everything = entity("Order")

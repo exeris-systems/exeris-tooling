@@ -23,6 +23,10 @@ def components = new File(basedir, 'consumer/src/main/generated/java/eu/exeris/f
 assert components.contains('shippingPeerShipmentEventSubscriber()')
 assert components.contains('releasePeerSubscribers()')
 
+// The consumer declares no @DomainEvent, so the selector lists events for the peer subscriber alone.
+def application = new File(basedir, 'consumer/src/main/generated/java/eu/exeris/fixture/consumer/Application.java').text
+assert application.contains('return "http,persistence,events,crypto";')
+
 def classes = new File(basedir, 'consumer/target/classes')
 assert new File(classes, 'eu/exeris/fixture/consumer/peers/shipping/ShipmentEventSubscriber.class').isFile()
 assert !new File(classes, 'eu/exeris/fixture/shipping').exists()

@@ -651,6 +651,25 @@ class CodegenPipelineTest {
         }
 
         @Test
+        @DisplayName("a peer event subscriber requires the event provider, and a peer that lists no event does not")
+        void aPeerSubscriberRequiresTheEventProvider() throws IOException {
+            writeDomain("Product", "");
+            Path driver = driverJar("driver.jar",
+                    RequiredDrivers.SUBSYSTEM_PROVIDER,
+                    RequiredDrivers.PERSISTENCE_PROVIDER,
+                    RequiredDrivers.HTTP_PROVIDER);
+
+            assertThat(pipeline.verifyRuntimeDrivers(metadataDir, List.of(driver),
+                    List.of(eu.exeris.tooling.codegen.java.kernel.PeerFixtures.shipping("shipping",
+                            List.of("ShipmentHeldEvent")))).missing())
+                    .containsExactly(RequiredDrivers.EVENT_PROVIDER);
+            assertThat(pipeline.verifyRuntimeDrivers(metadataDir, List.of(driver),
+                    List.of(eu.exeris.tooling.codegen.java.kernel.PeerFixtures.shipping("shipping",
+                            List.of()))).satisfied())
+                    .isTrue();
+        }
+
+        @Test
         @DisplayName("no metadata is a vacuous verdict — a build with no emitted app needs no driver")
         void noMetadataIsVacuous() throws IOException {
             RuntimeDriverCheck.Result result =

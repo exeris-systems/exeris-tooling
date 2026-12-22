@@ -98,7 +98,7 @@ final class PeerEventsFixture {
      */
     private static Map<String, String> shippingHarness() {
         return Map.of(
-                "eu/exeris/e2e/shipping/ShippingApplication.java", application(SHIPPING_PACKAGE, "Shipping"),
+                "eu/exeris/e2e/shipping/ShippingApplication.java", application(SHIPPING_PACKAGE, "Shipping", true),
                 "eu/exeris/e2e/shipping/ShippingComponents.java", """
                 package eu.exeris.e2e.shipping;
 
@@ -211,7 +211,7 @@ final class PeerEventsFixture {
      */
     private static Map<String, String> dispatchHarness() {
         return Map.of(
-                "eu/exeris/e2e/dispatch/DispatchApplication.java", application(DISPATCH_PACKAGE, "Dispatch"),
+                "eu/exeris/e2e/dispatch/DispatchApplication.java", application(DISPATCH_PACKAGE, "Dispatch", false),
                 "eu/exeris/e2e/dispatch/DispatchComponents.java", """
                 package eu.exeris.e2e.dispatch;
 
@@ -352,24 +352,31 @@ final class PeerEventsFixture {
                 """.replace("@A@", TENANT_A).replace("@B@", TENANT_B));
     }
 
-    private static String application(String basePackage, String prefix) {
+    /**
+     * The application class of a service. The consumer of a peer's events keeps the generated
+     * subsystem list, since it declares no event of its own and the list has to carry the events
+     * subsystem for it.
+     */
+    private static String application(String basePackage, String prefix, boolean overrideSubsystems) {
+        String override = overrideSubsystems ? """
+
+                    @Override
+                    protected String subsystems() {
+                        return "http,events";
+                    }
+                """ : "";
         return """
                 package %s;
 
                 import eu.exeris.kernel.spi.persistence.TransactionalExecutor;
 
                 public class %sApplication extends Application {
-
-                    @Override
-                    protected String subsystems() {
-                        return "http,events";
-                    }
-
+                %s
                     @Override
                     protected RuntimeComponents components(TransactionalExecutor transactionalExecutor) {
                         return new %sComponents(transactionalExecutor);
                     }
                 }
-                """.formatted(basePackage, prefix, prefix);
+                """.formatted(basePackage, prefix, override, prefix);
     }
 }

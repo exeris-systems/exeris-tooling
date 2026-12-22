@@ -29,7 +29,8 @@ import java.util.List;
  *       flow exist and {@code RuntimeComponents} read {@code KernelProviders.flowEngine()}.</li>
  *   <li>{@code events} — {@link #usesEvents}: some entity declares a {@code @DomainEvent}, which is
  *       what makes the publisher, the subscriber and the EV1 stream producer exist, each built over
- *       {@code KernelProviders.eventEngine()}.</li>
+ *       {@code KernelProviders.eventEngine()}; or the build has a peer event subscriber, which is
+ *       built over the same engine whether it subscribes at boot or once per isolation key.</li>
  *   <li>{@code security} — {@link #usesSecurity}: some generated route demands a verified identity
  *       (ADR-105), which only the security subsystem establishes. Without a security provider the
  *       subsystem does not run and such a route answers {@code 401}, which is the correct failure;
@@ -100,6 +101,23 @@ public final class RequiredSubsystems {
      *         saga is present
      */
     public static List<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas) {
+        return forDomains(domains, standaloneSagas, false);
+    }
+
+    /**
+     * Returns the subsystem names the default {@code Application.subsystems()} lists for a build
+     * that may also receive a peer's events, which counts for the events subsystem and for nothing
+     * else.
+     *
+     * @param domains            every entity this build emits code for
+     * @param standaloneSagas    every standalone saga of this build
+     * @param receivesPeerEvents whether the build has at least one peer event subscriber
+     * @return the names {@link #forDomains(List, List)} lists, with {@code events} also when
+     *         {@code receivesPeerEvents} holds
+     * @since 0.12
+     */
+    public static List<String> forDomains(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                          boolean receivesPeerEvents) {
         List<DomainMetadata> all = domains == null ? List.of() : domains;
         List<String> names = new ArrayList<>(8);
         names.add(HTTP);
@@ -110,7 +128,7 @@ public final class RequiredSubsystems {
         if (usesFlow(all, standaloneSagas)) {
             names.add(FLOW);
         }
-        if (usesEvents(all)) {
+        if (receivesPeerEvents || usesEvents(all)) {
             names.add(EVENTS);
         }
         if (usesSecurity(all)) {
@@ -165,6 +183,21 @@ public final class RequiredSubsystems {
      */
     public static boolean usesFlow(List<DomainMetadata> domains) {
         return domains.stream().anyMatch(d -> d.isSaga() && d.sagaMetadata() != null);
+    }
+
+    /**
+     * Returns the selector string the default {@code Application.subsystems()} emits for a build
+     * that may also receive a peer's events.
+     *
+     * @param domains            every entity this build emits code for
+     * @param standaloneSagas    every standalone saga of this build
+     * @param receivesPeerEvents whether the build has at least one peer event subscriber
+     * @return {@link #forDomains(List, List, boolean)} joined with commas
+     * @since 0.12
+     */
+    public static String selector(List<DomainMetadata> domains, List<DomainMetadata> standaloneSagas,
+                                  boolean receivesPeerEvents) {
+        return String.join(",", forDomains(domains, standaloneSagas, receivesPeerEvents));
     }
 
     /**

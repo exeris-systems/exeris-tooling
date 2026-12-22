@@ -71,6 +71,7 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -119,7 +120,8 @@ public final class CodegenPipeline {
      * Set once by the caller that owns a classpath; without one every kernel requirement is
      * reported as unverified. Not constructor-injected for the same reason as the generators below.
      */
-    private volatile KernelTypeCatalog kernelTypes = KernelTypeCatalog.UNAVAILABLE;
+    private final AtomicReference<KernelTypeCatalog> kernelTypes =
+            new AtomicReference<>(KernelTypeCatalog.UNAVAILABLE);
 
     // T2/ADR-058. Not constructor-injected: the public constructor is the seam tests use to swap
     // the registry or the mapper, and widening it for two stateless emitters that the test channel
@@ -192,7 +194,7 @@ public final class CodegenPipeline {
      * @since 0.12
      */
     public CodegenPipeline kernelClasspath(Supplier<List<Path>> classpath) {
-        this.kernelTypes = KernelTypeCatalog.ofClasspath(classpath);
+        this.kernelTypes.set(KernelTypeCatalog.ofClasspath(classpath));
         return this;
     }
 
@@ -206,7 +208,7 @@ public final class CodegenPipeline {
      * @since 0.12
      */
     public CodegenPipeline kernelResolution(Supplier<KernelTypeCatalog.Classpath> resolution) {
-        this.kernelTypes = KernelTypeCatalog.ofResolution(resolution);
+        this.kernelTypes.set(KernelTypeCatalog.ofResolution(resolution));
         return this;
     }
 
@@ -925,10 +927,36 @@ public final class CodegenPipeline {
     public RuntimeDriverCheck.Result verifyRuntimeDrivers(Path metadataDir,
                                                           List<Path> runtimeClasspath)
             throws IOException {
+        return verifyRuntimeDrivers(metadataDir, runtimeClasspath, List.of());
+    }
+
+    /**
+     * Reports which kernel SPIs the emitted application needs a provider for when the build also
+     * receives the events of declared peers, and has none registered on {@code runtimeClasspath}.
+     * A peer event subscriber is built over the event engine, so a build with one requires the
+     * event provider whether or not it declares an event of its own.
+     *
+     * @param metadataDir      directory holding processor-emitted JSON
+     * @param runtimeClasspath the resolved runtime classpath elements
+     * @param peers            the contracts of the declared peers, as {@code generate} reads them;
+     *                         empty for a build that declares none
+     * @return the verdict; never {@code null}
+     * @throws IOException if the metadata cannot be read
+     * @throws eu.exeris.tooling.codegen.core.contract.PeerContractException
+     *         (unchecked, {@code EXT-PLUG-2006}) if a peer's contract cannot be bound
+     * @since 0.12
+     */
+    public RuntimeDriverCheck.Result verifyRuntimeDrivers(Path metadataDir, List<Path> runtimeClasspath,
+                                                          List<PeerContract> peers)
+            throws IOException {
         Objects.requireNonNull(metadataDir, "metadataDir");
         Objects.requireNonNull(runtimeClasspath, "runtimeClasspath");
+        Objects.requireNonNull(peers, "peers");
         LoadedDomains loaded = loadDomains(metadataDir);
-        Set<String> required = RequiredDrivers.forDomains(loaded.entities(), loaded.standaloneSagas());
+        boolean receivesPeerEvents = peers.stream().map(PeerModel::of)
+                .anyMatch(peer -> !peer.subscribers().isEmpty());
+        Set<String> required = RequiredDrivers.forDomains(loaded.entities(), loaded.standaloneSagas(),
+                receivesPeerEvents);
         if (required.isEmpty()) {
             LOG.log(Level.INFO, "No domain metadata in " + metadataDir
                     + " — no emitted application, so no runtime driver to require");
@@ -1034,7 +1062,7 @@ public final class CodegenPipeline {
         // CompositionStamp computed AFTER validation succeeds — the throw path
         // (unsatisfied @Requires / version mismatch / cycle) is identical, and this
         // gate discards the graph without emitting a manifest.
-        CapabilityGraph graph = CapabilityGraph.build(capabilities, CompositionStamp.UNVERSIONED, kernelTypes);
+        CapabilityGraph graph = CapabilityGraph.build(capabilities, CompositionStamp.UNVERSIONED, kernelTypes.get());
         reportGraph(graph);
         return capabilities.size();
     }
@@ -1135,7 +1163,7 @@ public final class CodegenPipeline {
         String compositionVersion = compositionVersion();
         CapabilityGraph graph;
         try {
-            graph = CapabilityGraph.build(capabilities, compositionVersion, kernelTypes);
+            graph = CapabilityGraph.build(capabilities, compositionVersion, kernelTypes.get());
         } catch (CapabilityGraphException e) {
             if (!deferCapabilityFailure) {
                 throw e;
@@ -1245,7 +1273,8 @@ public final class CodegenPipeline {
                     + ", got " + contractDir);
         }
 
-        CapabilityGraph graph = CapabilityGraph.build(loadCapabilities(metadataDir), compositionVersion(), kernelTypes);
+        CapabilityGraph graph = CapabilityGraph.build(loadCapabilities(metadataDir), compositionVersion(),
+                kernelTypes.get());
         String manifest = serializeManifest(graph);
 
         // Name -> bytes, in file-name order: the entry set and its order are a function of the
