@@ -128,7 +128,7 @@ public final class OpenApiComponentsBuilder {
                     continue;
                 }
                 Schema<?> fieldSchema = buildFieldSchema(field);
-                if (serverOwned.contains(field.name())) {
+                if (field.readOnly() || serverOwned.contains(field.name())) {
                     fieldSchema.setReadOnly(true);
                 }
                 properties.put(field.name(), fieldSchema);

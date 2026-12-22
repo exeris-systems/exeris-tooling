@@ -151,6 +151,32 @@ public final class ServerOwnedFields {
     }
 
     /**
+     * The columns the create body leaves out for {@code @Field(readOnly = true)} or
+     * {@code @Field(inCreate = false)} and that play no system role. The create handler gives each
+     * the value a new instance of the entity holds (its initialiser, else {@code null} or the
+     * primitive default), so a value the body named never reaches the service. A field in a system
+     * role keeps that role's rule ({@link #resetOnCreate}); a {@code @Blob} field and an inverse
+     * collection are no column and are reset to {@code null} there.
+     *
+     * @param metadata the entity
+     * @return the fields, in declaration order
+     * @since 0.12
+     */
+    public static List<FieldMetadata> initialOnCreate(DomainMetadata metadata) {
+        Set<String> systemRoles = ListQuerySupport.systemFieldNames(metadata);
+        List<FieldMetadata> fields = new ArrayList<>();
+        if (metadata.hasFields()) {
+            for (FieldMetadata field : metadata.fields()) {
+                if ((field.readOnly() || !field.inCreate()) && !systemRoles.contains(field.name())
+                        && StoredFields.isColumn(metadata, field)) {
+                    fields.add(field);
+                }
+            }
+        }
+        return List.copyOf(fields);
+    }
+
+    /**
      * The properties the update handler resets on the decoded entity, before the service sees it:
      * the {@code @Blob} fields, then the inverse collections, to {@code null}. The generated
      * application never fills one, so the entity it answers with carries {@code null} whatever the

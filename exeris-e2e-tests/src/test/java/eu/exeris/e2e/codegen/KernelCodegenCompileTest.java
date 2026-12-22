@@ -164,6 +164,15 @@ class KernelCodegenCompileTest {
                         // javac-compiles entity.isExpedited() against the entity.
                         FieldMetadata.builder("expedited", "boolean")
                                 .filterable(true)
+                                .build(),
+                        // Fields the create body leaves out whose names are not camel case: the
+                        // generated create handler reaches them through the accessors the
+                        // processor guarantees for the declared name (getExt_ref, isIs_open).
+                        FieldMetadata.builder("ext_ref", "String")
+                                .readOnly(true)
+                                .build(),
+                        FieldMetadata.builder("is_open", "boolean")
+                                .inCreate(false)
                                 .build()))
                 // T8: a MANY_TO_ONE relationship drives the FK finder
                 // findByCustomerId(UUID) on the Repository + Service — javac is the
@@ -1318,6 +1327,8 @@ class KernelCodegenCompileTest {
                     private Instant updatedAt;
                     private boolean deleted;
                     private boolean expedited;
+                    private String ext_ref;
+                    private boolean is_open;
 
                     public UUID getId() { return id; }
                     public void setId(UUID id) { this.id = id; }
@@ -1342,6 +1353,12 @@ class KernelCodegenCompileTest {
 
                     public boolean isExpedited() { return expedited; }
                     public void setExpedited(boolean expedited) { this.expedited = expedited; }
+
+                    public String getExt_ref() { return ext_ref; }
+                    public void setExt_ref(String ext_ref) { this.ext_ref = ext_ref; }
+
+                    public boolean isIs_open() { return is_open; }
+                    public void setIs_open(boolean is_open) { this.is_open = is_open; }
 
                     public UUID getTenantId() { return tenantId; }
                     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }

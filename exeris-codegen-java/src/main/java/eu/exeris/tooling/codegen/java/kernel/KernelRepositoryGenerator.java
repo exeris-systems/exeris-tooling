@@ -682,6 +682,20 @@ public class KernelRepositoryGenerator implements KernelArtifactGenerator {
     }
 
     /**
+     * The getter the processor guarantees for a declared field (EXT-PROC-1034): {@code is} for a
+     * primitive {@code boolean}, {@code get} otherwise, then the field name with its first letter
+     * upper-cased and nothing else changed.
+     */
+    static String getterFor(FieldMetadata field) {
+        return ("boolean".equals(field.type()) ? "is" : "get") + capitalize(field.name());
+    }
+
+    /** The setter the processor guarantees for a declared field. */
+    static String setterFor(FieldMetadata field) {
+        return "set" + capitalize(field.name());
+    }
+
+    /**
      * The layout column carrying a system kind. Only called under the metadata flag that emits it,
      * so the column is always present — reaching for a system column the flag did not emit is a
      * generator bug, not a runtime condition.

@@ -171,5 +171,11 @@
     "since": "0.12",
     "adr": "ADR-110",
     "justification": "A writeOnly field was extracted by no generator and returned by the generated routes, and a static @Action was generated into a handler that calls it on one loaded row; both built an application that did not do what the declaration said. A build that declared either now fails on the declaration, and the message names the fix. docs/migration/0.12.0/java-19-write-only-field-and-static-action-are-refused.md carries the steps."
+  },
+  {
+    "signature": "generated output (exeris-codegen-java): <Entity>Handler.handleCreate gives a field marked @Field(readOnly = true) or @Field(inCreate = false) the value a new instance holds, where it stored the value the POST body named; OpenAPI: every readOnly field of the entity schema is readOnly: true; ServerOwnedFields: + initialOnCreate(DomainMetadata)",
+    "since": "0.12",
+    "adr": "ADR-090",
+    "justification": "The create schema leaves these fields out and the handler stored a value a body named for them, so a client could set a field the declaration calls read-only (ADR-090 Amendment 9). A client that follows the schema is unchanged. docs/migration/0.12.0/java-20-create-ignores-read-only-and-in-create-false-fields.md carries the steps."
   }
 ]

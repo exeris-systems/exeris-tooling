@@ -29,8 +29,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The entity declares a {@code required} field with {@code inCreate = false}, which the published
  * create schema does not list, a {@code required} field with {@code inUpdate = false}, which the
  * published update schema does not list, and a {@code required} read-only field, which the server
- * must set before the row is written: the harness's service fills it, or leaves it null. A create and an update that follow the schemas must be accepted, a forged value of the
- * update-fixed field must not reach the row, and an action that changes it must.
+ * must set before the row is written: the harness's service fills it, or leaves it null. It also
+ * declares a read-only {@code slug} without an initialiser and a read-only {@code priority} that
+ * initialises to {@code "normal"}. A create and an update that follow the schemas must be accepted, a
+ * forged value of a field the create body leaves out ({@code slug}, {@code priority}, {@code status})
+ * must reach the row as the value a new entity holds, a forged value of the update-fixed field must
+ * not reach the row, and an action that changes it must.
  *
  * <pre>
  *   @ExerisDomain + @Field(readOnly | inCreate | inUpdate) source
@@ -45,7 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("e2e")
 @Tag("boot")
-@DisplayName("A create and an update that follow the published schemas are accepted on a real kernel boot")
+@DisplayName("A create and an update that follow the published schemas are accepted, and a forged left-out "
+        + "field is ignored, on a real kernel boot")
 class LifecycleFlagsBootE2ETest {
 
     private static final String BASE_PACKAGE = "eu.exeris.e2e.tickets";
@@ -98,6 +103,24 @@ class LifecycleFlagsBootE2ETest {
         assertThat(member(created, "status")).isEqualTo(FILLED);
         assertThat(RawHttp.request(booted.port(), "POST", TICKETS, "{\"title\":\"no code\"}"))
                 .startsWith("HTTP/1.1 400");
+    }
+
+    @Test
+    @DisplayName("a create that names a read-only or inCreate = false field stores the initial value of the "
+            + "entity, the initialiser's or null, and the service's own value for the status")
+    void createIgnoresAForgedLeftOutField() {
+        String created = RawHttp.request(booted.port(), "POST", TICKETS,
+                "{\"title\":\"forged\",\"code\":\"c1\",\"slug\":\"forged\","
+                        + "\"priority\":\"forged\",\"status\":\"forged\"}");
+
+        assertThat(created).startsWith(HTTP_CREATED);
+        assertThat(member(created, "slug")).isEqualTo("null");
+        assertThat(member(created, "priority")).isEqualTo("\"normal\"");
+        assertThat(member(created, "status")).isEqualTo(FILLED);
+        String ticket = TICKETS + "/" + member(created, "id").replace("\"", "");
+        String stored = RawHttp.request(booted.port(), "GET", ticket);
+        assertThat(member(stored, "slug")).isEqualTo("null");
+        assertThat(member(stored, "priority")).isEqualTo("\"normal\"");
     }
 
     @Test
@@ -160,7 +183,7 @@ class LifecycleFlagsBootE2ETest {
         root.addHandler(capture);
         try {
             String refused = RawHttp.request(booted.port(), "POST", TICKETS,
-                    "{\"title\":\"unset\",\"code\":\"c1\"}");
+                    "{\"title\":\"unset\",\"code\":\"c1\",\"status\":\"forged\"}");
 
             assertThat(refused).startsWith("HTTP/1.1 500");
             assertThat(thrown).anyMatch(m -> m.contains("Cannot create Ticket: field 'status'"));
@@ -209,6 +232,9 @@ class LifecycleFlagsBootE2ETest {
                     @Field(label = "Status", required = true, readOnly = true)
                     private String status;
 
+                    @Field(label = "Priority", readOnly = true)
+                    private String priority = "normal";
+
                     public UUID getId() { return id; }
                     public void setId(UUID id) { this.id = id; }
                     public String getTitle() { return title; }
@@ -219,6 +245,8 @@ class LifecycleFlagsBootE2ETest {
                     public void setSlug(String slug) { this.slug = slug; }
                     public String getStatus() { return status; }
                     public void setStatus(String status) { this.status = status; }
+                    public String getPriority() { return priority; }
+                    public void setPriority(String priority) { this.priority = priority; }
 
                     @Action(name = "recode", label = "Recode")
                     public void recode() { this.code = "recoded"; }
@@ -302,7 +330,8 @@ class LifecycleFlagsBootE2ETest {
                         routes.route(HttpMethod.POST, "/seed", exchange -> {
                             executor.executeManaged(conn -> conn.executeUpdate(
                                     "CREATE TABLE tickets (id UUID PRIMARY KEY, title VARCHAR(255), "
-                                            + "code VARCHAR(255), slug VARCHAR(255), status VARCHAR(32))"));
+                                            + "code VARCHAR(255), slug VARCHAR(255), status VARCHAR(32), "
+                                            + "priority VARCHAR(32))"));
                             exchange.respond(HttpStatus.NO_CONTENT);
                         });
                     }

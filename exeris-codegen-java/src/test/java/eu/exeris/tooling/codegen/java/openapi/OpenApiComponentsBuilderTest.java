@@ -271,6 +271,9 @@ class OpenApiComponentsBuilderTest {
         Components components = OpenApiComponentsBuilder.buildComponents(meta);
 
         assertThat(components.getSchemas().get("Order").getProperties()).containsKey("status");
+        Map<String, Schema> entity = components.getSchemas().get("Order").getProperties();
+        assertThat(entity.get("status").getReadOnly()).isTrue();
+        assertThat(entity.get("orderNumber").getReadOnly()).isNotEqualTo(true);
         assertThat(components.getSchemas().get("OrderCreateDto").getProperties()).containsOnlyKeys("orderNumber");
         assertThat(components.getSchemas().get("OrderUpdateDto").getProperties()).containsOnlyKeys("orderNumber");
     }
