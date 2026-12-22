@@ -159,5 +159,11 @@
     "since": "0.12",
     "adr": "ADR-058",
     "justification": "Tenant isolation and row-level security are properties of PostgreSQL, so the tree of a tenant-partitioned build runs there or not at all (ADR-058 Amendment 2). The property asks for the tests, and a second property would leave a tenant build that set the first one without them. A build that has it on and does not want the tests sets it to false. A build whose entities are all GLOBAL is unchanged. docs/migration/0.12.0/java-12-integration-tests-on-postgresql-for-tenant-scopes.md carries the steps."
+  },
+  {
+    "signature": "generated output (exeris-codegen-java): <Event>Payload records and action request records declare a List, Set or Collection component with its type arguments, where they declared the raw type; events.json: a collection payload element has \"type\": \"array\" and no format; OpenAPI: a collection entity field, action parameter and filter is type: array with items, where it was a string schema",
+    "since": "0.12",
+    "adr": "ADR-092",
+    "justification": "A collection field was written as a raw type in the generated records and as a string in the two contracts, so a peer and an API client read a shape the service does not send. Code that builds such a record with a raw List compiles with an unchecked warning. docs/migration/0.12.0/java-18-list-fields-are-arrays-and-parameterised.md carries the steps."
   }
 ]
