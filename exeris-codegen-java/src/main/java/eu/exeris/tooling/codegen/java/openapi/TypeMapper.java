@@ -45,7 +45,13 @@ public final class TypeMapper {
         Map.entry("Instant", "string"),
         Map.entry("java.time.Instant", "string"),
         Map.entry("UUID", "string"),
-        Map.entry("java.util.UUID", "string")
+        Map.entry("java.util.UUID", "string"),
+        Map.entry("List", "array"),
+        Map.entry("java.util.List", "array"),
+        Map.entry("Set", "array"),
+        Map.entry("java.util.Set", "array"),
+        Map.entry("Collection", "array"),
+        Map.entry("java.util.Collection", "array")
     );
 
     private static final Map<String, String> FORMAT_MAPPINGS = Map.ofEntries(
@@ -112,6 +118,27 @@ public final class TypeMapper {
         }
         String simple = simplifyType(javaType);
         return FORMAT_MAPPINGS.get(simple);
+    }
+
+    /**
+     * The element type of a list-like Java type: {@code java.util.UUID} for
+     * {@code java.util.List<java.util.UUID>}.
+     *
+     * @param javaType the Java type as recorded in the metadata, or {@code null}
+     * @return the element type; {@code null} when the type is not an array in OpenAPI or names no
+     *         element type
+     * @since 0.12
+     */
+    public static String elementType(String javaType) {
+        if (javaType == null || !"array".equals(toOpenApiType(javaType))) {
+            return null;
+        }
+        int lt = javaType.indexOf('<');
+        if (lt < 0 || !javaType.endsWith(">")) {
+            return null;
+        }
+        String element = javaType.substring(lt + 1, javaType.length() - 1).trim();
+        return element.isEmpty() || element.contains("?") ? null : element;
     }
 
     private static String simplifyType(String type) {

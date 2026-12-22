@@ -6,6 +6,12 @@ import eu.exeris.sdk.sourcemodel.ast.DataScope;
 import eu.exeris.sdk.sourcemodel.ast.DomainEventMetadata;
 import eu.exeris.sdk.sourcemodel.ast.DomainMetadata;
 import eu.exeris.sdk.sourcemodel.ast.FieldMetadata;
+import eu.exeris.tooling.codegen.core.contract.PeerContract;
+import eu.exeris.tooling.codegen.core.generator.GeneratedFile;
+import eu.exeris.tooling.codegen.java.kernel.KernelPeerEventSubscriberGenerator;
+import eu.exeris.tooling.codegen.java.kernel.PeerFixtures;
+import eu.exeris.tooling.codegen.java.support.PeerEventSubscriber;
+import eu.exeris.tooling.codegen.java.support.PeerModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,6 +126,46 @@ class EventsContractTest {
         assertThat(shipped.path("topic").asText()).isEqualTo("shop.orders.shipped");
         assertThat(shipped.path("payload")).as("an event without a payload has an empty array").isEmpty();
         assertThat(shipped.path("payload").isArray()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a list field is an element of type array with no format and no other member")
+    void listFieldIsAnArray() throws IOException {
+        write(DomainMetadata.builder("Parcel", "com.shop.domain")
+                .fields(List.of(
+                        FieldMetadata.builder("tags", "java.util.List<java.lang.String>").build(),
+                        FieldMetadata.builder("refs", "java.util.List<java.util.UUID>").build()))
+                .events(List.of(DomainEventMetadata.builder("Tagged").payloadFields(List.of("tags", "refs")).build()))
+                .build());
+
+        pipeline.writeContract(metadataDir, contract());
+
+        JsonNode payload = mapper.readTree(contract().resolve("events.json").toFile()).path("events").get(0)
+                .path("payload");
+        assertThat(payload.get(0)).hasToString("{\"name\":\"tags\",\"type\":\"array\"}");
+        assertThat(payload.get(1)).hasToString("{\"name\":\"refs\",\"type\":\"array\"}");
+    }
+
+    @Test
+    @DisplayName("a list field of the producer's events.json is a component of the consumer's payload record")
+    void listFieldHoldsFromProducerToConsumer() throws IOException {
+        write(DomainMetadata.builder("Invoice", PeerFixtures.BILLING_PACKAGE)
+                .fields(List.of(FieldMetadata.builder("tags", "java.util.List<java.lang.String>").build()))
+                .events(List.of(DomainEventMetadata.builder("Tagged").payloadFields(List.of("tags")).build()))
+                .build());
+        pipeline.writeContract(metadataDir, contract());
+        JsonNode events = mapper.readTree(contract().resolve("events.json").toFile());
+        PeerContract base = PeerFixtures.billing("billing");
+        PeerContract consumer = new PeerContract("billing", base.manifest(), base.entities(), base.enums(),
+                base.warnings(), events, List.of("TaggedEvent"));
+
+        PeerEventSubscriber.Event event = PeerModel.of(consumer).subscribers().getFirst().events().getFirst();
+
+        assertThat(event.leftOut()).isEmpty();
+        assertThat(event.components()).extracting(c -> c.element().name()).containsExactly("tags");
+        String source = new KernelPeerEventSubscriberGenerator().generate(PeerModel.of(consumer), "eu.acme.app.peers")
+                .stream().map(GeneratedFile::content).reduce("", String::concat);
+        assertThat(source).contains("List<String> tags");
     }
 
     @Test

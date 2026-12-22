@@ -436,5 +436,11 @@
     "since": "0.12",
     "adr": "ADR-092",
     "justification": "The flag and the key accepted react and vue and no generator branched on them, so a run asked for another framework wrote Angular without saying so. The value is now refused. --styling is unchanged: it stays accepted and printed and no generator reads it. docs/migration/0.12.0/ts-12-framework-option-refuses-what-it-does-not-emit.md carries the step."
+  },
+  {
+    "signature": "generated output (exeris-codegen-ts): the service method of an action types a required parameter without null, in the body and in the query (number | null -> number for a boxed Java type)",
+    "since": "0.12",
+    "adr": "ADR-092",
+    "justification": "The generated handler answers 400 to a null for a required parameter, and the type allowed it. A call that passes null for a required parameter stops compiling; a call that passes a value is unchanged. docs/migration/0.12.0/ts-13-required-action-parameter-has-no-null.md carries the step."
   }
 ]

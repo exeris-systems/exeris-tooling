@@ -172,6 +172,25 @@ class OpenApiPathsBuilderTest {
     }
 
     @Test
+    @DisplayName("A list query parameter is an array with items of its element type")
+    void listQueryParameterHasItems() {
+        ActionParamMetadata ids = ActionParamMetadata.builder("ids", "java.util.List<java.util.UUID>")
+                .bindingSource(ParamSource.QUERY)
+                .build();
+        DomainMetadata meta = DomainMetadata.builder("Order", "com.example.domain")
+                .path("/orders")
+                .actions(List.of(ActionMetadata.builder("pick").addParam(ids).build()))
+                .build();
+
+        Parameter parameter = OpenApiPathsBuilder.buildPaths(meta)
+                .get("/orders/{id}/actions/pick").getPost().getParameters().get(1);
+
+        assertThat(parameter.getSchema().getType()).isEqualTo("array");
+        assertThat(parameter.getSchema().getItems().getType()).isEqualTo("string");
+        assertThat(parameter.getSchema().getItems().getFormat()).isEqualTo("uuid");
+    }
+
+    @Test
     @DisplayName("Action with query parameters emits query parameters and no request body")
     void actionWithQueryParamsEmitsQueryParameters() {
         ActionParamMetadata query = ActionParamMetadata.builder("searchTerm", "String")

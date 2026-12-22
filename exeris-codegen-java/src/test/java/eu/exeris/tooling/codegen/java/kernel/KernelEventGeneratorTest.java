@@ -101,6 +101,30 @@ class KernelEventGeneratorTest {
     }
 
     @Test
+    @DisplayName("A list field is a parameterised component of the payload record, never a raw List")
+    void listFieldIsAParameterisedComponent() {
+        DomainMetadata metadata = DomainMetadata.builder("Parcel", "com.example.domain")
+                .fields(List.of(
+                        FieldMetadata.builder("tags", "java.util.List<java.lang.String>").build(),
+                        FieldMetadata.builder("refs", "java.util.List<java.util.UUID>").build(),
+                        FieldMetadata.builder("states", "java.util.List<com.example.domain.State>").build()))
+                .events(List.of(DomainEventMetadata.builder("ParcelTagged")
+                        .payloadFields(List.of("tags", "refs", "states")).build()))
+                .build();
+
+        String publisher = strategy.generate(metadata).stream()
+                .filter(f -> f.artifactType() == ArtifactType.EVENT)
+                .findFirst().orElseThrow().content();
+
+        assertThat(publisher)
+                .contains("List<String> tags")
+                .contains("List<UUID> refs")
+                .contains("List<State> states")
+                .doesNotContain("List tags")
+                .doesNotContain("List refs");
+    }
+
+    @Test
     @DisplayName("Event with payloadFields emits a redacted record + ADR-046 codec-resolved publish (EV1)")
     void shouldEmitPayloadRecordAndCodecResolution() {
         DomainMetadata metadata = DomainMetadata.builder("Order", "com.example.domain")

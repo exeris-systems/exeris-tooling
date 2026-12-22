@@ -130,7 +130,7 @@ export class ServiceGenerator implements CodeGenerator {
       hasParams: action.params && action.params.length > 0,
       params: (action.params ?? []).map((p) => ({
         name: p.name,
-        tsType: mapScopedType(p.type, scope).tsType,
+        tsType: p.required ? withoutNull(mapScopedType(p.type, scope).tsType) : mapScopedType(p.type, scope).tsType,
         required: p.required,
         description: p.description,
         bindingSource: (p.bindingSource ?? 'BODY') as 'BODY' | 'QUERY',
@@ -492,6 +492,11 @@ function freeName(base: string, taken: ReadonlySet<string>): string {
 /** A description as one JSDoc line: whitespace collapsed, and no comment terminator inside it. */
 function docText(text: string): string {
   return text.replace(/\s+/g, ' ').trim().replace(/\*\//g, '* /');
+}
+
+/** A required parameter's type has no `null`: the handler answers 400 to one. */
+function withoutNull(tsType: string): string {
+  return tsType.replace(/ \| null$/, '');
 }
 
 /** Whether the parameter at `index` may carry `?`: it is optional and nothing after it is required. */

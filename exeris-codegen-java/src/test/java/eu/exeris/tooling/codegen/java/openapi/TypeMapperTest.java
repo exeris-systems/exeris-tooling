@@ -48,6 +48,29 @@ class TypeMapperTest {
     }
 
     @Test
+    @DisplayName("toOpenApiType: List, Set and Collection, simple or qualified, parameterised or raw, are arrays")
+    void listLikeTypesAreArrays() {
+        for (String type : new String[] {"List<String>", "java.util.List<java.lang.String>", "java.util.List",
+                "Set<java.util.UUID>", "java.util.Set<java.lang.Long>", "java.util.Collection<java.lang.Integer>"}) {
+            assertThat(TypeMapper.toOpenApiType(type)).as(type).isEqualTo("array");
+            assertThat(TypeMapper.toOpenApiFormat(type)).as(type).isNull();
+        }
+        assertThat(TypeMapper.toOpenApiType("java.util.Map<java.lang.String, java.lang.String>")).isEqualTo("string");
+    }
+
+    @Test
+    @DisplayName("elementType: the argument of a list-like type, and nothing else")
+    void elementTypeOfAList() {
+        assertThat(TypeMapper.elementType("java.util.List<java.util.UUID>")).isEqualTo("java.util.UUID");
+        assertThat(TypeMapper.elementType("java.util.Set<java.util.List<java.lang.String>>"))
+                .isEqualTo("java.util.List<java.lang.String>");
+        assertThat(TypeMapper.elementType("java.util.List")).isNull();
+        assertThat(TypeMapper.elementType("java.util.List<?>")).isNull();
+        assertThat(TypeMapper.elementType("java.lang.String")).isNull();
+        assertThat(TypeMapper.elementType(null)).isNull();
+    }
+
+    @Test
     @DisplayName("toOpenApiFormat: null → null; unknown → null")
     void formatFallbacks() {
         assertThat(TypeMapper.toOpenApiFormat(null)).isNull();
@@ -78,7 +101,7 @@ class TypeMapperTest {
     @DisplayName("simplifyType strips generic parameters and custom package prefixes; preserves java.* FQCNs")
     void simplifyTypeBranches() {
         // Generic-stripping branch.
-        assertThat(TypeMapper.toOpenApiType("List<UUID>")).isEqualTo("string");
+        assertThat(TypeMapper.toOpenApiType("Optional<UUID>")).isEqualTo("string");
         // Custom package prefix stripped.
         assertThat(TypeMapper.toOpenApiType("com.acme.Integer")).isEqualTo("integer");
         // java.* preserved by simplifier (direct lookup).
