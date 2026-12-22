@@ -85,6 +85,8 @@ class DiagnosticIdTest {
         m.put(DiagnosticId.SAGA_TRIGGER_SCHEDULED_REFUSED, "EXT-PROC-1036");
         m.put(DiagnosticId.SAGA_TRIGGER_API_ON_STANDALONE_SAGA, "EXT-PROC-1037");
         m.put(DiagnosticId.SAGA_TRIGGER_EVENT_SOURCE_UNRESOLVED, "EXT-PROC-1038");
+        m.put(DiagnosticId.WRITE_ONLY_FIELD_ON_REST_ENTITY, "EXT-PROC-1039");
+        m.put(DiagnosticId.STATIC_ACTION, "EXT-PROC-1040");
         m.put(DiagnosticId.TENANT_SCOPED_DEPRECATED, "EXT-PROC-1101");
         m.put(DiagnosticId.VALIDATION_ATTRIBUTE_DEPRECATED, "EXT-PROC-1102");
         m.put(DiagnosticId.VALIDATE_ON_UNRECOGNISED, "EXT-PROC-1103");

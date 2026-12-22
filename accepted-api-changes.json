@@ -165,5 +165,11 @@
     "since": "0.12",
     "adr": "ADR-092",
     "justification": "A collection field was written as a raw type in the generated records and as a string in the two contracts, so a peer and an API client read a shape the service does not send. Code that builds such a record with a raw List compiles with an unchecked warning. docs/migration/0.12.0/java-18-list-fields-are-arrays-and-parameterised.md carries the steps."
+  },
+  {
+    "signature": "ExerisDomainProcessor (exeris-processor): EXT-PROC-1039 for @Field(writeOnly = true), written explicitly, on an entity whose restApi is true, and EXT-PROC-1040 for @Action on a static method; DiagnosticId: + WRITE_ONLY_FIELD_ON_REST_ENTITY, + STATIC_ACTION; both skipped under -Aexeris.metadataOnly=true",
+    "since": "0.12",
+    "adr": "ADR-110",
+    "justification": "A writeOnly field was extracted by no generator and returned by the generated routes, and a static @Action was generated into a handler that calls it on one loaded row; both built an application that did not do what the declaration said. A build that declared either now fails on the declaration, and the message names the fix. docs/migration/0.12.0/java-19-write-only-field-and-static-action-are-refused.md carries the steps."
   }
 ]

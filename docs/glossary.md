@@ -47,7 +47,7 @@ Terms as `exeris-tooling` uses them, in alphabetical order. Each entry names the
 
 **Manifest.** `.exeris-codegen-manifest` at the root of a generated tree: the paths the last run owned. A run deletes only paths the previous manifest lists and it did not write, so a file the tool never wrote is never touched. The Java and TypeScript generators each keep their own.
 
-**Metadata-only.** `-Aexeris.metadataOnly=true`: the processor writes the same metadata but skips `EXT-PROC-1033` and `EXT-PROC-1034`, the refusals only a generated kernel application needs. For a consumer that generates no application, such as the SDK conformance kit.
+**Metadata-only.** `-Aexeris.metadataOnly=true`: the processor writes the same metadata but skips `EXT-PROC-1033`, `EXT-PROC-1034`, `EXT-PROC-1039` and `EXT-PROC-1040`, the refusals only a generated kernel application needs. For a consumer that generates no application, such as the SDK conformance kit.
 
 **Migration fragment.** One file under `docs/migration/<version>/` stating what a consumer sees after regenerating and what to change. The release assembles the fragments into `MIGRATION-0.x-to-1.0.md` ([format](migration/README.md)).
 
