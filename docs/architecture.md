@@ -96,7 +96,7 @@ The TypeScript side reads through `DomainMetadataSchema`, a Zod mirror of the re
 
 The processor's refusals encode what the generated application needs: a `.domain` package to derive sibling packages from, a `UUID` primary key, the getters and setters the repository binds, a `BlobRef` field type for `@Blob`, saga step orders that run 1 to N. Refusing in `javac` puts the error on the author's line instead of in a later generation failure or a compile error in generated code.
 
-Two switches change what the processor says, not what it writes. `-Aexeris.strict` reports attributes and annotations that no generator consumes. `-Aexeris.metadataOnly` skips `EXT-PROC-1033` and `EXT-PROC-1034`, the two refusals only the generated application needs, for a consumer such as the SDK conformance kit that generates no application.
+Two switches change what the processor says, not what it writes. `-Aexeris.strict` reports attributes and annotations that no generator consumes. `-Aexeris.metadataOnly` skips `EXT-PROC-1033`, `EXT-PROC-1034`, `EXT-PROC-1039` and `EXT-PROC-1040`, the four refusals only the generated application needs, for a consumer such as the SDK conformance kit that generates no application.
 
 ## Derivations both sides must agree on
 

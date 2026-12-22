@@ -142,9 +142,11 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     /**
      * Annotation processor option that declares the compilation's metadata is read by a consumer
      * that generates no kernel application, such as a conformance kit or an editor. It skips the
-     * two refusals that only the generated application needs: an entity package that does not end
-     * in {@code .domain} ({@code EXT-PROC-1033}) and an accessor the generated code calls but the
-     * entity lacks ({@code EXT-PROC-1034}). The metadata written is the same either way. Off by
+     * refusals that only the generated application needs: an entity package that does not end
+     * in {@code .domain} ({@code EXT-PROC-1033}), an accessor the generated code calls but the
+     * entity lacks ({@code EXT-PROC-1034}), a {@code writeOnly} field of an entity with generated
+     * routes ({@code EXT-PROC-1039}) and a {@code static} {@code @Action} method
+     * ({@code EXT-PROC-1040}). The metadata written is the same either way. Off by
      * default: the processor's metadata feeds the kernel-target generators. Pass
      * {@code -Aexeris.metadataOnly=true} to {@code javac} to enable it.
      */
@@ -174,6 +176,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     private static final String MODULE_ATTRIBUTE = "module";
     private static final String PARALLEL_ATTRIBUTE = "parallel";
     private static final String REST_API_ATTRIBUTE = "restApi";
+    private static final String WRITE_ONLY_ATTRIBUTE = "writeOnly";
+    private static final String FIELD_FQN = "eu.exeris.sdk.annotation.Field";
     private static final String SEARCH_CONFIG_ATTRIBUTE = "searchConfig";
     private static final String SEARCHABLE_ATTRIBUTE = "searchable";
     private static final String STRATEGY_ATTRIBUTE = "strategy";
@@ -2368,7 +2372,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         DomainMetadata metadata = builder.build();
         refuseInvalidBlobDeclarations(element, metadata, scopeContradicted);
         if (domainAnnotation != null) {
-            refuseDomainDeclarations(element, domainAnnotation, metadata, scopeContradicted);
+            refuseDomainDeclarations(element, domainAnnotation, metadata, scopeContradicted, actionSites);
             if (!metadata.restApi()) {
                 refuseRestSurfaceWithoutRestApi(element, domainAnnotation, metadata, actionSites, eventSites);
                 warnRouteDeclarationsWithoutRestApi(element, domainAnnotation);
@@ -2384,7 +2388,8 @@ public class ExerisDomainProcessor extends AbstractProcessor {
      * tier skip it: the realtime refusal, and the accessors, since the owner column follows the tier.
      */
     private void refuseDomainDeclarations(TypeElement element, AnnotationMirror domainAnnotation,
-                                          DomainMetadata metadata, boolean scopeContradicted) {
+                                          DomainMetadata metadata, boolean scopeContradicted,
+                                          List<ActionSite> actionSites) {
         refuseInvalidPrimaryKey(element, domainAnnotation, metadata);
         if (!scopeContradicted) {
             refuseRealTimeApiOnTenantPartitioned(element, domainAnnotation, metadata);
@@ -2396,6 +2401,80 @@ public class ExerisDomainProcessor extends AbstractProcessor {
         if (!scopeContradicted) {
             refuseMissingAccessors(element, domainAnnotation, metadata);
         }
+        refuseStaticActions(actionSites, metadata);
+        refuseWriteOnlyFields(element, metadata);
+    }
+
+    /**
+     * Refuses an {@code @Action} on a {@code static} method (EXT-PROC-1040). The generated handler
+     * loads one row, calls the method on it and writes the row back, so a static method has no row
+     * to run on. An entity that declares {@code restApi = false} has no handler, and its
+     * {@code @Action} is already refused by EXT-PROC-1035.
+     */
+    private void refuseStaticActions(List<ActionSite> actionSites, DomainMetadata metadata) {
+        if (!metadata.restApi()) {
+            return;
+        }
+        for (ActionSite site : actionSites) {
+            if (!site.method().getModifiers().contains(Modifier.STATIC)) {
+                continue;
+            }
+            String method = site.method().getSimpleName().toString();
+            error(DiagnosticId.STATIC_ACTION,
+                    "@Action '" + site.action().name() + "' is on the static method " + method
+                            + "(...): the generated handler loads one row, calls the action on it and "
+                            + "writes the row back, and a static method has no row. Make " + method
+                            + " an instance method; an operation over several rows is a method of the "
+                            + "application's own service.",
+                    site.method(), site.annotation());
+        }
+    }
+
+    /**
+     * Refuses {@code @Field(writeOnly = true)}, written explicitly, on a field of an entity whose
+     * {@code restApi} is true (EXT-PROC-1039). No generator keeps a field out of a response, so the
+     * generated routes return it. An entity with {@code restApi = false} has no response and
+     * accepts the declaration.
+     */
+    private void refuseWriteOnlyFields(TypeElement element, DomainMetadata metadata) {
+        if (!metadata.restApi()) {
+            return;
+        }
+        String entity = element.getSimpleName().toString();
+        for (Element enclosed : element.getEnclosedElements()) {
+            if (enclosed.getKind() != ElementKind.FIELD || !declaresWriteOnly((VariableElement) enclosed)) {
+                continue;
+            }
+            String field = enclosed.getSimpleName().toString();
+            error(DiagnosticId.WRITE_ONLY_FIELD_ON_REST_ENTITY,
+                    "@Field(writeOnly = true) on '" + field + "' of " + entity + ": no generator keeps a "
+                            + "field out of a response, so the generated routes of " + entity
+                            + " would return it. Remove writeOnly and keep the value out of " + entity
+                            + " (in a type without REST routes), or declare restApi = false.",
+                    enclosed, findAnnotation(enclosed, FIELD_FQN));
+        }
+    }
+
+    /** Whether a persisted field writes {@code @Field(writeOnly = true)} explicitly. */
+    private boolean declaresWriteOnly(VariableElement field) {
+        if (field.getModifiers().contains(Modifier.STATIC) || field.getModifiers().contains(Modifier.TRANSIENT)) {
+            return false;
+        }
+        AnnotationMirror annotation = findAnnotation(field, FIELD_FQN);
+        return annotation != null && getBoolean(extractAnnotationValues(annotation), WRITE_ONLY_ATTRIBUTE, false);
+    }
+
+    /**
+     * Whether {@link #refuseWriteOnlyFields} and {@link #refuseStaticActions} report on
+     * {@code element}, which the strict audit then leaves out of its own report of the same
+     * attribute.
+     */
+    private boolean refusesOnRestEntity(TypeElement element) {
+        if (metadataOnly) {
+            return false;
+        }
+        AnnotationMirror domain = findAnnotation(element, "eu.exeris.sdk.annotation.ExerisDomain");
+        return domain != null && getBoolean(extractAnnotationValues(domain), REST_API_ATTRIBUTE, true);
     }
 
     /**
@@ -3265,6 +3344,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     }
 
     private List<FieldMetadata> extractFieldsMetadata(TypeElement element) {
+        boolean writeOnlyRefused = refusesOnRestEntity(element);
         List<FieldMetadata> fields = new ArrayList<>();
 
         for (Element enclosed : element.getEnclosedElements()) {
@@ -3309,7 +3389,7 @@ public class ExerisDomainProcessor extends AbstractProcessor {
             AnnotationMirror blobAnnotation = findAnnotation(field, BLOB_FQN);
 
             if (fieldAnnotation != null) {
-                fields.add(extractFieldMetadata(field, fieldAnnotation, blobAnnotation));
+                fields.add(extractFieldMetadata(field, fieldAnnotation, blobAnnotation, writeOnlyRefused));
             } else {
                 // Add basic field metadata even without @Field annotation
                 FieldMetadata.Builder builder = FieldMetadata.builder(
@@ -3341,13 +3421,16 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     }
 
     private FieldMetadata extractFieldMetadata(VariableElement field, AnnotationMirror annotation,
-                                               AnnotationMirror blobAnnotation) {
+                                               AnnotationMirror blobAnnotation, boolean writeOnlyRefused) {
         String name = field.getSimpleName().toString();
         String type = field.asType().toString();
 
         FieldMetadata.Builder builder = FieldMetadata.builder(name, type);
         Map<String, Object> values = extractAnnotationValues(annotation);
-        warnInertAttributes("Field", values, field, annotation);
+        // A writeOnly the build refuses (EXT-PROC-1039) is reported once, as the refusal.
+        Map<String, Object> inertValues = writeOnlyRefused && getBoolean(values, WRITE_ONLY_ATTRIBUTE, false)
+                ? withoutKey(values, WRITE_ONLY_ATTRIBUTE) : values;
+        warnInertAttributes("Field", inertValues, field, annotation);
 
         // @Field attribute surface (see exeris-sdk-annotations Field.java).
         // Each check below is verified live against the SDK declaration
@@ -3564,7 +3647,9 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     private ActionMetadata extractActionMetadata(
             TypeElement entity, ExecutableElement method, AnnotationMirror annotation) {
         Map<String, Object> values = extractAnnotationValues(annotation);
-        warnInertAttributes("Action", values, method, annotation);
+        // A static @Action the build refuses (EXT-PROC-1040) is reported once, as the refusal.
+        boolean refusedStatic = method.getModifiers().contains(Modifier.STATIC) && refusesOnRestEntity(entity);
+        warnInertAttributes("Action", refusedStatic ? withoutKey(values, "bulk") : values, method, annotation);
 
         // Action identity is the @Action(name=…) attribute, not the method name.
         // This decouples the action identity from bean-accessor-shaped method names
@@ -5529,6 +5614,12 @@ public class ExerisDomainProcessor extends AbstractProcessor {
     private static String getString(Map<String, Object> values, String key, String fallback) {
         Object v = values.get(key);
         return v instanceof String s ? s : fallback;
+    }
+
+    private static Map<String, Object> withoutKey(Map<String, Object> values, String key) {
+        Map<String, Object> copy = new LinkedHashMap<>(values);
+        copy.remove(key);
+        return copy;
     }
 
     private static boolean getBoolean(Map<String, Object> values, String key, boolean fallback) {

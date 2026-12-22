@@ -56,7 +56,7 @@ All three are off unless passed as `-A<name>=true`.
 |---|---|
 | `exeris.verbose` | Prints the `EXT-PROC-19xx` notes: a progress line per processed element, and full stack traces on a processing failure |
 | `exeris.strict` | Runs the completeness audit and prints `EXT-PROC-1201` to `1203`: an attribute or annotation that is set but that no generator consumes (`INERT_ATTRIBUTES`, `INERT_ANNOTATIONS`), and an SDK annotation the processor never reads (outside `EXTRACTED_ANNOTATIONS`) |
-| `exeris.metadataOnly` | Declares that the metadata feeds no generated kernel application. It skips `EXT-PROC-1033` and `EXT-PROC-1034`, the two refusals only that application needs. The metadata written is the same either way |
+| `exeris.metadataOnly` | Declares that the metadata feeds no generated kernel application. It skips `EXT-PROC-1033`, `EXT-PROC-1034`, `EXT-PROC-1039` and `EXT-PROC-1040`, the four refusals only that application needs. The metadata written is the same either way |
 
 `StrictAuditRegistryKeysTest` holds every key of the strict-audit registries to an annotation and attribute that exist in the SDK on the classpath, so a renamed SDK attribute cannot leave a dead audit entry.
 
@@ -87,6 +87,7 @@ Every diagnostic is printed through one method, `print`, which `ProcessorArchite
 |---|---|
 | A declaration the generated application cannot serve: wrong element kind, contradictory data scope, a `UNIVERSE` entity without its tenant or shared-scope field, a primary key that is not a `UUID` field, a reserved stream frame name, an unbindable action parameter, an inconsistent saga step order, `@Schedule`, a misplaced `@Blob`, a declaration only the HTTP surface serves (an `@Action`, `realTimeApi`, a `@Blob` field, `internalClient`, an `API` saga trigger or a handler-published `@DomainEvent`) on an entity with `restApi = false`, a `SCHEDULED` saga trigger, an `API` trigger on a standalone saga, an `EVENT` trigger with no source or topic | A `javac` error, `EXT-PROC-1001`, `1003` to `1032` (`1013` is retired) and `1035` to `1038`. Compilation fails |
 | An entity whose package does not end in `.domain`, or that lacks a getter or setter the generated code calls | `EXT-PROC-1033`, `EXT-PROC-1034` (one per missing accessor; Lombok `@Getter`, `@Setter`, `@Data` and `@Value` count). Skipped under `-Aexeris.metadataOnly` |
+| A `writeOnly` field on an entity with routes, or a `static` `@Action` | `EXT-PROC-1039`, `EXT-PROC-1040`. Skipped under `-Aexeris.metadataOnly` |
 | Extraction of one element throws | A `javac` error, `EXT-PROC-1002`, with the exception's `toString()`; no file is written for that element. The stack trace needs `-Aexeris.verbose=true` |
 | A deprecated attribute or an attribute with no effect, such as `@RouteAccess`, `permissions` or `@NavMenu` on a `restApi = false` entity | A warning, `EXT-PROC-1101` to `1111` (`1104` and `1107` are retired); the build continues |
 | Strict audit findings | Warnings `EXT-PROC-1201` to `1203`, only under `-Aexeris.strict` |

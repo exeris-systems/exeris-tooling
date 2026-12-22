@@ -309,7 +309,7 @@
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "ui", "state": "OPEN", "planRow": "W0-1"},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "unique", "state": "EMITTED", "emittedBy": ["java:create-table-migration", "java:crud-integration-test"]},
     {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "validation", "state": "OPEN", "planRow": "W0-1"},
-    {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "writeOnly", "state": "OPEN", "planRow": "0.13.0/JA2"},
+    {"annotation": "eu.exeris.sdk.annotation.Field", "attribute": "writeOnly", "state": "OPEN", "planRow": "0.13.0/JA2", "note": "refused by EXT-PROC-1039 on an entity with restApi = true, outside metadataOnly"},
     {"annotation": "eu.exeris.sdk.annotation.Graph", "state": "EMITTED", "emittedBy": ["java:application", "java:graph-sync", "java:integration-test-support", "java:runtime-components", "java:runtime-lifecycle", "java:service"]},
     {"annotation": "eu.exeris.sdk.annotation.Graph", "attribute": "additionalLabels", "state": "OPEN", "planRow": "W0-1"},
     {"annotation": "eu.exeris.sdk.annotation.Graph", "attribute": "alertOnSyncFailure", "state": "OPEN", "planRow": "W0-1"},

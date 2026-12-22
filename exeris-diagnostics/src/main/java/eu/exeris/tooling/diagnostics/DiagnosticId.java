@@ -294,6 +294,21 @@ public enum DiagnosticId {
     SAGA_TRIGGER_EVENT_SOURCE_UNRESOLVED("EXT-PROC-1038",
             "A @Saga trigger of type EVENT does not name exactly one @DomainEvent of this build."),
 
+    /**
+     * {@code @Field(writeOnly = true)} is written on a field of an {@code @ExerisDomain} entity
+     * whose {@code restApi} is true. No generator keeps the field out of a response, so the
+     * generated routes would return it.
+     */
+    WRITE_ONLY_FIELD_ON_REST_ENTITY("EXT-PROC-1039",
+            "@Field(writeOnly = true) is declared on a field of an entity with generated routes."),
+
+    /**
+     * A {@code static} method carries {@code @Action}. The generated handler loads one row, calls
+     * the method on it and writes the row back, which a static method has no row for.
+     */
+    STATIC_ACTION("EXT-PROC-1040",
+            "@Action is declared on a static method."),
+
     // -----------------------------------------------------------------------
     // EXT-PROC-11xx — warnings on an ordinary build (javac WARNING)
     // -----------------------------------------------------------------------
