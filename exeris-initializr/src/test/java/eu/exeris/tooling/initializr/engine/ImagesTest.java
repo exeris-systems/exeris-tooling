@@ -17,8 +17,6 @@ class ImagesTest {
 
     private static final String DIGEST = "@sha256:" + "0".repeat(64);
     private static final Path INITIALIZR_DOC = Path.of("..", "docs", "modules", "08-initializr.md");
-    private static final Path MIGRATION_FRAGMENT = Path.of("..", "docs", "migration", "0.12.0",
-            "java-09-a-project-written-by-exeris-initializr-runs-with-one-command.md");
     private static final Path README_TEMPLATE = Path.of("src", "main", "resources", "eu", "exeris", "tooling",
             "initializr", "templates", "readme", "run.md.tmpl");
     private static final Path BUILD_WORKFLOW = Path.of("..", ".github", "workflows", "build.yml");
@@ -81,7 +79,7 @@ class ImagesTest {
         Matcher tag = Pattern.compile("^postgres:(\\d+)").matcher(Images.bundled().postgres());
         assertThat(tag.find()).as("a numeric major in " + Images.bundled().postgres()).isTrue();
         Pattern stated = Pattern.compile("PostgreSQL (\\d+)\\b");
-        for (Path file : java.util.List.of(README_TEMPLATE, INITIALIZR_DOC, MIGRATION_FRAGMENT)) {
+        for (Path file : java.util.List.of(README_TEMPLATE, INITIALIZR_DOC)) {
             Matcher found = stated.matcher(Files.readString(file, StandardCharsets.UTF_8));
             assertThat(found.find()).as("a PostgreSQL version in " + file).isTrue();
             do {

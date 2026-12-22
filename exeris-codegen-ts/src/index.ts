@@ -237,11 +237,12 @@ function warnKeptRoutesSeed(
   console.log(
     pc.yellow('src/app/app.routes.ts was kept and does not import app.routes.generated.'),
     'Routes derived from the metadata are written to app.routes.generated.ts on every run, and a view added later is not routed until app.routes.ts spreads generatedRoutes.',
-    'See docs/migration/0.12.0/ts-07-view-routes-and-navigation-owned.md.',
+    'See "view routes, navigation and prerendered paths are in files the generator rewrites on every run" in the 0.12.0 train of docs/MIGRATION-0.x-to-1.0.md.',
   );
 }
 
-const MIGRATION_NOT_FOUND = 'docs/migration/0.12.0/ts-08-not-found-route-and-404-html.md';
+const MIGRATION_NOT_FOUND =
+  '"a ** route to a not-found page, and 404.html under render: \'ssg\'" in the 0.12.0 train of docs/MIGRATION-0.x-to-1.0.md';
 
 type WritePlan = ReadonlyArray<{ readonly path: string; readonly action: WriteAction }>;
 
