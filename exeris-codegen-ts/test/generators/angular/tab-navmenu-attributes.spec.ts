@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { generateAppStructure } from '../../../src/generators/angular/app-structure-gen.js';
+import { renderSidebarLink } from '../../../src/generators/angular/sidebar-link.js';
 import { DetailGenerator } from '../../../src/generators/angular/detail-gen.js';
 import { FormGenerator } from '../../../src/generators/angular/form-gen.js';
 import { ListGenerator } from '../../../src/generators/angular/list-gen.js';
@@ -101,6 +102,15 @@ describe('@NavMenu presentation attributes', () => {
     const html = shell([domain({ entityName: 'Order', navMenu: { queryParams: "k=a'b${x}&`z=1" } })]);
     expect(html).toContain("[queryParams]=\"{ 'k': 'abx', 'z': '1' }\"");
     expect(html).not.toContain('${x}');
+  });
+
+  it('drops template metacharacters from a label and keeps its test id to one attribute value', () => {
+    const html = renderSidebarLink({ path: 'reports', label: 'Re`ports ${x} <b>"A"', iconHtml: '', badge: '1' });
+    expect(html).toContain('Reports x b"A"');
+    expect(html).toContain('data-testid="nav-badge-Re-ports---x---b--A-"');
+    expect(html).not.toContain('`');
+    expect(html).not.toContain('${');
+    expect(html).not.toContain('<b>');
   });
 
   it('hides an entry from the names AuthService.hasAnyPermission reads, repeats dropped', () => {

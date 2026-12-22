@@ -56,6 +56,7 @@ export function isBadgeExpression(badge: string): boolean {
 
 export interface SidebarLink {
   readonly path: string;
+  /** The declared text; `renderSidebarLink` escapes it for each place it lands. */
   readonly label: string;
   readonly iconHtml: string;
   /** `@NavMenu(routePath)`, trimmed; replaces `path` as the link's target. */
@@ -116,7 +117,7 @@ export function renderSidebarLink(item: SidebarLink): string {
   const link = `
             <a ${attrs.join('\n               ')}>
               ${item.iconHtml}
-              ${item.label}${badgeHtml}
+              ${tsTemplateText(item.label)}${badgeHtml}
             </a>`;
   const before = item.divider === 'BEFORE' ? `\n            ${SEPARATOR}` : '';
   const after = item.divider === 'AFTER' ? `\n            ${SEPARATOR}` : '';
