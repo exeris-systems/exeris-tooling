@@ -7281,3 +7281,10 @@ already declares Node 22 or newer.
 the engine, and refuses the package where `engine-strict` is set.
 
 **Where it does not apply.** The options of `exeris-gen` and the files it writes are unchanged.
+
+## 0.13.0 train — regeneration deltas
+
+<!-- BEGIN migration-fragments 0.13.0 -->
+Until 0.13.0 is cut, each step of this train is a file of its own under `docs/migration/0.13.0/`,
+and the release assembles them here ([how a step is written](migration/README.md)).
+<!-- END migration-fragments 0.13.0 -->
